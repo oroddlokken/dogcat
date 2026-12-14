@@ -112,15 +112,45 @@ class IssueEditorScreen(Screen["Issue | None"]):
         else:
             self.app.title = f"Edit: {self._issue.full_id} - {self._issue.title}"  # type: ignore[reportUnknownMemberType]
 
+    @property
+    def issue(self) -> Issue:
+        """The issue this screen shows."""
+        return self._issue
+
+    @property
+    def is_editing(self) -> bool:
+        """Whether the screen holds an open edit (or an unsaved new issue)."""
+        panel = self._panel
+        if panel is None:
+            return not self._view_mode
+        return not panel.is_view_mode
+
+    async def show_issue(self, issue: Issue) -> None:
+        """Re-render the view from a fresh copy of the issue (dashboard refresh)."""
+        self._issue = issue
+        panel = self._panel
+        if panel is not None:
+            await panel.load_issue(issue)
+        self.app.title = f"{issue.full_id}: {issue.title}"  # type: ignore[reportUnknownMemberType]
+
     def on_issue_detail_panel_saved(self, event: IssueDetailPanel.Saved) -> None:
         """Dismiss the screen with the saved issue."""
+        if event.stale:
+            # A write for an issue this screen no longer shows: let it
+            # bubble to the dashboard, which refreshes its list.
+            return
+        # Stopped here: the dismiss callback restores the dashboard. Letting
+        # it bubble ran the split-pane handler too, which mounted a panel
+        # into the hidden right pane.
+        event.stop()
         self.dismiss(event.issue)
 
     def on_issue_detail_panel_cancelled(
         self,
-        event: IssueDetailPanel.Cancelled,  # noqa: ARG002
+        event: IssueDetailPanel.Cancelled,
     ) -> None:
         """Dismiss the screen on cancel."""
+        event.stop()
         self.dismiss(None)
 
     def action_save(self) -> None:

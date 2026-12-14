@@ -14,3 +14,4 @@ src/dogcat/_version.py
 .release-worktree/
 .dogcats/config.local.toml
 .claude-cache/
+.impeccable/

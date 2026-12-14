@@ -60,6 +60,7 @@ class _PanelApp(App[None]):
         self._issue = issue
         self._storage = storage
         self.saved: list[Issue] = []
+        self.saved_stale: list[bool] = []
         self.cancelled = 0
 
     def compose(self) -> ComposeResult:
@@ -67,6 +68,7 @@ class _PanelApp(App[None]):
 
     def on_issue_detail_panel_saved(self, event: IssueDetailPanel.Saved) -> None:
         self.saved.append(event.issue)
+        self.saved_stale.append(event.stale)
 
     def on_issue_detail_panel_cancelled(
         self,
@@ -196,7 +198,7 @@ class TestLateResultHandling:
     """A result that arrives after the panel moved on must not move it back."""
 
     @pytest.mark.asyncio
-    async def test_result_for_a_replaced_issue_does_not_post_saved(
+    async def test_result_for_a_replaced_issue_posts_only_a_stale_saved(
         self,
         tmp_path: Path,
         monkeypatch: pytest.MonkeyPatch,
@@ -225,9 +227,11 @@ class TestLateResultHandling:
             assert panel.issue.full_id == other.full_id
             assert panel.query_one("#title-input", Input).value == "Other issue"
 
-        # No Saved for the issue that is no longer on screen ...
-        assert app.saved == []
-        # ... but the write itself committed.
+        # Only a stale Saved for the issue that is no longer on screen, so the
+        # host refreshes its list without swapping the panel (dogcat-28kk) ...
+        assert [i.full_id for i in app.saved] == [edited.full_id]
+        assert app.saved_stale == [True]
+        # ... and the write itself committed.
         assert _reread(storage, edited.full_id).title == "Renamed"
 
 

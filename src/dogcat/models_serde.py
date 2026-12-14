@@ -16,7 +16,7 @@ from __future__ import annotations
 
 import logging
 from datetime import datetime
-from typing import Any
+from typing import Any, cast
 
 from dogcat._version import version as _dcat_version
 from dogcat.constants import DEFAULT_NAMESPACE
@@ -28,6 +28,7 @@ from dogcat.models import (
     ProposalStatus,
     Status,
     _safe_enum,
+    enum_wire_value,
     validate_proposal,
 )
 
@@ -39,8 +40,14 @@ _KNOWN_RECORD_TYPES = frozenset(
 
 def issue_to_dict(issue: Issue) -> dict[str, Any]:
     """Convert an Issue to a dictionary, serializing datetimes."""
-    status_value = issue.status.value
-    issue_type_value = issue.issue_type.value
+    unknown = issue.unknown_values
+    status_value = enum_wire_value(issue.status, unknown, "status")
+    issue_type_value = enum_wire_value(issue.issue_type, unknown, "issue_type")
+    original_type_value = (
+        enum_wire_value(issue.original_type, unknown, "original_type")
+        if issue.original_type
+        else None
+    )
 
     return {
         "record_type": "issue",
@@ -69,7 +76,7 @@ def issue_to_dict(issue: Issue) -> dict[str, Any]:
         "deleted_at": issue.deleted_at.isoformat() if issue.deleted_at else None,
         "deleted_by": issue.deleted_by,
         "deleted_reason": issue.deleted_reason,
-        "original_type": issue.original_type.value if issue.original_type else None,
+        "original_type": original_type_value,
         "comments": [
             {
                 "id": comment.id,
@@ -149,6 +156,82 @@ def _migrate_original_type(data: dict[str, Any]) -> str | None:
     return raw
 
 
+# Issue fields that hold ``str | None``. Both the current and the legacy
+# reason keys are listed because ``dict_to_issue`` reads either.
+_OPTIONAL_STR_FIELDS = (
+    "description",
+    "owner",
+    "parent",
+    "external_ref",
+    "design",
+    "acceptance",
+    "notes",
+    "closed_reason",
+    "close_reason",
+    "created_by",
+    "updated_by",
+    "closed_by",
+    "deleted_by",
+    "deleted_reason",
+    "delete_reason",
+    "duplicate_of",
+)
+
+
+def _field_type_problem(data: dict[str, Any]) -> tuple[str, str, object] | None:
+    """Return ``(field, expected, value)`` for the first wrong-typed field."""
+    for key in ("id", "title"):
+        if not isinstance(data[key], str):
+            return key, "a string", data[key]
+    namespace: object = data.get("namespace", DEFAULT_NAMESPACE)
+    if not isinstance(namespace, str):
+        return "namespace", "a string", namespace
+    priority: object = data.get("priority", 2)
+    if isinstance(priority, bool) or not isinstance(priority, int):
+        return "priority", "an integer", priority
+    labels: object = data.get("labels", [])
+    if not isinstance(labels, list) or not all(
+        isinstance(label, str) for label in cast("list[object]", labels)
+    ):
+        return "labels", "a list of strings", cast("object", labels)
+    for key in _OPTIONAL_STR_FIELDS:
+        value: object = data.get(key)
+        if value is not None and not isinstance(value, str):
+            return key, "a string or null", value
+    metadata: object = data.get("metadata", {})
+    if not isinstance(metadata, dict):
+        return "metadata", "an object", metadata
+    for cd in data.get("comments", []):
+        if not isinstance(cd, dict):
+            return "comment", "an object", cast("object", cd)
+        comment = cast("dict[str, object]", cd)
+        for key in ("author", "text"):
+            if not isinstance(comment[key], str):
+                return f"comment {key}", "a string", comment[key]
+    return None
+
+
+def _check_field_types(data: dict[str, Any]) -> None:
+    """Raise ``TypeError`` when an issue field holds the wrong JSON type.
+
+    ``dict_to_issue`` copies these fields into the dataclass unchecked, so
+    without this a record with ``"priority": "high"`` loads and later crashes
+    whatever sorts, compares or renders the field (dogcat-6912). Rejecting
+    it here puts the record in ``_bad_lines`` with the other malformed
+    records, where ``dcat doctor`` reports it and ``dcat repair-jsonl``
+    preserves it, instead of letting a half-valid issue into the store.
+
+    Only the JSON type is checked. Values inside the right type — a priority
+    outside 0-4, an enum string this dcat does not know — are a newer
+    dcat's business and load as they are.
+    """
+    problem = _field_type_problem(data)
+    if problem is not None:
+        key, expected, value = problem
+        msg = f"{key} must be {expected}, got {type(value).__name__}"
+        raise TypeError(msg)
+
+
 def dict_to_issue(data: dict[str, Any]) -> Issue:
     """Convert a dictionary to an Issue, deserializing datetimes.
 
@@ -156,6 +239,8 @@ def dict_to_issue(data: dict[str, Any]) -> Issue:
         KeyError: A required key is absent — ``title``, ``created_at``,
             ``updated_at``, or any of a comment dict's own required fields.
         ValueError: ``datetime.fromisoformat`` rejected a timestamp.
+        TypeError: a field holds the wrong JSON type (see
+            :func:`_check_field_types`).
 
     This is the same failure set :func:`precheck_issue_record` mirrors, and
     the two are pinned together by a consistency test in
@@ -164,6 +249,7 @@ def dict_to_issue(data: dict[str, Any]) -> Issue:
     — so any new raise added here has to be added to the precheck in the same
     change, or load-time validation stops catching it.
     """
+    _check_field_types(data)
     namespace, issue_id = _migrate_namespace(data)
 
     created_at = datetime.fromisoformat(data["created_at"])
@@ -194,14 +280,15 @@ def dict_to_issue(data: dict[str, Any]) -> Issue:
     raw_closed_reason = data.get("closed_reason", data.get("close_reason"))
     raw_deleted_reason = data.get("deleted_reason", data.get("delete_reason"))
 
+    unknown_values: dict[str, Any] = {}
     return Issue(
         id=issue_id,
         title=data["title"],
         namespace=namespace,
         description=data.get("description"),
-        status=_safe_enum(Status, raw_status, "status"),
+        status=_safe_enum(Status, raw_status, "status", unknown_values),
         priority=data.get("priority", 2),  # Default priority defined in constants
-        issue_type=_safe_enum(IssueType, raw_issue_type, "issue_type"),
+        issue_type=_safe_enum(IssueType, raw_issue_type, "issue_type", unknown_values),
         owner=data.get("owner"),
         parent=data.get("parent"),
         labels=data.get("labels", []),
@@ -220,7 +307,7 @@ def dict_to_issue(data: dict[str, Any]) -> Issue:
         deleted_by=data.get("deleted_by"),
         deleted_reason=raw_deleted_reason,
         original_type=(
-            _safe_enum(IssueType, raw_original_type, "original_type")
+            _safe_enum(IssueType, raw_original_type, "original_type", unknown_values)
             if raw_original_type
             else None
         ),
@@ -232,6 +319,7 @@ def dict_to_issue(data: dict[str, Any]) -> Issue:
             else None
         ),
         metadata=data.get("metadata", {}),
+        unknown_values=unknown_values,
     )
 
 
@@ -239,7 +327,7 @@ def precheck_issue_record(data: dict[str, Any]) -> str:
     """Verify ``data`` can be materialized by :func:`dict_to_issue`; return its full id.
 
     Performs every operation in ``dict_to_issue`` that can raise — required
-    keys, datetime parses, the legacy-notes migration — WITHOUT constructing
+    keys, field types, datetime parses — WITHOUT constructing
     Issue/Comment objects. ``JSONLStorage._load`` runs this eagerly so
     malformed records are rejected at load time (landing in ``_bad_lines``
     exactly as before), while the expensive construction is deferred to
@@ -256,20 +344,14 @@ def precheck_issue_record(data: dict[str, Any]) -> str:
         KeyError, ValueError, TypeError, AttributeError: the same failure
             modes ``dict_to_issue`` would hit on this record.
     """
+    _check_field_types(data)
     namespace, issue_id = _migrate_namespace(data)
-    _ = data["title"]
 
     datetime.fromisoformat(data["created_at"])
     datetime.fromisoformat(data["updated_at"])
     for key in ("closed_at", "deleted_at", "snoozed_until"):
         if data.get(key):
             datetime.fromisoformat(data[key])
-
-    # _migrate_notes / _migrate_close_reason do `"..." in notes`
-    notes = data.get("notes")
-    if notes is not None and not isinstance(notes, str):
-        msg = f"notes must be a string, got {type(notes).__name__}"
-        raise TypeError(msg)
 
     for cd in data.get("comments", []):
         _ = cd["id"], cd["issue_id"], cd["author"], cd["text"]
@@ -289,7 +371,7 @@ def proposal_to_dict(proposal: Proposal) -> dict[str, Any]:
         "description": proposal.description,
         "proposed_by": proposal.proposed_by,
         "source_repo": proposal.source_repo,
-        "status": proposal.status.value,
+        "status": enum_wire_value(proposal.status, proposal.unknown_values, "status"),
         "created_at": proposal.created_at.isoformat(),
         "updated_at": proposal.updated_at.isoformat(),
         "closed_at": proposal.closed_at.isoformat() if proposal.closed_at else None,
@@ -316,6 +398,7 @@ def dict_to_proposal(data: dict[str, Any]) -> Proposal:
         datetime.fromisoformat(data["deleted_at"]) if data.get("deleted_at") else None
     )
 
+    unknown_values: dict[str, Any] = {}
     proposal = Proposal(
         id=data["id"],
         title=data["title"],
@@ -323,7 +406,9 @@ def dict_to_proposal(data: dict[str, Any]) -> Proposal:
         description=data.get("description"),
         proposed_by=data.get("proposed_by"),
         source_repo=data.get("source_repo"),
-        status=_safe_enum(ProposalStatus, data.get("status", "open"), "status"),
+        status=_safe_enum(
+            ProposalStatus, data.get("status", "open"), "status", unknown_values
+        ),
         created_at=created_at,
         updated_at=updated_at,
         closed_at=closed_at,
@@ -332,6 +417,7 @@ def dict_to_proposal(data: dict[str, Any]) -> Proposal:
         resolved_issue=data.get("resolved_issue"),
         deleted_at=deleted_at,
         deleted_by=data.get("deleted_by"),
+        unknown_values=unknown_values,
     )
     validate_proposal(proposal)
     return proposal

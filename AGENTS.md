@@ -124,7 +124,9 @@ rewrites the whole file with current state only, and that rewrite runs on a defa
 (the `should_compact` branch in `JSONLStorage._append`). A large all-lines-changed diff on
 `issues.jsonl` after merging to `main` is a
 compaction, not corruption — leave it. Writes take an advisory lock, so concurrent `dcat` processes
-are safe and concurrent hand-edits are not.
+are safe and concurrent hand-edits are not. A new `JSONLStorage` mutator needs `@_mutating` (or must
+run inside `_mutation()`): that reloads under the lock when another process has written, and without
+it a long-lived TUI or web process writes back fields that process changed (dogcat-8cg1).
 
 ## Version control
 

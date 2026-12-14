@@ -159,7 +159,7 @@ depend on argument order.
   one.
 - *This module and the storage layer break an exact tie differently.*
   Here, two records for one id with equal ``updated_at`` resolve on
-  canonical serialization; ``JSONLStorage._parse_issue_record`` resolves
+  canonical serialization; ``JSONLStorage._load`` resolves
   two lines for one issue id by file position, so the last line wins
   whatever it contains. A store holding such a pair would have ``dcat
   show`` and this merger name different winners. Nothing observed

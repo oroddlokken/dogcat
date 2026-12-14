@@ -25,7 +25,7 @@ from datetime import datetime, timedelta, timezone
 from typing import TYPE_CHECKING, Any
 
 from dogcat.config import get_namespace
-from dogcat.idgen import IDGenerator
+from dogcat.idgen import IDGenerator, next_comment_id
 from dogcat.models import Comment, Issue, IssueType, Status
 
 if TYPE_CHECKING:
@@ -47,9 +47,8 @@ def _add_comment(
     if issue is None:
         msg = f"Issue {issue_id} not found"
         raise ValueError(msg)
-    n = len(issue.comments) + 1
     new_comment = Comment(
-        id=f"{issue_id}-c{n}",
+        id=next_comment_id(issue_id, (c.id for c in issue.comments)),
         issue_id=issue.full_id,
         author=author,
         text=text,

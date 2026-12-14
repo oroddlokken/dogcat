@@ -887,8 +887,12 @@ def register(app: typer.Typer) -> None:
   Update an issue's status:
 
     dcat update <id> --status in_progress
-    dcat ip <id>                             # shortcut
-    dcat ir <id>                             # set to in_review
+    dcat update <id> --status in_review
+
+  List issues by status:
+
+    dcat in-progress                         # shortcut: dcat ip
+    dcat in-review                           # shortcut: dcat ir
 
   Close an issue with a reason:
 

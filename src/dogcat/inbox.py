@@ -105,6 +105,9 @@ class InboxStorage(EventEmitterMixin):
         self._proposals.clear()
         self._preserved = []
         self._bad_lines = []
+        # A flag left over from an earlier load must not trigger a rewrite
+        # once the bad line is gone (dogcat-8cg1).
+        self._needs_compaction = False
 
         try:
             with self.path.open("rb") as f:
@@ -190,9 +193,9 @@ class InboxStorage(EventEmitterMixin):
     def _save(self) -> None:
         """Compact: rewrite the file from current proposals, losing nothing else.
 
-        Only the corrupt-last-line path in :meth:`_append` calls this; the
-        prune and namespace-rename paths hold the lock already and go
-        straight to :meth:`_save_locked`.
+        Writes from memory without reloading, so call it on a freshly loaded
+        instance. The prune, namespace-rename and corrupt-line paths hold the
+        lock already and go straight to :meth:`_save_locked`.
         """
         with self._file_lock():
             self._save_locked()
@@ -275,12 +278,17 @@ class InboxStorage(EventEmitterMixin):
                 self._proposals.clear()
             raise
 
-        if self._needs_compaction:
-            self._save()
-            self._needs_compaction = False
-
         with self._file_lock():
             append_jsonl_payload(self.path, payload)
+            # A load that skipped a malformed line asks for a rewrite to drop
+            # it. Reload under this lock first: a long-lived process (the web
+            # UI) would otherwise write the file back from the memory it last
+            # loaded, erasing every proposal and event other processes have
+            # appended since (dogcat-8cg1). The reload includes our append.
+            if self._needs_compaction:
+                self._load()
+                self._save_locked()
+                self._needs_compaction = False
 
     @staticmethod
     def _proposal_record(proposal: Proposal) -> dict[str, Any]:

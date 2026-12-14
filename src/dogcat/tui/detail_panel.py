@@ -6,6 +6,7 @@ import contextlib
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, ClassVar, cast
 
+from rich.text import Text
 from textual import on, work
 from textual.binding import Binding
 from textual.containers import Horizontal, VerticalScroll
@@ -34,13 +35,19 @@ from dogcat.constants import (
     parse_labels,
 )
 from dogcat.models import DependencyType, UpdateRequest, is_manual_issue
-from dogcat.tui.shared import SHARED_CSS, MountSafeSelect, make_issue_label
+from dogcat.tui.shared import (
+    SHARED_CSS,
+    MountSafeSelect,
+    field_text,
+    make_issue_label,
+    select_options_with_current,
+    storage_write_lock,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-    from rich.text import Text
-    from textual.app import ComposeResult
+    from textual.app import App, ComposeResult
 
     from dogcat.models import Issue
     from dogcat.storage import JSONLStorage
@@ -77,11 +84,32 @@ class _SaveResult:
     token: int = 0
 
 
+class _PartialDepCommitError(Exception):
+    """A dependency commit failed after some of its steps were written."""
+
+    def __init__(self, applied: list[str], failed: str, cause: Exception) -> None:
+        super().__init__(f"{failed}: {cause}")
+        self.applied = applied
+        self.failed = failed
+        self.cause = cause
+
+    def describe(self) -> str:
+        """Say what was written and what was not, for a notification."""
+        landed = ", ".join(self.applied) if self.applied else "none"
+        return (
+            f"dependency change {self.failed} failed: {self.cause}. "
+            f"Dependency changes written: {landed}"
+        )
+
+
 class ParentPickerScreen(ModalScreen[str | None]):
     """Modal screen for selecting a parent issue with search."""
 
     BINDINGS: ClassVar = [
         Binding("escape", "dismiss_picker", "Cancel"),
+        # The search Input has no down binding, so this only fires there:
+        # once the list has focus its own cursor binding wins.
+        Binding("down", "focus_list", "List", show=False),
     ]
 
     DEFAULT_CSS = """
@@ -166,20 +194,53 @@ class ParentPickerScreen(ModalScreen[str | None]):
         if option_list.option_count > 0:
             option_list.highlighted = 0
 
+    # Every handler below stops its event. The picker is pushed on the app,
+    # so an unstopped OptionList or Input message bubbles to the dashboard's
+    # own handlers, which then swap the split panel or push a second editor
+    # for the picked issue (dogcat-6912).
+
     def on_input_changed(self, event: Input.Changed) -> None:
         """Filter options as the user types."""
+        event.stop()
         self._refresh_options(event.value)
+
+    def on_input_submitted(self, event: Input.Submitted) -> None:
+        """Pick the highlighted option when Enter is pressed in the search box."""
+        event.stop()
+        option_list = self.query_one("#parent-picker-list", OptionList)
+        index = option_list.highlighted
+        if index is not None:
+            self._pick_index(index)
+
+    def on_option_list_option_highlighted(
+        self,
+        event: OptionList.OptionHighlighted,
+    ) -> None:
+        """Keep highlight moves inside the picker."""
+        event.stop()
 
     def on_option_list_option_selected(self, event: OptionList.OptionSelected) -> None:
         """Handle issue selection from the option list."""
-        if event.option_index < len(self._visible):
-            issue_idx = self._visible[event.option_index]
+        event.stop()
+        self._pick_index(event.option_index)
+
+    def _pick_index(self, option_index: int) -> None:
+        """Dismiss with the issue shown at *option_index*."""
+        if 0 <= option_index < len(self._visible):
+            issue_idx = self._visible[option_index]
             self.dismiss(self._issues[issue_idx][1])
 
     def on_button_pressed(self, event: Button.Pressed) -> None:
         """Handle clear parent button press."""
+        event.stop()
         if event.button.id == "parent-picker-clear":
             self.dismiss("")  # empty string signals "clear parent"
+
+    def action_focus_list(self) -> None:
+        """Move focus from the search box to the results (Down key)."""
+        option_list = self.query_one("#parent-picker-list", OptionList)
+        if option_list.option_count > 0:
+            option_list.focus()
 
     def action_dismiss_picker(self) -> None:
         """Cancel the picker without changing the parent."""
@@ -194,11 +255,18 @@ class IssueDetailPanel(Widget, can_focus=True, can_focus_children=True):
     """
 
     class Saved(Message):
-        """Posted when an issue is saved."""
+        """Posted when an issue is saved.
 
-        def __init__(self, issue: Issue) -> None:
+        ``stale`` is True when the write landed after the panel moved on to
+        another issue (or was removed): the host should refresh its list and
+        report the save, but must not swap the panel back to the old issue
+        (dogcat-28kk).
+        """
+
+        def __init__(self, issue: Issue, *, stale: bool = False) -> None:
             super().__init__()
             self.issue = issue
+            self.stale = stale
 
     class Cancelled(Message):
         """Posted when editing is cancelled."""
@@ -290,6 +358,10 @@ class IssueDetailPanel(Widget, can_focus=True, can_focus_children=True):
         self._namespace = namespace
         self._existing_ids = existing_ids or set()
         self._save_in_flight = False
+        # The app, captured on the event loop when a save is dispatched. A
+        # removed widget cannot resolve ``self.app`` from the worker thread,
+        # and that is exactly when the outcome has to be routed to the app.
+        self._host_app: App[Any] | None = None
         # Bumped on every dispatch and by load_issue(). A result carrying a
         # stale token belongs to an issue the panel no longer shows, so
         # applying it would put older state back on screen.
@@ -380,7 +452,7 @@ class IssueDetailPanel(Widget, can_focus=True, can_focus_children=True):
         """Title bar: id display, title input, cancel/save buttons."""
         with Horizontal(id="title-bar"):
             id_text = "New Issue" if self._create_mode else self._issue.full_id
-            yield Static(id_text, id="id-display")
+            yield Static(id_text, id="id-display", markup=False)
             yield Input(
                 value=self._issue.title,
                 placeholder="Title",
@@ -393,27 +465,24 @@ class IssueDetailPanel(Widget, can_focus=True, can_focus_children=True):
     def _compose_meta_row(self, *, ro: bool) -> ComposeResult:
         """Type / status / priority selects plus the manual checkbox."""
         with Horizontal(classes="field-row"):
-            yield MountSafeSelect(
-                options=[(label, val) for label, val in TYPE_OPTIONS],
-                value=self._issue.issue_type.value,
-                id="type-input",
-                allow_blank=False,
-                disabled=ro,
-            )
-            yield MountSafeSelect(
-                options=[(label, val) for label, val in STATUS_OPTIONS],
-                value=self._issue.status.value,
-                id="status-input",
-                allow_blank=False,
-                disabled=ro,
-            )
-            yield MountSafeSelect(
-                options=[(label, val) for label, val in PRIORITY_OPTIONS],
-                value=self._issue.priority,
-                id="priority-input",
-                allow_blank=False,
-                disabled=ro,
-            )
+            # A value this reader does not model (a newer dcat's status, an
+            # out-of-range priority) is shown as an extra raw option rather
+            # than raising InvalidSelectValueError (dogcat-6912).
+            for select_id, base_options, current in (
+                ("type-input", TYPE_OPTIONS, self._issue.issue_type),
+                ("status-input", STATUS_OPTIONS, self._issue.status),
+                ("priority-input", PRIORITY_OPTIONS, self._issue.priority),
+            ):
+                options, value = select_options_with_current(
+                    list(base_options), current
+                )
+                yield MountSafeSelect(
+                    options=options,
+                    value=value,
+                    id=select_id,
+                    allow_blank=False,
+                    disabled=ro,
+                )
             yield Checkbox(
                 "Manual",
                 value=is_manual_issue(self._issue.metadata),
@@ -453,7 +522,8 @@ class IssueDetailPanel(Widget, can_focus=True, can_focus_children=True):
         """
         with Horizontal(classes="deps-row"):
             yield Button(
-                self._issue.parent or _PARENT_PLACEHOLDER,
+                # Text, not str: Button parses a str label as markup.
+                Text(self._issue.parent or _PARENT_PLACEHOLDER),
                 id="parent-input",
                 variant="default",
                 classes="parent-field"
@@ -541,11 +611,13 @@ class IssueDetailPanel(Widget, can_focus=True, can_focus_children=True):
                     yield Static(
                         f"  blocked by: {dep.depends_on_id}",
                         classes="detail-section-body",
+                        markup=False,
                     )
                 for dep in dependents:
                     yield Static(
                         f"  blocks: {dep.issue_id}",
                         classes="detail-section-body",
+                        markup=False,
                     )
 
         children = self._storage.get_children(self._issue.full_id)
@@ -555,6 +627,7 @@ class IssueDetailPanel(Widget, can_focus=True, can_focus_children=True):
                     yield Static(
                         f"  \u21b3 {child.id}: {child.title}",
                         classes="detail-section-body",
+                        markup=False,
                     )
 
         if self._issue.comments:
@@ -567,7 +640,9 @@ class IssueDetailPanel(Widget, can_focus=True, can_focus_children=True):
                 ts = comment.created_at.strftime("%Y-%m-%d %H:%M:%S")
                 body = f"  [{comment.id}] {comment.author} ({ts})"
                 body += f"\n    {comment.text}\n"
-                yield Static(body, classes="detail-section-body")
+                # User text: markup=False so "[/x]" neither crashes the panel
+                # nor vanishes as a tag (dogcat-6912).
+                yield Static(body, classes="detail-section-body", markup=False)
 
     def on_mount(self) -> None:
         """Hide buttons in view mode; focus title for edit/create."""
@@ -599,14 +674,16 @@ class IssueDetailPanel(Widget, can_focus=True, can_focus_children=True):
         with contextlib.suppress(Exception):
             btn = self.query_one("#parent-input", Button)
             btn.add_class("parent-broken")
-            btn.label = f"{self._issue.parent} (deleted)"
+            btn.label = Text(f"{self._issue.parent} (deleted)")
 
     def on_button_pressed(self, event: Button.Pressed) -> None:
         """Handle button presses."""
         if event.button.id == "cancel-btn":
-            if self._busy_saving():
-                return
-            self.post_message(self.Cancelled())
+            # cancel_edit flips the panel back to view mode before posting.
+            # Posting Cancelled alone left _view_mode False whenever the host
+            # had nothing to remount, so the dashboard stayed in "editing"
+            # and refused r, q and escape (dogcat-4r6t).
+            self.cancel_edit()
         elif event.button.id == "save-btn":
             self.do_save()
         elif event.button.id == "parent-input":
@@ -645,11 +722,12 @@ class IssueDetailPanel(Widget, can_focus=True, can_focus_children=True):
         if result is None:
             return  # cancelled
         btn = self.query_one("#parent-input", Button)
+        btn.remove_class("parent-broken")
         if result:
-            btn.label = result
+            btn.label = Text(result)
             btn.remove_class("parent-placeholder")
         else:
-            btn.label = _PARENT_PLACEHOLDER
+            btn.label = Text(_PARENT_PLACEHOLDER)
             btn.add_class("parent-placeholder")
 
     def check_action(  # type: ignore[override]
@@ -785,27 +863,29 @@ class IssueDetailPanel(Widget, can_focus=True, can_focus_children=True):
         """
         from dogcat.deps import would_create_cycle
 
-        old_depends_on = set(self._get_depends_on_ids())
-        old_blocks = set(self._get_blocks_ids())
+        old_depends_on = self._get_depends_on_ids()
+        old_blocks = self._get_blocks_ids()
 
         errors: list[str] = []
-        resolved_add_deps: list[str] = []
-        resolved_add_blks: list[str] = []
+        # Resolve every typed id before diffing. Comparing the raw input
+        # against stored full ids read a retyped short id ("ab12" for
+        # "dc-ab12") as a removal plus an add, and the removal won
+        # (dogcat-2ag1).
+        wanted_deps = self._resolve_dep_inputs(new_depends_on, errors)
+        wanted_blks = self._resolve_dep_inputs(new_blocks, errors)
 
-        for dep_id in (d for d in new_depends_on if d not in old_depends_on):
-            resolved = self._storage.resolve_id(dep_id)
-            if resolved is None:
-                errors.append(f"Unknown issue: {dep_id}")
+        resolved_add_deps: list[str] = []
+        for resolved in wanted_deps:
+            if resolved in old_depends_on or resolved in resolved_add_deps:
                 continue
             if issue_id and would_create_cycle(self._storage, issue_id, resolved):
                 errors.append(f"Cycle: {issue_id} -> {resolved}")
                 continue
             resolved_add_deps.append(resolved)
 
-        for dep_id in (d for d in new_blocks if d not in old_blocks):
-            resolved = self._storage.resolve_id(dep_id)
-            if resolved is None:
-                errors.append(f"Unknown issue: {dep_id}")
+        resolved_add_blks: list[str] = []
+        for resolved in wanted_blks:
+            if resolved in old_blocks or resolved in resolved_add_blks:
                 continue
             if issue_id and would_create_cycle(self._storage, resolved, issue_id):
                 errors.append(f"Cycle: {resolved} -> {issue_id}")
@@ -814,30 +894,48 @@ class IssueDetailPanel(Widget, can_focus=True, can_focus_children=True):
 
         plan = _DepPlan(
             add_deps=resolved_add_deps,
-            rem_deps=[d for d in old_depends_on if d not in new_depends_on],
+            rem_deps=[d for d in old_depends_on if d not in wanted_deps],
             add_blks=resolved_add_blks,
-            rem_blks=[d for d in old_blocks if d not in new_blocks],
+            rem_blks=[d for d in old_blocks if d not in wanted_blks],
         )
         return errors, plan
 
+    def _resolve_dep_inputs(self, raw_ids: list[str], errors: list[str]) -> list[str]:
+        """Resolve typed dep ids to full ids, recording unknown ones in *errors*."""
+        resolved_ids: list[str] = []
+        for dep_id in raw_ids:
+            resolved = self._storage.resolve_id(dep_id)
+            if resolved is None:
+                errors.append(f"Unknown issue: {dep_id}")
+                continue
+            if resolved not in resolved_ids:
+                resolved_ids.append(resolved)
+        return resolved_ids
+
     def _apply_dep_plan(self, issue_id: str, plan: _DepPlan) -> None:
-        """Commit a validated dep plan. Raises on commit failure."""
-        for dep_id in plan.add_deps:
-            self._storage.add_dependency(
-                issue_id,
-                dep_id,
-                DependencyType.BLOCKS.value,
-            )
-        for dep_id in plan.rem_deps:
-            self._storage.remove_dependency(issue_id, dep_id)
-        for dep_id in plan.add_blks:
-            self._storage.add_dependency(
-                dep_id,
-                issue_id,
-                DependencyType.BLOCKS.value,
-            )
-        for dep_id in plan.rem_blks:
-            self._storage.remove_dependency(dep_id, issue_id)
+        """Commit a validated dep plan.
+
+        Each step is its own storage write, so a failure part-way leaves the
+        earlier steps on disk. Raises :class:`_PartialDepCommitError` naming
+        what landed, so the caller can report it instead of "Save failed".
+        """
+        # (description, add?, issue_id, depends_on_id) per storage write.
+        steps: list[tuple[str, bool, str, str]] = [
+            *((f"+blocked by {d}", True, issue_id, d) for d in plan.add_deps),
+            *((f"-blocked by {d}", False, issue_id, d) for d in plan.rem_deps),
+            *((f"+blocks {d}", True, d, issue_id) for d in plan.add_blks),
+            *((f"-blocks {d}", False, d, issue_id) for d in plan.rem_blks),
+        ]
+        applied: list[str] = []
+        for desc, add, src, dst in steps:
+            try:
+                if add:
+                    self._storage.add_dependency(src, dst, DependencyType.BLOCKS.value)
+                else:
+                    self._storage.remove_dependency(src, dst)
+            except (ValueError, RuntimeError, OSError) as e:
+                raise _PartialDepCommitError(applied, desc, e) from e
+            applied.append(desc)
 
     def do_save(self) -> None:
         """Validate the form and hand the write to a worker thread."""
@@ -879,6 +977,7 @@ class IssueDetailPanel(Widget, can_focus=True, can_focus_children=True):
                 self.notify(
                     "Dependency error:\n" + "\n".join(errors),
                     severity="error",
+                    markup=False,
                 )
                 return
             self._do_update(
@@ -929,6 +1028,7 @@ class IssueDetailPanel(Widget, can_focus=True, can_focus_children=True):
 
         self._save_in_flight = True
         self._save_token += 1
+        self._host_app = self.app  # pyright: ignore[reportUnknownMemberType]
         self._run_create(fields, new_depends_on, new_blocks, self._save_token)
 
     def _do_update(
@@ -947,11 +1047,13 @@ class IssueDetailPanel(Widget, can_focus=True, can_focus_children=True):
 
         if not updates and dep_plan.is_empty():
             self.notify("No changes to save")
+            self._view_mode = True
             self.post_message(self.Cancelled())
             return
 
         self._save_in_flight = True
         self._save_token += 1
+        self._host_app = self.app  # pyright: ignore[reportUnknownMemberType]
         self._run_update(self._issue.full_id, updates, dep_plan, self._save_token)
 
     def _collect_updates(
@@ -969,9 +1071,9 @@ class IssueDetailPanel(Widget, can_focus=True, can_focus_children=True):
         # non-str sentinel while the picker is blank).
         if title != self._issue.title:
             updates["title"] = title
-        if isinstance(type_val, str) and type_val != self._issue.issue_type.value:
+        if isinstance(type_val, str) and type_val != field_text(self._issue.issue_type):
             updates["issue_type"] = type_val
-        if isinstance(status_val, str) and status_val != self._issue.status.value:
+        if isinstance(status_val, str) and status_val != field_text(self._issue.status):
             updates["status"] = status_val
         if isinstance(priority_val, int) and priority_val != self._issue.priority:
             updates["priority"] = priority_val
@@ -1070,11 +1172,35 @@ class IssueDetailPanel(Widget, can_focus=True, can_focus_children=True):
         lock the panel out of saving for the rest of the session.
         """
         try:
-            result = commit()
+            # Serialise with the dashboard's delete and reload workers, which
+            # replace or rewrite the same in-memory store (dogcat-28kk).
+            with storage_write_lock(self._storage):
+                result = commit()
         except Exception as e:
             result = _SaveResult(error=f"Save failed: {type(e).__name__}: {e}")
         result.token = token
-        self.post_message(self._SaveComplete(result))
+        try:
+            delivered = self.post_message(self._SaveComplete(result))
+        except RuntimeError:
+            # NoActiveAppError: detached mid-post, the node cannot find its app.
+            delivered = False
+        if delivered:
+            return
+        # The panel was removed while the write ran (a split-pane swap), so
+        # its queue is closed. The write is on disk either way: hand the
+        # outcome to the app so the list refreshes and the user hears of it.
+        self._report_orphaned_outcome(result)
+
+    def _report_orphaned_outcome(self, result: _SaveResult) -> None:
+        """Route a save outcome to the app when the panel can no longer take it."""
+        app = self._host_app
+        if app is None:
+            return
+        if result.issue is not None:
+            app.post_message(self.Saved(result.issue, stale=True))
+        message = result.error or result.warning
+        if message:
+            app.call_from_thread(app.notify, message, severity="error", markup=False)
 
     def _commit_create(
         self,
@@ -1098,8 +1224,10 @@ class IssueDetailPanel(Widget, can_focus=True, can_focus_children=True):
             )
         try:
             self._apply_dep_plan(issue.full_id, plan)
-        except (ValueError, RuntimeError, OSError) as e:
-            return _SaveResult(issue=issue, warning=f"Dependency commit failed: {e}")
+        except _PartialDepCommitError as e:
+            return _SaveResult(
+                issue=issue, warning=f"Issue created, but {e.describe()}"
+            )
         return _SaveResult(issue=issue)
 
     def _commit_update(
@@ -1108,7 +1236,13 @@ class IssueDetailPanel(Widget, can_focus=True, can_focus_children=True):
         updates: dict[str, Any],
         dep_plan: _DepPlan,
     ) -> _SaveResult:
-        """Write changed fields and dependencies. Runs on a worker thread."""
+        """Write changed fields and dependencies. Runs on a worker thread.
+
+        The field update is one write and each dependency change another, so
+        a failure after the first write is a partial save. That is reported
+        as a warning naming what landed, with the saved issue, rather than
+        as "Save failed" over changes that are on disk (dogcat-2ag1).
+        """
         try:
             if updates:
                 updated = self._storage.update(
@@ -1116,9 +1250,14 @@ class IssueDetailPanel(Widget, can_focus=True, can_focus_children=True):
                 )
             else:
                 updated = self._issue
-            self._apply_dep_plan(issue_id, dep_plan)
         except (ValueError, RuntimeError, OSError) as e:
             return _SaveResult(error=f"Save failed: {e}")
+        try:
+            self._apply_dep_plan(issue_id, dep_plan)
+        except _PartialDepCommitError as e:
+            saved = "Fields saved" if updates else "Partly saved"
+            fresh = self._storage.get(issue_id) or updated
+            return _SaveResult(issue=fresh, warning=f"{saved}, but {e.describe()}")
         return _SaveResult(issue=updated)
 
     @on(_SaveComplete)
@@ -1128,17 +1267,18 @@ class IssueDetailPanel(Widget, can_focus=True, can_focus_children=True):
         self._save_in_flight = False
 
         if result.error:
-            self.notify(result.error, severity="error")
+            self.notify(result.error, severity="error", markup=False)
             return
         if result.warning:
-            self.notify(result.warning, severity="error")
+            self.notify(result.warning, severity="error", markup=False)
         if result.issue is None:
             return
 
         if result.token != self._save_token:
             # The panel loaded another issue while the write was in flight.
-            # The write is committed either way, so report it and leave the
-            # newer issue on screen instead of posting Saved for the old one.
-            self.notify(f"Saved {result.issue.full_id}")
+            # The write is committed either way: post a stale Saved so the
+            # host refreshes its list and reports it, without swapping the
+            # newer issue off screen (dogcat-28kk).
+            self.post_message(self.Saved(result.issue, stale=True))
             return
         self.post_message(self.Saved(result.issue))

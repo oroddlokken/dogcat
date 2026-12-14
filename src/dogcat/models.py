@@ -101,13 +101,22 @@ class DependencyType(str, Enum):
 
 _E = TypeVar("_E", bound=Enum)
 
+# ``unknown_values`` key for ``Dependency.dep_type``; also the field name the
+# coercion warning names.
+DEP_TYPE_FIELD = "dependency.type"
+
 # value -> member maps, built once per enum class. ``dict_to_issue`` runs
 # _safe_enum for every record in the store, and ``Enum.__call__`` is an
 # order of magnitude slower than a dict hit.
 _ENUM_VALUE_MAPS: dict[type[Enum], dict[object, Enum]] = {}
 
 
-def _safe_enum(enum_cls: type[_E], raw_value: object, field_name: str) -> _E:
+def _safe_enum(
+    enum_cls: type[_E],
+    raw_value: object,
+    field_name: str,
+    unknown_values: dict[str, Any] | None = None,
+) -> _E:
     """Coerce ``raw_value`` to a member of ``enum_cls``, falling back to UNKNOWN.
 
     Forward-compatibility hook: a record from a newer dcat version may carry
@@ -115,6 +124,12 @@ def _safe_enum(enum_cls: type[_E], raw_value: object, field_name: str) -> _E:
     entire load (the JSONL is written only through the CLI, never hand-edited),
     log a warning and return the ``UNKNOWN`` sentinel so the rest of the file
     parses.
+
+    The sentinel is a read-side view only. When ``unknown_values`` is given,
+    the original value is stored there under ``field_name`` so the serializer
+    can write it back through :func:`enum_wire_value` — otherwise the first
+    rewrite by an older dcat would replace a newer dcat's value with
+    ``"unknown"`` (dogcat-60zr).
     """
     value_map = _ENUM_VALUE_MAPS.get(enum_cls)
     if value_map is None:
@@ -136,7 +151,25 @@ def _safe_enum(enum_cls: type[_E], raw_value: object, field_name: str) -> _E:
             field_name,
             raw_value,
         )
+        if unknown_values is not None:
+            unknown_values[field_name] = raw_value
         return enum_cls["UNKNOWN"]
+
+
+def enum_wire_value(
+    member: Enum, unknown_values: dict[str, Any], field_name: str
+) -> Any:
+    """Return the value to serialize for an enum field loaded by :func:`_safe_enum`.
+
+    An ``UNKNOWN`` member with a stored raw value writes that raw value back,
+    so a status, type or kind this dcat does not know survives load and
+    rewrite unchanged. Any other member writes its own value: once a command
+    sets the field to a known member, the stale raw value is ignored without
+    any caller having to clear it.
+    """
+    if member.name == "UNKNOWN" and field_name in unknown_values:
+        return unknown_values[field_name]
+    return member.value
 
 
 class LinkType(str, Enum):
@@ -191,6 +224,10 @@ class Dependency:
     dep_type: DependencyType
     created_at: datetime = field(default_factory=lambda: datetime.now().astimezone())
     created_by: str | None = None
+    # Raw values of enum fields this dcat did not recognize, keyed by field
+    # name (see ``_safe_enum`` / ``enum_wire_value``). The field itself holds
+    # the UNKNOWN sentinel; this keeps the original so a rewrite preserves it.
+    unknown_values: dict[str, Any] = field(default_factory=dict[str, Any], repr=False)
 
     def to_export_dict(self) -> dict[str, Any]:
         """Serialize to the ``dcat export`` shape.
@@ -202,7 +239,7 @@ class Dependency:
         return {
             "issue_id": self.issue_id,
             "depends_on_id": self.depends_on_id,
-            "type": self.dep_type.value,
+            "type": enum_wire_value(self.dep_type, self.unknown_values, DEP_TYPE_FIELD),
             "created_at": self.created_at.isoformat(),
             "created_by": self.created_by,
         }
@@ -270,6 +307,10 @@ class Issue:
         None  # Snooze: hide from list/ready until this time
     )
     metadata: dict[str, Any] = field(default_factory=dict[str, Any])
+    # Raw values of enum fields this dcat did not recognize, keyed by field
+    # name (see ``_safe_enum`` / ``enum_wire_value``). The field itself holds
+    # the UNKNOWN sentinel; this keeps the original so a rewrite preserves it.
+    unknown_values: dict[str, Any] = field(default_factory=dict[str, Any], repr=False)
 
     def is_closed(self) -> bool:
         """Check if the issue is closed."""
@@ -332,6 +373,10 @@ class Proposal:
     resolved_issue: str | None = None  # ID of issue created from this proposal
     deleted_at: datetime | None = None
     deleted_by: str | None = None
+    # Raw values of enum fields this dcat did not recognize, keyed by field
+    # name (see ``_safe_enum`` / ``enum_wire_value``). The field itself holds
+    # the UNKNOWN sentinel; this keeps the original so a rewrite preserves it.
+    unknown_values: dict[str, Any] = field(default_factory=dict[str, Any], repr=False)
 
     def is_closed(self) -> bool:
         """Check if the proposal is closed."""

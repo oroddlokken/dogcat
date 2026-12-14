@@ -12,6 +12,8 @@ from dogcat.cli import app
 if TYPE_CHECKING:
     from pathlib import Path
 
+    from typer.testing import Result
+
 runner = CliRunner()
 
 
@@ -432,3 +434,103 @@ class TestCommentLifecycleFlow:
         new_id = issue_id.replace("old-", "new-", 1)
         count = _comment_count(dogcats_dir, new_id)
         assert count == 2, f"expected 2 comments after rename, got {count}"
+
+
+def _comment_ids(dogcats_dir: Path, issue_id: str) -> list[str]:
+    """Return the comment ids in stored order via the JSON list output."""
+    result = runner.invoke(
+        app,
+        ["comment", issue_id, "list", "--json", "--dogcats-dir", str(dogcats_dir)],
+    )
+    assert result.exit_code == 0, result.stdout
+    return [c["id"] for c in json.loads(result.stdout)]
+
+
+def _delete_comment(dogcats_dir: Path, issue_id: str, comment_id: str) -> Result:
+    """Run ``comment delete -c`` and return the raw result."""
+    return runner.invoke(
+        app,
+        [
+            "comment",
+            issue_id,
+            "delete",
+            "-c",
+            comment_id,
+            "--dogcats-dir",
+            str(dogcats_dir),
+        ],
+    )
+
+
+class TestCommentIdsAfterDelete:
+    """Deleting a comment must not free its number for reuse (dogcat-1nx3)."""
+
+    def _issue(self, tmp_path: Path) -> tuple[Path, str]:
+        """Init a store with one issue and return (dogcats_dir, issue_id)."""
+        dogcats_dir = tmp_path / ".dogcats"
+        runner.invoke(app, ["init", "--dogcats-dir", str(dogcats_dir)])
+        create_result = runner.invoke(
+            app, ["create", "Comment ids", "--dogcats-dir", str(dogcats_dir)]
+        )
+        return dogcats_dir, create_result.stdout.split(": ")[0].split()[-1]
+
+    def test_add_delete_add_gives_unique_ids(self, tmp_path: Path) -> None:
+        """Add, delete the first, add again: the new id is above the highest."""
+        dogcats_dir, issue_id = self._issue(tmp_path)
+        _add_comment(dogcats_dir, issue_id, "a")
+        _add_comment(dogcats_dir, issue_id, "b")
+        before = _comment_ids(dogcats_dir, issue_id)
+        assert [i.rsplit("-", 1)[1] for i in before] == ["c1", "c2"]
+
+        assert _delete_comment(dogcats_dir, issue_id, before[0]).exit_code == 0
+        _add_comment(dogcats_dir, issue_id, "c")
+
+        after = _comment_ids(dogcats_dir, issue_id)
+        assert len(after) == len(set(after)) == 2
+        # The surviving comment keeps its id; the new one takes c3.
+        assert after[0] == before[1]
+        assert after[1].endswith("-c3")
+
+    def test_delete_latest_then_add_does_not_reuse(self, tmp_path: Path) -> None:
+        """Deleting a middle comment still numbers past the highest survivor."""
+        dogcats_dir, issue_id = self._issue(tmp_path)
+        for text in ("a", "b", "c"):
+            _add_comment(dogcats_dir, issue_id, text)
+        ids = _comment_ids(dogcats_dir, issue_id)
+        assert _delete_comment(dogcats_dir, issue_id, ids[1]).exit_code == 0
+        _add_comment(dogcats_dir, issue_id, "d")
+        after = _comment_ids(dogcats_dir, issue_id)
+        assert [i.rsplit("-", 1)[1] for i in after] == ["c1", "c3", "c4"]
+
+    def test_delete_duplicate_id_removes_oldest_and_warns(self, tmp_path: Path) -> None:
+        """A store with two comments on one id (pre-fix data) deletes one at a time."""
+        from dogcat.models import Comment
+        from dogcat.storage import JSONLStorage
+
+        dogcats_dir, issue_id = self._issue(tmp_path)
+        storage = JSONLStorage(str(dogcats_dir / "issues.jsonl"))
+        issue = storage.get(issue_id)
+        assert issue is not None
+        dup = f"{issue_id}-c2"
+        issue.comments.extend(
+            [
+                Comment(id=dup, issue_id=issue.full_id, author="t", text="first"),
+                Comment(id=dup, issue_id=issue.full_id, author="t", text="second"),
+            ]
+        )
+        storage.update(issue_id, {"comments": issue.comments})
+
+        result = _delete_comment(dogcats_dir, issue_id, dup)
+        assert result.exit_code == 0
+        assert "1 still use it" in result.stderr
+        listed = runner.invoke(
+            app,
+            ["comment", issue_id, "list", "--json", "--dogcats-dir", str(dogcats_dir)],
+        )
+        remaining = json.loads(listed.stdout)
+        assert [c["text"] for c in remaining] == ["second"]
+
+        result = _delete_comment(dogcats_dir, issue_id, dup)
+        assert result.exit_code == 0
+        assert "still use it" not in result.stderr
+        assert _comment_ids(dogcats_dir, issue_id) == []

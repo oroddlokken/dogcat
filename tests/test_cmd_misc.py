@@ -232,6 +232,41 @@ class TestCLIGuide:
         result = runner.invoke(app, ["guide"])
         assert "--manual" in result.stdout
 
+    def test_guide_status_section_examples_parse(self) -> None:
+        """Every example in 'Working on Issues' parses against the real CLI.
+
+        Regression for dogcat-2wdg: the guide listed ``dcat ip <id>`` and
+        ``dcat ir <id>`` as status setters, but ``ip``/``ir`` are list
+        shortcuts whose positional argument is an integer limit.
+        """
+        import shlex
+
+        import typer.main
+
+        result = runner.invoke(app, ["guide"])
+        assert result.exit_code == 0
+        section = result.stdout.split("── Working on Issues")[1].split("── ")[0]
+        examples = [
+            line.split("#")[0].strip()
+            for line in section.splitlines()
+            if line.strip().startswith("dcat ")
+        ]
+        assert "dcat update <id> --status in_progress" in examples
+        assert "dcat update <id> --status in_review" in examples
+
+        # Parse only (make_context), never invoke: the section names
+        # commands such as ``dcat edit`` and ``dcat tui`` that block.
+        group = typer.main.get_group(app)
+        for example in examples:
+            name, *args = shlex.split(example.replace("<id>", "dc-abcd"))[1:]
+            command = group.get_command(typer.Context(group), name)
+            assert command is not None, f"unknown command in guide: {example}"
+            try:
+                command.make_context(name, list(args))
+            except Exception as exc:  # click's UsageError, vendored by typer
+                msg = f"guide example does not parse: {example}: {exc}"
+                raise AssertionError(msg) from exc
+
 
 class TestCLIVersion:
     """Test version command."""

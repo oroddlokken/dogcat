@@ -11,7 +11,6 @@ from dogcat.idgen import (
     address_space,
     collision_probability,
     cumulative_collision_probability,
-    generate_comment_id,
     generate_dependency_id,
     generate_hash_id,
     generate_issue_id,
@@ -240,23 +239,6 @@ class TestGenerateDependencyId:
         assert id_value.startswith("link-")
 
 
-class TestGenerateCommentId:
-    """generate_comment_id returns a unique UUID-style id."""
-
-    def test_comment_id_generation(self) -> None:
-        """A comment ID is a non-empty string."""
-        id_value = generate_comment_id()
-        assert isinstance(id_value, str)
-        # Should be UUID format (with dashes)
-        assert len(id_value) > 0
-
-    def test_comment_ids_unique(self) -> None:
-        """Two generated comment IDs are never equal."""
-        id1 = generate_comment_id()
-        id2 = generate_comment_id()
-        assert id1 != id2
-
-
 class TestIDGenerator:
     """Test the IDGenerator class with collision handling."""
 
@@ -357,16 +339,6 @@ class TestIDGenerator:
         # Might get "dep-aaaa" by coincidence, but generator handles it
         assert id1 in gen.existing_ids
 
-    def test_generate_comment_id_unique(self) -> None:
-        """Two generated comment IDs differ and both are registered."""
-        gen = IDGenerator()
-        id1 = gen.generate_comment_id()
-        id2 = gen.generate_comment_id()
-
-        assert id1 != id2
-        assert id1 in gen.existing_ids
-        assert id2 in gen.existing_ids
-
     def test_fallback_to_longer_id(self) -> None:
         """A saturated short space still yields a unique registered ID."""
         gen = IDGenerator()
@@ -403,14 +375,35 @@ class TestIDGeneratorIntegration:
         assert all(f"dc-{h}" in gen.existing_ids for h in [hash1, hash2, hash3])
 
     def test_issue_and_dependency_ids_not_colliding(self) -> None:
-        """Issue, dependency, and comment IDs are mutually distinct."""
+        """Issue and dependency IDs are distinct."""
         gen = IDGenerator()
 
         issue_hash = gen.generate_issue_id("Test")
         dep_id = gen.generate_dependency_id("issue1", "issue2", "blocks")
-        comment_id = gen.generate_comment_id()
 
-        # Issue hash doesn't have prefix, others do
+        # Issue hash doesn't have prefix, the dependency id does
         assert f"dc-{issue_hash}" != dep_id
-        assert f"dc-{issue_hash}" != comment_id
-        assert dep_id != comment_id
+
+
+class TestNextCommentId:
+    """next_comment_id numbers from the highest suffix (dogcat-1nx3)."""
+
+    def test_first_comment_is_c1(self) -> None:
+        """An issue with no comments gets c1."""
+        from dogcat.idgen import next_comment_id
+
+        assert next_comment_id("dc-ab12", []) == "dc-ab12-c1"
+
+    def test_gap_from_deletion_is_not_reused(self) -> None:
+        """A deleted c1 is not handed out again."""
+        from dogcat.idgen import next_comment_id
+
+        ids = ["dc-ab12-c2", "dc-ab12-c3"]
+        assert next_comment_id("dc-ab12", ids) == "dc-ab12-c4"
+
+    def test_unordered_and_non_numeric_ids(self) -> None:
+        """Order does not matter and ids without -cN are skipped."""
+        from dogcat.idgen import next_comment_id
+
+        ids = ["dc-ab12-c10", "legacy-uuid", "dc-ab12-c9"]
+        assert next_comment_id("dc-ab12", ids) == "dc-ab12-c11"

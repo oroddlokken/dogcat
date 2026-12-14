@@ -16,10 +16,14 @@ from __future__ import annotations
 
 import hashlib
 import math
-import uuid
+import re
 from datetime import datetime
+from typing import TYPE_CHECKING
 
 from dogcat.constants import DEFAULT_NAMESPACE, ID_LENGTH_MAX, ID_LENGTH_THRESHOLDS
+
+if TYPE_CHECKING:
+    from collections.abc import Iterable
 
 
 def get_id_length_for_count(issue_count: int) -> int:
@@ -184,14 +188,23 @@ def generate_dependency_id(
     return f"{prefix}-{hash_id}"
 
 
-def generate_comment_id() -> str:
-    """Generate an ID for a comment using UUID.
+_COMMENT_SUFFIX_RE = re.compile(r"-c(\d+)$")
 
-    Returns:
-        Comment ID (UUID format)
+
+def next_comment_id(issue_id: str, existing_comment_ids: Iterable[str]) -> str:
+    """Return the next sequential comment id, ``{issue_id}-c{n}``.
+
+    ``n`` is one above the highest ``-cN`` suffix among the existing ids, not
+    ``len(comments) + 1``: once an earlier comment is deleted the count drops
+    and would reuse a number still held by a later comment (dogcat-1nx3).
+    Ids without a numeric suffix are ignored.
     """
-    # Use UUID for comments - simpler and less collision-prone
-    return str(uuid.uuid4())
+    highest = 0
+    for cid in existing_comment_ids:
+        match = _COMMENT_SUFFIX_RE.search(cid)
+        if match:
+            highest = max(highest, int(match.group(1)))
+    return f"{issue_id}-c{highest + 1}"
 
 
 class IDGenerator:
@@ -360,18 +373,5 @@ class IDGenerator:
         hash_id = generate_hash_id(input_data, nonce="", length=6)
         candidate_id = f"{prefix}-{hash_id}"
 
-        self.existing_ids.add(candidate_id)
-        return candidate_id
-
-    def generate_comment_id(self) -> str:
-        """Generate a unique comment ID.
-
-        Returns:
-            Unique comment ID, registered in ``self.existing_ids`` — see
-            :meth:`generate_id`.
-        """
-        candidate_id = generate_comment_id()
-        while candidate_id in self.existing_ids:
-            candidate_id = generate_comment_id()
         self.existing_ids.add(candidate_id)
         return candidate_id

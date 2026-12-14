@@ -146,6 +146,42 @@ class TestMergeJSONL:
         assert len(issues) == 1
         assert issues[0]["title"] == "Title from theirs"
 
+    def test_unknown_enum_values_survive_merge(self) -> None:
+        """Enum values this dcat does not know are merged as raw strings.
+
+        dogcat-60zr: the driver works on dicts, so a status, issue type,
+        dependency type or proposal status written by a newer dcat must come
+        out of the merge unchanged rather than as ``"unknown"``.
+        """
+        base = [_issue_record(id="u1", title="Original")]
+        ours = [
+            _issue_record(
+                id="u1",
+                status="paused",
+                issue_type="checkpoint",
+                updated_at="2026-01-03T00:00:00+00:00",
+            ),
+            _dep_record(type="tracks"),
+            _proposal_record(status="snoozed"),
+        ]
+        theirs = [
+            _issue_record(
+                id="u1",
+                title="Title from theirs",
+                updated_at="2026-01-02T00:00:00+00:00",
+            ),
+        ]
+
+        result = merge_jsonl(base, ours, theirs)
+        issues = [r for r in result if r.get("record_type") == "issue"]
+        assert [(i["status"], i["issue_type"]) for i in issues] == [
+            ("paused", "checkpoint")
+        ]
+        deps = [r for r in result if r.get("record_type") == "dependency"]
+        assert [d["type"] for d in deps] == ["tracks"]
+        proposals = [r for r in result if r.get("record_type") == "proposal"]
+        assert [p["status"] for p in proposals] == ["snoozed"]
+
     def test_events_deduplicated(self) -> None:
         """Same event from both sides is kept only once."""
         event = _event_record(issue_id="test-x", timestamp="2026-01-01T00:00:00+00:00")

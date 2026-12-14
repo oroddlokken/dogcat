@@ -229,6 +229,165 @@ class TestForwardCompatEnumCoercion:
         assert s.get("future").status == Status.UNKNOWN  # type: ignore[union-attr]
 
 
+def _future_issue_record(**overrides: Any) -> dict[str, Any]:
+    """Build an issue record carrying enum values a newer dcat might write."""
+    record: dict[str, Any] = {
+        "record_type": "issue",
+        "namespace": "t",
+        "id": "fut",
+        "title": "Future",
+        "status": "paused",
+        "issue_type": "checkpoint",
+        "priority": 2,
+        "created_at": "2026-04-25T12:00:00+00:00",
+        "updated_at": "2026-04-25T12:00:00+00:00",
+    }
+    record.update(overrides)
+    return record
+
+
+def _last_record(path: Any, record_type: str) -> dict[str, Any]:
+    import orjson
+
+    lines = [orjson.loads(line) for line in path.read_bytes().splitlines() if line]
+    return [r for r in lines if r.get("record_type") == record_type][-1]
+
+
+class TestUnknownEnumRoundTrip:
+    """An unrecognised enum value is read as UNKNOWN but written back verbatim.
+
+    dogcat-60zr: an older dcat must not replace a newer dcat's value with
+    ``"unknown"`` when it rewrites the record.
+    """
+
+    def test_dict_round_trip_keeps_raw_values(self) -> None:
+        """status, issue_type and original_type all survive dict->Issue->dict."""
+        record = _future_issue_record(original_type="checkpoint")
+        issue = dict_to_issue(record)
+        assert issue.status == Status.UNKNOWN
+        assert issue.issue_type == IssueType.UNKNOWN
+        assert issue.original_type == IssueType.UNKNOWN
+        out = issue_to_dict(issue)
+        assert out["status"] == "paused"
+        assert out["issue_type"] == "checkpoint"
+        assert out["original_type"] == "checkpoint"
+
+    def test_known_values_record_nothing(self) -> None:
+        """A record with only known values carries no raw values."""
+        issue = dict_to_issue(_future_issue_record(status="open", issue_type="bug"))
+        assert issue.unknown_values == {}
+        assert issue_to_dict(issue)["status"] == "open"
+
+    def test_literal_unknown_is_not_stored(self) -> None:
+        """The sentinel's own value round-trips without a raw entry."""
+        issue = dict_to_issue(_future_issue_record(status="unknown", issue_type="task"))
+        assert issue.unknown_values == {}
+        assert issue_to_dict(issue)["status"] == "unknown"
+
+    def test_setting_a_known_value_replaces_the_raw_one(self) -> None:
+        """Once a command sets a known status, the raw value is not written."""
+        issue = dict_to_issue(_future_issue_record())
+        issue.status = Status.OPEN
+        assert issue_to_dict(issue)["status"] == "open"
+        assert issue_to_dict(issue)["issue_type"] == "checkpoint"
+
+    def test_display_and_filters_still_see_unknown(self) -> None:
+        """Display uses the UNKNOWN glyph and filters see ``unknown``."""
+        from dogcat.models import _UNKNOWN_STATUS_EMOJI
+
+        issue = dict_to_issue(_future_issue_record())
+        assert issue.get_status_emoji() == _UNKNOWN_STATUS_EMOJI
+        assert issue.status.value == "unknown"
+        assert issue.issue_type.value == "unknown"
+
+    def test_update_of_another_field_keeps_raw_status(self, tmp_path: Any) -> None:
+        """``storage.update`` of the title writes the raw status back."""
+        import orjson
+
+        from dogcat.storage import JSONLStorage
+
+        path = tmp_path / "issues.jsonl"
+        path.write_bytes(orjson.dumps(_future_issue_record()) + b"\n")
+        s = JSONLStorage(str(path))
+        s.update("t-fut", {"title": "Renamed"})
+
+        last = _last_record(path, "issue")
+        assert last["title"] == "Renamed"
+        assert last["status"] == "paused"
+        assert last["issue_type"] == "checkpoint"
+
+        reloaded = JSONLStorage(str(path)).get("t-fut")
+        assert reloaded is not None
+        assert reloaded.status == Status.UNKNOWN
+
+    def test_compaction_keeps_raw_status(self, tmp_path: Any) -> None:
+        """A full rewrite of the store writes the raw status back."""
+        import orjson
+
+        from dogcat.storage import JSONLStorage
+
+        path = tmp_path / "issues.jsonl"
+        path.write_bytes(orjson.dumps(_future_issue_record()) + b"\n")
+        s = JSONLStorage(str(path))
+        s._save()  # pyright: ignore[reportPrivateUsage]
+
+        last = _last_record(path, "issue")
+        assert last["status"] == "paused"
+        assert last["issue_type"] == "checkpoint"
+
+    def test_unknown_dependency_type_survives_rewrite(self, tmp_path: Any) -> None:
+        """Compaction writes an unknown dependency type back unchanged."""
+        import orjson
+
+        from dogcat.storage import JSONLStorage
+
+        path = tmp_path / "issues.jsonl"
+        a = _future_issue_record(id="a", status="open", issue_type="task")
+        b = _future_issue_record(id="b", status="open", issue_type="task")
+        dep = {
+            "record_type": "dependency",
+            "issue_id": "t-a",
+            "depends_on_id": "t-b",
+            "type": "tracks",
+            "created_at": "2026-04-25T12:00:00+00:00",
+        }
+        path.write_bytes(b"\n".join(orjson.dumps(r) for r in (a, b, dep)) + b"\n")
+        s = JSONLStorage(str(path))
+        assert s.all_dependencies[0].dep_type == DependencyType.UNKNOWN
+        assert s.all_dependencies[0].to_export_dict()["type"] == "tracks"
+        s._save()  # pyright: ignore[reportPrivateUsage]
+
+        assert _last_record(path, "dependency")["type"] == "tracks"
+        reloaded = JSONLStorage(str(path))
+        assert len(reloaded.all_dependencies) == 1
+
+    def test_unknown_proposal_status_survives_rewrite(self, tmp_path: Any) -> None:
+        """An inbox rewrite writes an unknown proposal status back unchanged."""
+        import orjson
+
+        from dogcat.inbox import InboxStorage
+        from dogcat.models import ProposalStatus
+
+        dogcats = tmp_path / ".dogcats"
+        dogcats.mkdir()
+        record = {
+            "record_type": "proposal",
+            "namespace": "t",
+            "id": "pp",
+            "title": "Future",
+            "status": "snoozed",
+            "created_at": "2026-04-25T12:00:00+00:00",
+            "updated_at": "2026-04-25T12:00:00+00:00",
+        }
+        path = dogcats / "inbox.jsonl"
+        path.write_bytes(orjson.dumps(record) + b"\n")
+        inbox = InboxStorage(dogcats_dir=str(dogcats))
+        assert inbox.get("t-inbox-pp").status == ProposalStatus.UNKNOWN  # type: ignore[union-attr]
+        inbox._save()  # pyright: ignore[reportPrivateUsage]
+
+        assert _last_record(path, "proposal")["status"] == "snoozed"
+
+
 class TestIssueMetadata:
     """Test the documented IssueMetadata TypedDict and ``is_manual_issue`` helper."""
 
@@ -1097,6 +1256,19 @@ class TestValidateIssueRecordConsistency:
         ("non-str created_at", lambda d: d.update(created_at=42)),
         ("garbage snoozed_until", lambda d: d.update(snoozed_until="nope")),
         ("non-str notes", lambda d: d.update(notes=42)),
+        ("non-int priority", lambda d: d.update(priority="high")),
+        ("null priority", lambda d: d.update(priority=None)),
+        ("bool priority", lambda d: d.update(priority=True)),
+        ("non-str title", lambda d: d.update(title=42)),
+        ("non-str id", lambda d: d.update(id=7)),
+        ("non-str namespace", lambda d: d.update(namespace=["t"])),
+        ("labels not a list", lambda d: d.update(labels="a,b")),
+        ("non-str label", lambda d: d.update(labels=["ok", 3])),
+        ("non-str owner", lambda d: d.update(owner={"name": "x"})),
+        ("non-str parent", lambda d: d.update(parent=12)),
+        ("metadata not an object", lambda d: d.update(metadata=[1])),
+        ("comment not an object", lambda d: d.update(comments=["nope"])),
+        ("non-str comment text", lambda d: d["comments"][0].update(text=5)),
         ("comments not a list", lambda d: d.update(comments="nope")),
         ("comments is None", lambda d: d.update(comments=None)),
         ("comment missing text", lambda d: d["comments"][0].pop("text")),
@@ -1130,6 +1302,24 @@ class TestValidateIssueRecordConsistency:
         assert materialize_raised == validate_raised, (
             f"{label}: precheck_issue_record and dict_to_issue disagree"
         )
+
+    def test_bad_field_type_lands_in_bad_lines(self, tmp_path: Any) -> None:
+        """A wrong-typed field rejects the record at load, not at first use."""
+        import orjson
+
+        from dogcat.storage import JSONLStorage
+
+        good = self._base_record()
+        bad = self._base_record()
+        bad.update(id="x2", priority="high")
+        path = tmp_path / "issues.jsonl"
+        path.write_bytes(orjson.dumps(good) + b"\n" + orjson.dumps(bad) + b"\n")
+
+        s = JSONLStorage(str(path))
+        assert [i.full_id for i in s.list()] == ["t-x1"]
+        bad_lines = s._bad_lines  # pyright: ignore[reportPrivateUsage]
+        assert len(bad_lines) == 1
+        assert "priority must be an integer" in bad_lines[0][2]
 
     def test_valid_record_passes_and_full_ids_match(self) -> None:
         """A well-formed record validates and yields the same full id."""

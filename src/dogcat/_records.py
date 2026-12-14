@@ -21,11 +21,13 @@ import orjson
 from dogcat._version import version as _dcat_version
 from dogcat.constants import DEFAULT_NAMESPACE
 from dogcat.models import (
+    DEP_TYPE_FIELD,
     Dependency,
     DependencyType,
     Link,
     _safe_enum,
     classify_record,
+    enum_wire_value,
 )
 
 _logger = logging.getLogger(__name__)
@@ -43,7 +45,7 @@ def dependency_to_record(dep: Dependency, *, op: str = "add") -> dict[str, Any]:
         "dcat_version": _dcat_version,
         "issue_id": dep.issue_id,
         "depends_on_id": dep.depends_on_id,
-        "type": dep.dep_type.value,
+        "type": enum_wire_value(dep.dep_type, dep.unknown_values, DEP_TYPE_FIELD),
         "created_at": dep.created_at.isoformat(),
         "created_by": dep.created_by,
     }
@@ -99,12 +101,16 @@ def parse_dependency_record(data: dict[str, Any], dep_map: DepMap) -> None:
     if op == "remove":
         dep_map.pop(key, None)
         return
+    unknown_values: dict[str, Any] = {}
     dep_map[key] = Dependency(
         issue_id=data["issue_id"],
         depends_on_id=data["depends_on_id"],
-        dep_type=_safe_enum(DependencyType, data["type"], "dependency.type"),
+        dep_type=_safe_enum(
+            DependencyType, data["type"], DEP_TYPE_FIELD, unknown_values
+        ),
         created_at=datetime.fromisoformat(data["created_at"]),
         created_by=data.get("created_by"),
+        unknown_values=unknown_values,
     )
 
 

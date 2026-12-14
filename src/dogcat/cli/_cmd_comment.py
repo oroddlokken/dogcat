@@ -72,9 +72,11 @@ def register(app: typer.Typer) -> None:
                     echo_error("--text is required for add action")
                     raise typer.Exit(1)
 
-                # Generate comment ID
-                comment_counter = len(issue.comments) + 1
-                new_comment_id = f"{issue_id}-c{comment_counter}"
+                from dogcat.idgen import next_comment_id
+
+                new_comment_id = next_comment_id(
+                    issue_id, (c.id for c in issue.comments)
+                )
 
                 new_comment = Comment(
                     id=new_comment_id,
@@ -118,20 +120,27 @@ def register(app: typer.Typer) -> None:
                     echo_error("--comment-id is required for delete action")
                     raise typer.Exit(1)
 
-                comment_to_delete = None
-                for c in issue.comments:
-                    if c.id == comment_id:
-                        comment_to_delete = c
-                        break
-
-                if not comment_to_delete:
+                matches = [c for c in issue.comments if c.id == comment_id]
+                if not matches:
                     echo_error(f"Comment {comment_id} not found")
                     raise typer.Exit(1)
 
-                issue.comments.remove(comment_to_delete)
+                # Before dogcat-1nx3, ``comment add`` could reuse a deleted
+                # number, so older stores may hold two comments with one id.
+                # Remove the oldest and say so, rather than silently picking
+                # one or removing every comment that shares the id.
+                issue.comments.remove(matches[0])
                 storage.update(issue_id, {"comments": issue.comments})
 
                 typer.echo(f"✓ Deleted comment {comment_id}")
+                if len(matches) > 1:
+                    remaining = len(matches) - 1
+                    typer.echo(
+                        f"Warning: {len(matches)} comments shared id {comment_id}; "
+                        f"deleted the oldest, {remaining} still use it. "
+                        "Run the same delete again to remove the next.",
+                        err=True,
+                    )
 
             else:
                 echo_error(f"Unknown action '{action}'")
