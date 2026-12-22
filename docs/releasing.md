@@ -46,8 +46,10 @@ computes the version again. Run that recipe by hand when the release finished ou
 
 `scripts/check-sdist` fails when the source distribution exceeds 1 MiB or contains a top-level entry
 outside its allowlist. `pyproject.toml`'s `[tool.hatch.build.targets.sdist]` include-list is what
-limits the tarball to `src/`, `docs/` and four files; the script fails when that section is
-loosened, which nothing else detects until the release is already published (dogcat-sin0).
+limits the tarball to `src/`, the README, the license and the files hatchling adds; the script fails
+when that section is loosened, which nothing else detects until the release is already published
+(dogcat-sin0). `docs/` and `CHANGELOG.md` are left out because dcat reads neither. PyPI links to them
+through `[project.urls]` (dogcat-1mgw).
 
 The entry check is needed as well as the size check. hatchling reads the root `.gitignore` alone, so a
 directory a tool gitignores from inside itself is not listed by `git status` and is still included in

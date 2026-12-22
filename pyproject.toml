@@ -14,6 +14,12 @@ dependencies = [
     "tomli>=2.4.1; python_version < '3.11'",
 ]
 
+[project.urls]
+Repository = "https://github.com/oroddlokken/dogcat"
+Documentation = "https://github.com/oroddlokken/dogcat/tree/main/docs"
+Changelog = "https://github.com/oroddlokken/dogcat/blob/main/CHANGELOG.md"
+Issues = "https://github.com/oroddlokken/dogcat/issues"
+
 [project.scripts]
 dcat = "dogcat.app:main"
 dogcat = "dogcat.app:main"
@@ -37,11 +43,11 @@ packages = ["src/dogcat"]
 # .gitignore alone: a nested one, like the .hypothesis/ cache writes for itself,
 # left 458 files in every published sdist. tests/ stays out because nothing
 # builds from the tarball — both Homebrew formulas pin the wheel (dogcat-q8g6).
+# docs/ and CHANGELOG.md stay out too: dcat reads neither, and [project.urls]
+# links to them (dogcat-1mgw).
 include = [
   "/src",
-  "/docs",
   "/README.md",
-  "/CHANGELOG.md",
   "/LICENSE",
 ]
 

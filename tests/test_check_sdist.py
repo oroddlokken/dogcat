@@ -23,11 +23,9 @@ ROOT = "dogcat-1.2.3"
 # plus the three files hatchling adds unasked.
 CLEAN_MEMBERS = (
     ".gitignore",
-    "CHANGELOG.md",
     "LICENSE",
     "PKG-INFO",
     "README.md",
-    "docs/releasing.md",
     "pyproject.toml",
     "src/dogcat/__init__.py",
 )
@@ -106,6 +104,17 @@ class TestRejects:
         result = _run(str(path))
         assert result.returncode != 0
         assert "tests" in result.stderr
+
+    @pytest.mark.parametrize("member", ["docs/releasing.md", "CHANGELOG.md"])
+    def test_docs_and_changelog_fail(self, tmp_path: Path, member: str) -> None:
+        """Neither is read by dcat, so neither is published (dogcat-1mgw)."""
+        path = _make_tarball(
+            tmp_path / "dogcat-1.2.3.tar.gz",
+            (*CLEAN_MEMBERS, member),
+        )
+        result = _run(str(path))
+        assert result.returncode != 0
+        assert member.split("/", maxsplit=1)[0] in result.stderr
 
     def test_oversized_tarball_fails(self, tmp_path: Path) -> None:
         """Size is checked first, so this fails before the entry check runs."""

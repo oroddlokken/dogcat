@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Fails when the source distribution contains anything but the package and its docs.
+# Fails when the source distribution contains anything but the package.
 # pyproject.toml's [tool.hatch.build.targets.sdist] include-list is what keeps the
 # tarball small; this script fails when that section is loosened, which nothing else
 # would detect until the release was already on PyPI.
@@ -17,11 +17,9 @@ MAX_BYTES=$((1024 * 1024))
 # pyproject.toml and .gitignore itself; the rest come from the include-list.
 ALLOWED=(
     .gitignore
-    CHANGELOG.md
     LICENSE
     PKG-INFO
     README.md
-    docs
     pyproject.toml
     src
 )
