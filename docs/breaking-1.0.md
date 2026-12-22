@@ -64,6 +64,7 @@ dcat's config. The plan:
 | `--labels` on `create` and `update` | `--label` | The filters use `--label`, which `create` already accepts. | 30 test lines, AGENTS.md, guide, prime, example-md | alias |
 | `--body`, `--acceptance-criteria`, `--snooze` | drop, or list in help as aliases | Second spellings of `--description`, `--acceptance` and `--snooze-until`. If the `acceptance` field is renamed (below), keep `--acceptance-criteria` instead. | scripts | alias |
 | `--expand` | `--show-deferred-descendants` | The flag does not say what it expands. | 7 test lines, guide, prime | alias |
+| `dcat prime --inbox` (hidden) | remove | dogcat-5wsn makes it a flag that does nothing, so that hooks written before the inbox was removed do not fail. | installed SessionStart and PreCompact hooks, flags saved for `--replay` | none; tell users to remove it from their hooks |
 | `--without-comments` | `--no-comments` | The other negative filter is `--no-parent`. | 4 definitions, 5 test lines | alias |
 | `--closed-after`, `--closed-before`, `--since` | `--since` and `--until` on every date filter | `recently-closed --since` and `list --closed-after` filter on the same field, with different names and date formats. An issue closed exactly at the `--closed-after` time is kept. | 3 definitions, 11 test lines | alias |
 
