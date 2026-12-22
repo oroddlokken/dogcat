@@ -1,6 +1,7 @@
 """Additional CLI tests to improve coverage on uncovered commands and paths."""
 
 import json
+import re
 from pathlib import Path
 from typing import Any
 
@@ -3290,6 +3291,18 @@ class TestRecentlyAdded:
         assert result.exit_code == 0
         assert "Issue A" in result.stdout
         assert "Issue B" in result.stdout
+
+    def test_recently_added_prints_created_date_once(self, tmp_path: Path) -> None:
+        """The shared formatter adds the date, and the command adds no second one."""
+        dogcats_dir, _ = _init_and_create(tmp_path, "Issue A")
+
+        result = runner.invoke(
+            app,
+            ["recently-added", "--dogcats-dir", str(dogcats_dir)],
+        )
+        assert result.exit_code == 0
+        dates = re.findall(r"\[\d{4}-\d\d-\d\d \d\d:\d\d\]", result.stdout)
+        assert len(dates) == 1
 
     def test_recently_added_empty(self, tmp_path: Path) -> None:
         """Test recently-added with no issues."""

@@ -9,6 +9,7 @@
 
 ### Changed
 
+- **Every issue listing prints the created date.** Only `dcat recently-added` did. Now `list`, `ready`, `blocked`, `pr`, `search`, `stale`, `graph` and the dependency and child lines in `show` end each open issue's line with `[YYYY-MM-DD HH:MM]`, and `--table` has a Created column. A closed issue's line still has only its closed date. Scripts that match the end of a listing line need to allow for the date; `--json` output is unchanged (closes dogcat-4zay).
 - **A global config that cannot be parsed now stops every write.** Before, dcat logged a warning and continued with defaults. Since the file may contain a `pre_write_hook`, a file that cannot be parsed could switch validation off with only that warning logged, so writes now fail with `Invalid global config: cannot read <path>` until the file is fixed, also for users who never set a hook. Read-only commands still fall back to defaults.
 
 - **Help text, messages and guides say what dcat does in literal terms, with one term for each thing.** `dcat prime`, `dcat guide`, `dcat git guide`, `dcat example-md`, `--help`, errors and the README used several names for one concept and verbs such as "holds" and "lands". Printed text that scripts may match has changed: "hidden subtasks" is now "hidden descendants", "Parent loop" is "Parent cycle", "Circular dependency" is "Dependency cycle", "Held back dependency" is "Not staged: dependency", "tombstoned" is "deleted" and "bad line(s)" is "malformed line(s)". `--json` keys, flags and config keys are unchanged (closes dogcat-2w8f).

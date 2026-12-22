@@ -1030,11 +1030,7 @@ def register(app: typer.Typer) -> None:
             else:
                 typer.echo(f"Recently Added ({len(recent)}):")
                 for issue in recent:
-                    created_str = typer.style(
-                        f"[{issue.created_at.strftime('%Y-%m-%d %H:%M')}]",
-                        fg="bright_black",
-                    )
-                    typer.echo(f"{format_issue_brief(issue)} {created_str}")
+                    typer.echo(format_issue_brief(issue))
 
         except typer.Exit:
             raise

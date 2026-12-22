@@ -125,6 +125,10 @@ def format_proposal_brief(proposal: Proposal) -> str:
     return f"{symbol} {full_id}: {sanitize_for_terminal(proposal.title)} {label}"
 
 
+# Date format in one-line listings and issue tables.
+_LIST_DATE_FORMAT = "%Y-%m-%d %H:%M"
+
+
 def format_issue_brief(
     issue: Issue,
     blocked_ids: set[str] | None = None,
@@ -133,6 +137,9 @@ def format_issue_brief(
     deferred_blockers: list[str] | None = None,
 ) -> str:
     """Format issue for brief display with color coding.
+
+    The line ends with the created date. A closed issue has its closed date
+    instead, so each line has one date.
 
     Args:
         issue: The issue to format
@@ -177,8 +184,12 @@ def format_issue_brief(
     )
     closed_str = ""
     if issue.closed_at:
-        closed_ts = issue.closed_at.strftime("%Y-%m-%d %H:%M")
+        closed_ts = issue.closed_at.strftime(_LIST_DATE_FORMAT)
         closed_str = typer.style(f" [closed {closed_ts}]", fg="bright_black")
+    created_str = ""
+    if not is_closed:
+        created_ts = issue.created_at.strftime(_LIST_DATE_FORMAT)
+        created_str = " " + typer.style(f"[{created_ts}]", fg="bright_black")
     labels_str = ""
     if issue.labels:
         label_color = "bright_black" if is_closed else "cyan"
@@ -240,7 +251,7 @@ def format_issue_brief(
 
     suffixes = parent_str + labels_str + snoozed_str + manual_str
     suffixes += blocked_by_str + hidden_str + deferred_blocker_str
-    suffixes += ext_ref_str + closed_str + comments_str
+    suffixes += ext_ref_str + closed_str + comments_str + created_str
     return f"{base}{suffixes}"
 
 
@@ -469,6 +480,7 @@ _ISSUE_TABLE_BASE_COLUMNS: tuple[tuple[str, dict[str, Any]], ...] = (
     ("Pri", {"width": 3, "no_wrap": True}),
     ("Title", {"overflow": "fold"}),  # Wrap long titles
     ("Labels", {"no_wrap": False}),
+    ("Created", {"no_wrap": True}),
 )
 
 
@@ -595,6 +607,7 @@ def _add_issue_row(
         f"[{priority_color}]{issue.priority}[/]",
         f"{title_text}{manual_str}{hidden_suffix}{comments_suffix}",
         f"[cyan]{labels_str}[/]" if labels_str else "",
+        f"[bright_black]{issue.created_at.strftime(_LIST_DATE_FORMAT)}[/]",
     ]
     if has_ext_ref:
         ref = escape(issue.external_ref) if issue.external_ref else ""
@@ -609,7 +622,8 @@ def _add_summary_row(
 ) -> None:
     """Add a summary row counting hidden descendants beyond the previews shown."""
     num_cols_before_title = 5  # symbol, ID, Parent, Type, Pri
-    num_cols_after_title = 1 + int(has_ext_ref) + int(has_blocked)  # Labels + extras
+    # Labels and Created, then the conditional columns
+    num_cols_after_title = 2 + int(has_ext_ref) + int(has_blocked)
     row = [""] * num_cols_before_title
     row.append(f"[yellow]\\[...and {remaining} more hidden descendants][/]")
     row.extend([""] * num_cols_after_title)

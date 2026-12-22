@@ -1,5 +1,8 @@
 """Tests for display and formatting functions."""
 
+from datetime import datetime, timezone
+
+import click
 import pytest
 
 from dogcat.cli._formatting import (
@@ -13,6 +16,66 @@ from dogcat.cli._formatting import (
 )
 from dogcat.event_log import EventRecord
 from dogcat.models import Comment, Issue, Status, sanitize_for_terminal
+
+
+@pytest.fixture(autouse=True)
+def _wide_terminal(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Render tables wide enough that asserted text does not wrap."""
+    monkeypatch.setenv("COLUMNS", "160")
+
+
+class TestCreatedDate:
+    """Listings print the created date, or the closed date on closed issues."""
+
+    CREATED = datetime(2026, 3, 4, 5, 6, tzinfo=timezone.utc)
+    CLOSED = datetime(2026, 7, 8, 9, 10, tzinfo=timezone.utc)
+
+    def _issue(self, *, closed: bool = False, issue_id: str = "cd1") -> Issue:
+        return Issue(
+            id=issue_id,
+            namespace="dc",
+            title="Dated",
+            status=Status.CLOSED if closed else Status.OPEN,
+            created_at=self.CREATED,
+            closed_at=self.CLOSED if closed else None,
+        )
+
+    def test_brief_ends_with_created_date(self) -> None:
+        """An open issue's line ends with its created date, printed once."""
+        out = click.unstyle(format_issue_brief(self._issue()))
+        assert out.endswith(" [2026-03-04 05:06]")
+        assert out.count("2026-03-04") == 1
+
+    def test_brief_closed_has_only_closed_date(self) -> None:
+        """A closed issue's line has the closed date and no created date."""
+        out = click.unstyle(format_issue_brief(self._issue(closed=True)))
+        assert "[closed 2026-07-08 09:10]" in out
+        assert "2026-03-04" not in out
+
+    def test_tree_has_created_date_on_each_line(self) -> None:
+        """Parent and child lines in a tree both have the created date."""
+        child = self._issue(issue_id="cd2")
+        child.parent = "dc-cd1"
+        lines = click.unstyle(format_issue_tree([self._issue(), child])).splitlines()
+        assert len(lines) == 2
+        assert all(line.endswith("[2026-03-04 05:06]") for line in lines)
+
+    def test_table_has_created_column(self) -> None:
+        """The table has a Created column with the date in every issue row."""
+        preview = self._issue(issue_id="cd2")
+        out = click.unstyle(
+            format_issue_table(
+                [self._issue()],
+                deferred=DeferredView(
+                    hidden_counts={"dc-cd1": 3},
+                    preview_children={"dc-cd1": [preview]},
+                ),
+            )
+        )
+        assert "Created" in out.splitlines()[0]
+        assert out.count("2026-03-04 05:06") == 2
+        summary = next(ln for ln in out.splitlines() if "2 more hidden" in ln)
+        assert summary.count("│") == out.splitlines()[0].count("│")
 
 
 class TestTerminalEscapeSanitization:
