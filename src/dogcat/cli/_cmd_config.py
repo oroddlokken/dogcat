@@ -61,7 +61,7 @@ _KNOWN_KEYS: dict[str, dict[str, Any]] = {
     },
     "git_tracking": {
         "type": "bool",
-        "description": "Enable git integration for issue tracking",
+        "description": "Run the git checks in 'dcat git check' and 'dcat prime'",
         "default": True,
         "unset_value": True,
         "values": "true, false (also: 1/0, yes/no, on/off)",
@@ -113,10 +113,12 @@ _KNOWN_KEYS: dict[str, dict[str, Any]] = {
         "local_only": True,
     },
     "default_storage": {
-        # No ``unset_value``: without this key there is no global fallback
+        # No ``unset_value``: without this key there is no global default
         # store, and any path printed here would be one dcat never uses.
         "type": "str",
-        "description": "Path to .dogcats used as global fallback (global only)",
+        "description": (
+            "Path to the .dogcats directory of the global default store (global only)"
+        ),
         "default": "(unset)",
         "global_only": True,
     },
@@ -124,7 +126,7 @@ _KNOWN_KEYS: dict[str, dict[str, Any]] = {
         "type": "str",
         "description": (
             "Shell command run with each write's JSONL on stdin; "
-            "non-zero exit aborts the write (global only)"
+            "non-zero exit rejects the write (global only)"
         ),
         "default": "(unset)",
         "global_only": True,
@@ -140,8 +142,8 @@ _UNSET_RESOLVERS: dict[str, Any] = {"namespace": get_namespace}
 class _NoValue:
     """Sentinel for "this key is unset and resolves to nothing at all".
 
-    Distinct from ``None``, which is a value a config key could legitimately
-    hold and which ``--json`` emits for this case.
+    Distinct from ``None``, which is a value a config key could legitimately have and
+    which ``--json`` emits for this case.
     """
 
 
@@ -180,10 +182,9 @@ def _emit_get(key: str, value: Any, *, is_set: bool) -> None:
 
     Set and unset share a single ``--json`` shape, ``{key: value, "set":
     bool}``, with types preserved, so a consumer never branches on which
-    path produced the object. In plain text stdout carries the value and
-    nothing else — the "unset" annotation goes to stderr, because
-    ``NS=$(dcat config get namespace)`` must capture the namespace and not
-    a sentence about it.
+    path produced the object. In plain text stdout contains the value and nothing else —
+    the "unset" annotation goes to stderr, because ``NS=$(dcat config get namespace)``
+    must capture the namespace and not a sentence about it.
     """
     import orjson
 
@@ -246,12 +247,12 @@ def register(app: typer.Typer) -> None:
         local: bool = typer.Option(
             False,
             "--local",
-            help="Save to config.local.toml (gitignored, machine-specific)",
+            help="Save to config.local.toml (local config, gitignored)",
         ),
         global_: bool = typer.Option(
             False,
             "--global",
-            help="Save to ~/.config/dogcat/config.toml (user-global)",
+            help="Save to ~/.config/dogcat/config.toml (global config)",
         ),
     ) -> None:
         """Set a configuration value."""
@@ -268,9 +269,8 @@ def register(app: typer.Typer) -> None:
                 save_global_config_value,
             )
 
-            # Only keys the runtime reads globally may be set globally;
-            # anything else would sit in the file looking configured
-            # while never taking effect.
+            # Only keys the runtime reads globally may be set globally; anything else
+            # would be written to the file but never read.
             if key not in GLOBAL_CONFIG_KEYS:
                 echo_error(
                     f"'{key}' is not a global config key. "
@@ -293,7 +293,7 @@ def register(app: typer.Typer) -> None:
 
         if key_info.get("local_only") and not local:
             typer.echo(
-                f"Note: '{key}' is a machine-specific setting. "
+                f"Note: '{key}' is a local config setting. "
                 f"Saving to config.local.toml.",
             )
             local = True
@@ -309,7 +309,7 @@ def register(app: typer.Typer) -> None:
             if not is_gitignored(str(local_file)):
                 typer.echo(
                     "Warning: .dogcats/config.local.toml is not in .gitignore. "
-                    "Add it to avoid committing machine-specific settings.",
+                    "Add it to avoid committing local config.",
                     err=True,
                 )
         else:
@@ -361,10 +361,10 @@ def register(app: typer.Typer) -> None:
         if key in config:
             _emit_get(key, config[key], is_set=True)
             return
-        # load_config never opens the global file, so a global key would
-        # otherwise report "unset" while actively steering this repo —
-        # default_storage cannot live anywhere else. Repo config is checked
-        # first because it wins, matching `dcat config list`'s merge.
+        # load_config never opens the global file, so a global key would otherwise be
+        # reported as "unset" while it applies to this repo — default_storage can be set
+        # only there. Repo config is checked first because it takes precedence, matching
+        # `dcat config list`'s merge.
         if key in GLOBAL_CONFIG_KEYS:
             global_data = load_global_config_raw()
             if key in global_data:
@@ -437,7 +437,7 @@ def register(app: typer.Typer) -> None:
         global_data = {
             k: v for k, v in load_global_config_raw().items() if k in GLOBAL_CONFIG_KEYS
         }
-        # Local/shared config wins over global; merge for effective view.
+        # Local/shared config takes precedence over global; merge for effective view.
         effective = {**global_data, **config}
         global_keys = set(global_data.keys())
         local_keys = set(load_local_config(dogcats_dir).keys())

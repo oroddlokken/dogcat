@@ -124,7 +124,7 @@ class TestGenerateHashId:
     """generate_hash_id returns a bare base36 hash with no prefix."""
 
     def test_basic_generation(self) -> None:
-        """A hash is a 4-char string carrying no namespace prefix."""
+        """A hash is a 4-char string with no namespace prefix."""
         hash_value = generate_hash_id("test input")
         assert isinstance(hash_value, str)
         # Should be just the hash, no prefix
@@ -211,7 +211,7 @@ class TestGenerateDependencyId:
     """generate_dependency_id derives a dep- ID from endpoints and type."""
 
     def test_basic_dependency_generation(self) -> None:
-        """A dependency ID carries the 'dep-' prefix."""
+        """A dependency ID has the 'dep-' prefix."""
         id_value = generate_dependency_id("issue1", "issue2", "blocks")
         assert id_value.startswith("dep-")
 
@@ -261,15 +261,15 @@ class TestIDGenerator:
 
     def test_id_length_property_scales_with_count(self) -> None:
         """id_length grows to 5 then 6 as existing_ids crosses each band."""
-        # Small database: 4 chars
+        # Small store: 4 chars
         gen_small = IDGenerator(existing_ids={f"dc-{i:04d}" for i in range(100)})
         assert gen_small.id_length == 4
 
-        # Medium database: 5 chars
+        # Medium store: 5 chars
         gen_medium = IDGenerator(existing_ids={f"dc-{i:04d}" for i in range(501)})
         assert gen_medium.id_length == 5
 
-        # Large database: 6 chars
+        # Large store: 6 chars
         gen_large = IDGenerator(existing_ids={f"dc-{i:04d}" for i in range(1501)})
         assert gen_large.id_length == 6
 
@@ -277,13 +277,13 @@ class TestIDGenerator:
         """A generated hash's length matches the current count band."""
         timestamp = datetime(2026, 1, 1, 12, 0, 0, tzinfo=timezone.utc)
 
-        # Small database: 4 chars
+        # Small store: 4 chars
         gen_small = IDGenerator(existing_ids={f"dc-{i:04d}" for i in range(100)})
         hash_small = gen_small.generate_issue_id("Test", timestamp=timestamp)
         # Returns just the hash, no prefix
         assert len(hash_small) == 4
 
-        # Medium database: 5 chars
+        # Medium store: 5 chars
         gen_medium = IDGenerator(existing_ids={f"dc-{i:04d}" for i in range(501)})
         hash_medium = gen_medium.generate_issue_id("Test", timestamp=timestamp)
         assert len(hash_medium) == 5

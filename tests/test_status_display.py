@@ -1,4 +1,4 @@
-"""Tests for the shared blocked-status glyph resolution (dogcat-4gj6)."""
+"""Tests for the shared blocked-status symbol resolution (dogcat-4gj6)."""
 
 from __future__ import annotations
 
@@ -27,7 +27,7 @@ class TestResolveStatusGlyph:
     """The blocked override applies unless the status is display-exempt."""
 
     def test_blocked_open_issue_gets_blocked_glyph(self) -> None:
-        """An open, dependency-blocked issue shows the blocked glyph + color."""
+        """An open, dependency-blocked issue shows the blocked symbol + color."""
         issue = _issue(Status.OPEN)
         symbol, color_key = resolve_status_glyph(issue, {"t-a"})
         assert color_key == "blocked"
@@ -41,7 +41,7 @@ class TestResolveStatusGlyph:
     def test_advanced_statuses_are_exempt_from_blocked_override(
         self, status: Status
     ) -> None:
-        """in_review / deferred / closed keep their natural glyph even if blocked."""
+        """in_review / deferred / closed keep their natural symbol even if blocked."""
         issue = _issue(status)
         symbol, color_key = resolve_status_glyph(issue, {"t-a"})
         assert color_key == status.value
@@ -49,7 +49,7 @@ class TestResolveStatusGlyph:
         assert is_blocked_display(issue, {"t-a"}) is False
 
     def test_unblocked_issue_uses_natural_glyph(self) -> None:
-        """An issue not in blocked_ids always uses its natural glyph."""
+        """An issue not in blocked_ids always uses its natural symbol."""
         issue = _issue(Status.OPEN)
         symbol, color_key = resolve_status_glyph(issue, {"t-other"})
         assert color_key == Status.OPEN.value
@@ -64,7 +64,7 @@ class TestResolveStatusGlyph:
 
 
 class TestRenderersAgree:
-    """All three renderers resolve the same glyph for the same issue."""
+    """All three renderers resolve the same symbol for the same issue."""
 
     def test_cli_table_and_tui_agree_on_blocked_open_issue(self) -> None:
         """dcat-list brief, the Rich table row, and the TUI label all match."""
@@ -79,16 +79,19 @@ class TestRenderersAgree:
         row_emoji, _color = _row_status(issue, blocked, dimmed=False)
         assert row_emoji == expected_symbol
 
-        # TUI Rich Text label starts with the glyph.
+        # TUI Rich Text label starts with the symbol.
         label = make_issue_label(issue, blocked)
         assert label.plain.startswith(expected_symbol)
 
 
 class TestInProgressIsExempt:
-    """An issue you have started is not blocked, whatever its deps say (dogcat-132j)."""
+    """An issue you have started is not shown as blocked (dogcat-132j).
+
+    This applies whatever the status of its deps.
+    """
 
     def test_in_progress_keeps_its_own_glyph(self) -> None:
-        """in_progress survives the blocked override the way in_review does."""
+        """The blocked symbol does not replace in_progress, as with in_review."""
         issue = _issue(Status.IN_PROGRESS)
         symbol, color_key = resolve_status_glyph(issue, {"t-a"})
         assert color_key == Status.IN_PROGRESS.value
@@ -97,7 +100,7 @@ class TestInProgressIsExempt:
 
 
 def _glyph_for(stdout: str, full_id: str) -> str:
-    """Return the leading status glyph of the output line naming ``full_id``."""
+    """Return the leading status symbol of the output line naming ``full_id``."""
     for line in stdout.splitlines():
         if full_id in line:
             return line.strip()[0]
@@ -117,7 +120,7 @@ def _create(dogcats_dir: Path, title: str, *extra: str) -> str:
 
 
 class TestListAndPrAgree:
-    """``dcat list`` and ``dcat pr`` resolve one glyph per issue (dogcat-132j)."""
+    """``dcat list`` and ``dcat pr`` resolve one symbol per issue (dogcat-132j)."""
 
     def _blocked_pair(self, dogcats_dir: Path, status: str) -> tuple[str, str]:
         """Build a blocker plus a dependent issue at ``status``; return both ids."""
@@ -141,7 +144,7 @@ class TestListAndPrAgree:
     def test_in_progress_blocked_issue_reads_the_same_on_both(
         self, tmp_path: Path
     ) -> None:
-        """Both surfaces show the in-progress glyph, not the blocked one."""
+        """Both surfaces show the in-progress symbol, not the blocked one."""
         dogcats_dir = tmp_path / ".dogcats"
         blocker, dependent = self._blocked_pair(dogcats_dir, "in_progress")
 
@@ -158,7 +161,7 @@ class TestListAndPrAgree:
     def test_open_blocked_issue_still_shows_the_blocked_glyph(
         self, tmp_path: Path
     ) -> None:
-        """The override survives for the statuses it was written for."""
+        """The override still applies to the statuses it was written for."""
         dogcats_dir = tmp_path / ".dogcats"
         _blocker, dependent = self._blocked_pair(dogcats_dir, "open")
 

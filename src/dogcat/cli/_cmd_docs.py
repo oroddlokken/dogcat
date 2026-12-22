@@ -70,47 +70,49 @@ _GIT_GUIDE_TEXT = """\
 
 ── Merge Driver ───────────────────────────────────────────────────────────
 
-  Dogcat includes a JSONL merge driver that auto-resolves most merge
+  dcat includes a JSONL merge driver that auto-resolves most merge
   conflicts. Install it with:
 
     $ dcat git setup
 
   This configures git to use dogcat's merge driver for .dogcats/**/*.jsonl
-  files. Without the driver, git's default text merge will conflict
-  whenever two branches both modify the issue file.
+  files. Without the driver, git's default text merge reports a conflict when two
+  branches change the same area of the issue file, for example when both append records
+  at its end.
 
-── Merge Semantics & Field-Level Conflicts ────────────────────────────────
+── Merge Semantics & Concurrent Edits ─────────────────────────────────────
 
-  The merge driver uses Last-Writer-Wins (LWW), resolved by status
-  finality first and then the updated_at timestamp:
+  For issues and proposals the merge driver keeps one whole record: the one with the
+  higher status rank, or, when both statuses have the same rank, the one with the later
+  updated_at (last-writer-wins, LWW). The rule for each record type:
 
-  • Issues: LWW by status finality (draft < active < closed < tombstone),
-    then by updated_at. A more final status wins first, so an older close
-    or tombstone is never reverted by a newer concurrent edit that left
-    the issue active. Within the same status, the entire record with the
-    latest timestamp wins: if branch A edits the title and branch B edits
-    the priority (with a later timestamp), B's entire record wins and A's
-    title edit is lost.
+  • Issues: the record with the higher status rank is kept (draft < active < closed <
+    tombstone); between statuses of the same rank, last-writer-wins by updated_at. An
+    older close or tombstone is never reverted by a newer concurrent edit that left the
+    issue active. The entire record is kept: if branch A edits the title and branch B
+    edits the priority (with a later timestamp), B's entire record is kept and A's title
+    edit is lost.
 
   • Proposals: LWW by status finality (open < closed < tombstone), then
     by updated_at. Once closed/tombstoned, it cannot be reverted.
 
   • Dependencies & Links: Three-way merge with add/remove semantics.
 
-  • Events: Append-only log, deduplicated by identity.
+  • Events: the union of both sides' records, deduplicated by identity.
 
-  To detect concurrent edits and field-level conflicts after a merge:
+  To list the issues that both branches edited, after a merge:
 
     $ dcat doctor --post-merge
 
   This shows which fields were affected and their values on each branch,
-  helping you identify unintended data loss. If you detect conflicts,
-  you can manually restore lost changes with 'dcat update'.
+  helping you identify unintended data loss. If the merge dropped an edit you want, set
+  the field again with 'dcat update'.
 
 ── Resolving Merge Conflicts ───────────────────────────────────────────────
 
-  The merge driver runs on merge, not on rebase — a rebase can still
-  leave conflict markers in the JSONL. When that happens:
+  Git runs the merge driver during a rebase as well as a merge. In a clone where the
+  driver is not configured, either one can leave conflict markers in the JSONL. When
+  that happens:
 
     $ dcat git rebase
 
@@ -119,17 +121,16 @@ _GIT_GUIDE_TEXT = """\
 
     $ git rebase --continue
 
-  One caveat, and it only affects dependencies and links. Telling a row
-  one branch deleted from a row the other branch added needs the common
-  ancestor. The command reads it from index stage 1 while the rebase is
-  conflicted, or from the ||||||| section if you run with
-  merge.conflictStyle=diff3. Where neither exists it merges both sides
-  as a union — which puts a deleted dependency back — and says so per
-  file. Issues, proposals and events are unaffected.
+  One caveat, and it only affects dependencies and links. Distinguishing a record that
+  one branch deleted from a record that the other branch added needs the common
+  ancestor. The command reads it from index stage 1 while the rebase is conflicted, or
+  from the ||||||| section if you run with merge.conflictStyle=diff3. Where neither
+  exists it merges both sides as a union — which puts a deleted dependency back — and
+  says so per file. Issues, proposals and events are unaffected.
 
 ── Using .gitignore ────────────────────────────────────────────────────────
 
-  If you want personal-only tracking, add it to .gitignore:
+  To keep your issues out of git, add .dogcats/ to .gitignore:
 
     echo ".dogcats/" >> .gitignore
 
@@ -139,8 +140,8 @@ _GIT_GUIDE_TEXT = """\
        $ git add src/fix.py .dogcats/
        $ git commit -m "Fix login timeout bug"
 
-     When .dogcats/issues.jsonl also holds unrelated uncommitted issues,
-     stage only the one this commit closes, and commit with no pathspec:
+     When .dogcats/issues.jsonl also contains unrelated uncommitted issues, stage only
+     the one this commit closes, and commit with no pathspec:
        $ git add src/fix.py
        $ dcat stage <id>
        $ git commit -m "Fix login timeout bug"
@@ -163,14 +164,13 @@ _GIT_GUIDE_TEXT = """\
 
     dcat doctor          # exits 0 on success, 1 on errors
 
-  It catches broken JSON, invalid references and corrupt data before
+  It catches malformed lines and invalid references before
   merge. Make sure dogcat is installable in CI (e.g. via pyproject.toml
   or requirements.txt).
 
-  The dogcat source repo carries a GitHub Actions workflow that does
-  exactly this, at .github/workflows/validate-issues.yml. It is not
-  part of the installed package — clone the repo to copy it, or write
-  the step yourself from the command above.
+  The dogcat source repo contains a GitHub Actions workflow that does exactly this, at
+  .github/workflows/validate-issues.yml. It is not part of the installed package — clone
+  the repo to copy it, or write the step yourself from the command above.
 """
 
 
@@ -178,18 +178,18 @@ def _stage1_base_records(
     jsonl_path: Path,
     repo_root: Path | None,
 ) -> list[dict[str, Any]] | None:
-    """Read the merge base for ``jsonl_path`` out of index stage 1.
+    """Read the common ancestor of ``jsonl_path`` out of index stage 1.
 
     While a merge or rebase is conflicted, git keeps the common ancestor of
     every conflicted path in stage 1 of the index. That is the only place to
     get it under git's default ``merge.conflictStyle``, which writes no
     ``|||||||`` section — and without a base the dep/link merge cannot tell a
-    row one side deleted from a row the other side added, so it restores
+    record one side deleted from a record the other side added, so it restores
     deletions (dogcat-5cvm).
 
     Returns None when there is no stage 1 to read: no conflicted operation in
-    progress, an add/add conflict where the path has no ancestor, a store
-    outside the repository, or git unavailable.
+    progress, an add/add conflict where the path has no common ancestor,
+    a store outside the repository, or git unavailable.
     """
     if repo_root is None:
         return None
@@ -209,10 +209,10 @@ def _stage1_base_records(
 
 
 def _needs_a_base(records: list[dict[str, Any]]) -> bool:
-    """Report whether ``records`` hold a kind whose merge consults the base.
+    """Report whether ``records`` contain a record type whose merge reads the base.
 
-    Dependencies and links are the only ones: the others resolve by union or
-    by last-writer-wins, so a missing base costs them nothing.
+    Dependencies and links are the only ones: the others resolve by union or by
+    last-writer-wins, so a missing base does not change their result.
     """
     from dogcat.models import classify_record
 
@@ -227,17 +227,18 @@ def _install_gitattributes_entry(content: str) -> tuple[str, str]:
     A line dcat itself wrote before the pattern was widened is rewritten in
     place, and a duplicate of the current entry is dropped, so an upgraded
     checkout ends with exactly one dogcat entry instead of accumulating one
-    per upgrade (dogcat-12v8). Every other line survives untouched, including
-    a hand-written pattern equivalent to ours — the worst case there is a
-    second visible line rather than a rule of the user's silently deleted.
+    per upgrade (dogcat-12v8). Every other line is kept unchanged, including a
+    hand-written pattern equivalent to ours — in the worst case the file has a second,
+    equivalent line, which is better than deleting a rule of the user's without saying
+    so.
 
-    Each surviving line keeps its own terminator, so a CRLF file stays CRLF
-    and a mixed-ending file is left as mixed as it arrived. Rejoining on LF
-    instead turned the one-line rewrite into a whole-file diff on a CRLF
-    checkout (dogcat-5xyt); picking one dominant ending would do the same to
-    the minority lines of a mixed file. ``content`` must therefore reach here
-    untranslated — read the file with ``newline=""``, since ``read_text()``
-    folds CRLF to LF before this function can see it.
+    The terminator of each kept line is not changed, so a CRLF file stays CRLF and a
+    mixed-ending file keeps the same mix of endings. Rejoining on LF instead turned the
+    one-line rewrite into a whole-file diff on a CRLF checkout (dogcat-5xyt); picking
+    one dominant ending would do the same to the minority lines of a mixed file.
+    ``content`` must therefore be passed in with its line endings unconverted — read the
+    file with ``newline=""``, since ``read_text()`` converts CRLF to LF before this
+    function receives it.
     """
     kept: list[str] = []
     endings: list[str] = []
@@ -261,8 +262,8 @@ def _install_gitattributes_entry(content: str) -> tuple[str, str]:
         kept.append(text + ending)
 
     if not seen_entry:
-        # Only the appended line needs an ending invented, so the dominant one
-        # is the whole of the guess here; ties and an empty file go to LF.
+        # Only the appended line needs an ending chosen for it, so the file's most
+        # common ending is used; a tie or an empty file uses LF.
         crlf = endings.count("\r\n")
         newline = "\r\n" if crlf > len(endings) - crlf else "\n"
         # A file already ending in a newline would get a blank line from an
@@ -282,19 +283,18 @@ def _git_repo_root() -> Path | None:
 
 
 def _gitattributes_coverage(root: Path) -> str:
-    """Classify how far .gitattributes carries the JSONL merge driver.
+    """Classify how many probe paths .gitattributes assigns to the JSONL merge driver.
 
     Returns ``"full"`` (every probe path resolves to the driver),
     ``"partial"`` (some do, some don't — what a pre-widening
     ``.dogcats/*.jsonl`` entry produces, since a glob without ``**`` does not
     cross a directory separator) or ``"none"``.
 
-    Asks ``git check-attr`` rather than reading the file, because the text
-    reads the same either way: the narrow entry still contains
-    ``merge=dcat-jsonl``, so a substring test calls it configured while the
-    archive files merge with git's default text driver (dogcat-3lnu). Going
-    through git also accepts a pattern the user wrote by hand that has the
-    same effect as :data:`GITATTRIBUTES_ENTRY`.
+    Asks ``git check-attr`` rather than reading the file, because the text looks the
+    same either way: the narrow entry still contains ``merge=dcat-jsonl``, so a
+    substring test reports it as configured while the archive files merge with git's
+    default text driver (dogcat-3lnu). Going through git also accepts a pattern the user
+    wrote by hand that has the same effect as :data:`GITATTRIBUTES_ENTRY`.
 
     Falls back to that substring test only when git cannot answer at all
     (no git binary, or not in a repository), where it can distinguish
@@ -318,7 +318,7 @@ def _gitattributes_coverage(root: Path) -> str:
 
 
 def _run_git_checks() -> tuple[bool, dict[str, HealthCheck]]:
-    """Run git integration checks and return (all_passed, checks).
+    """Run the git checks and return (all_passed, checks).
 
     Shared logic used by both ``dcat git check`` and ``dcat prime --opinionated``.
     Returns typed :class:`HealthCheck` rows so every renderer reads them by
@@ -347,7 +347,7 @@ def _run_git_checks() -> tuple[bool, dict[str, HealthCheck]]:
         content = gitignore.read_text()
         lock_ignored = ".issues.lock" in content or ".dogcats/" in content
     checks["lock_ignored"] = HealthCheck(
-        description=".gitignore covers .issues.lock",
+        description=".gitignore ignores .issues.lock",
         fail_description=".gitignore does not include .issues.lock",
         passed=lock_ignored,
         fix="Add '.dogcats/.issues.lock' to .gitignore",
@@ -360,7 +360,7 @@ def _run_git_checks() -> tuple[bool, dict[str, HealthCheck]]:
         lines = gitignore.read_text().splitlines()
         dogcats_ignored = any(ln.strip() in (".dogcats/", ".dogcats") for ln in lines)
     checks["dogcats_ignored"] = HealthCheck(
-        description=".dogcats/ is shared with team via git",
+        description=".dogcats/ is not in .gitignore",
         fail_description=".dogcats/ is in .gitignore (not shared with team)",
         passed=not dogcats_ignored,
         fix="Remove '.dogcats/' from .gitignore to share issues with team",
@@ -386,7 +386,9 @@ def _run_git_checks() -> tuple[bool, dict[str, HealthCheck]]:
 
     coverage = _gitattributes_coverage(root)
     if coverage == "partial":
-        attrs_failure = ".gitattributes merge driver entry misses .dogcats/archive/"
+        attrs_failure = (
+            ".gitattributes merge driver pattern does not match .dogcats/archive/"
+        )
         attrs_fix = (
             f"Run 'dcat git setup' to widen the entry to '{GITATTRIBUTES_ENTRY}'"
         )
@@ -396,7 +398,9 @@ def _run_git_checks() -> tuple[bool, dict[str, HealthCheck]]:
             f"Run 'dcat git setup' or add '{GITATTRIBUTES_ENTRY}' to .gitattributes"
         )
     checks["gitattributes"] = HealthCheck(
-        description=".gitattributes covers every .dogcats JSONL file",
+        description=(
+            ".gitattributes assigns the merge driver to every .dogcats JSONL file"
+        ),
         fail_description=attrs_failure,
         passed=coverage == "full",
         fix=attrs_fix,
@@ -434,7 +438,7 @@ def register(app: typer.Typer) -> None:
                     ).decode(),
                 )
             else:
-                typer.echo("Git tracking is disabled (git_tracking = false).")
+                typer.echo("Git checks are disabled (git_tracking = false).")
                 typer.echo(
                     "To enable: dcat config set git_tracking true",
                 )
@@ -507,9 +511,9 @@ def register(app: typer.Typer) -> None:
         gitattrs = repo_root / ".gitattributes"
         entry = GITATTRIBUTES_ENTRY
         if gitattrs.exists():
-            # newline="" on both sides: read_text() would fold CRLF to LF
-            # before the helper sees it, and write_text() would re-expand LF
-            # to os.linesep on Windows, doubling the \r it just preserved.
+            # newline="" on both sides: read_text() would convert CRLF to LF before the
+            # text is passed to the helper, and write_text() would convert LF to
+            # os.linesep on Windows, doubling the \r the helper just preserved.
             with gitattrs.open(newline="") as handle:
                 updated, action = _install_gitattributes_entry(handle.read())
             if action == "present":
@@ -531,8 +535,8 @@ def register(app: typer.Typer) -> None:
         typer.echo("✓ Merge driver configured in local git config")
         typer.echo(
             "\nDone! The merge driver auto-resolves most JSONL conflicts on "
-            "merge. Rebases don't invoke it — run 'dcat git rebase' if one "
-            "conflicts."
+            "merge. Git runs it during a rebase too. If a JSONL file still has "
+            "conflict markers, run 'dcat git rebase'."
         )
 
     @git_app.command("rebase")
@@ -555,13 +559,13 @@ def register(app: typer.Typer) -> None:
         merge.conflictStyle=diff3/zdiff3, or from index stage 1 while the
         conflicted operation is still in progress. With neither, it degrades
         to a union of the two sides, which restores a dependency or link one
-        branch deleted. That case is named per file rather than resolved
-        silently (dogcat-5cvm).
+        branch deleted. In that case the command prints a warning naming each affected
+        file (dogcat-5cvm).
 
-        Two branches that each move an issue under the other merge into a
-        parent loop. The resolve keeps both changes and names the loop per
-        file with the update that breaks it. A loop one side already held
-        is not named again; dcat doctor reports those (dogcat-3v2f).
+        Two branches that each move an issue under the other merge into a parent cycle.
+        The command keeps both changes and, for each file, prints the cycle and the
+        'dcat update' that breaks it. A cycle that was already on one side is not
+        printed again; dcat doctor reports those (dogcat-3v2f).
         """
         from contextlib import ExitStack
 
@@ -570,8 +574,8 @@ def register(app: typer.Typer) -> None:
         from dogcat.constants import LOCK_FILENAME
         from dogcat.locking import advisory_file_lock
         from dogcat.merge_driver import (
-            describe_parent_loop,
-            find_new_parent_loops,
+            describe_parent_cycle,
+            find_new_parent_cycles,
             merge_jsonl,
             parse_conflicted_jsonl,
         )
@@ -586,13 +590,13 @@ def register(app: typer.Typer) -> None:
         errors: list[str] = []
         unresolved: list[str] = []
         without_base: list[str] = []
-        parent_loops: list[tuple[str, list[str]]] = []
+        parent_cycles: list[tuple[str, list[str]]] = []
 
-        # One lock around the whole scan, not one per file. Every resolve
-        # below replaces its file wholesale, so a concurrent dcat append
-        # landing between two iterations is lost exactly as surely as one
-        # landing mid-file. JSONLStorage and InboxStorage take this same
-        # lock path, so holding it here covers both (dogcat-1n4x).
+        # One lock around the whole scan, not one per file. Every resolve below replaces
+        # its whole file, so a record another dcat process appends between two
+        # iterations is lost, the same as one appended while a file is being resolved.
+        # JSONLStorage and InboxStorage take this same lock path, so holding it here
+        # covers both (dogcat-1n4x).
         with ExitStack() as stack:
             try:
                 stack.enter_context(advisory_file_lock(dogcats_dir / LOCK_FILENAME))
@@ -604,18 +608,18 @@ def register(app: typer.Typer) -> None:
                 echo_error(str(exc))
                 raise typer.Exit(1) from exc
 
-            # rglob, not glob: archive/*.jsonl is tracked and now carries the
-            # merge driver, but a rebase never invokes the driver, so those
-            # files can still take conflict markers. (dogcat-1xgi)
+            # rglob, not glob: archive/*.jsonl is tracked, and in a clone where the
+            # merge driver is not configured a merge or rebase can write conflict
+            # markers into those files. (dogcat-1xgi)
             for jsonl_path in sorted(dogcats_dir.rglob("*.jsonl")):
                 try:
                     raw = jsonl_path.read_bytes()
                 except FileNotFoundError:
-                    # The snapshot rglob returned can name a file that is gone
-                    # by the time we reach it — realistically a compaction
-                    # tempfile, never a file the user knows about. Silent, and
-                    # it must not reach `errors`: there is nothing to act on
-                    # and exit 1 mid-rebase is not free (dogcat-3qw3).
+                    # The snapshot rglob returned can name a file that no longer exists
+                    # when we read it — in practice a compaction tempfile, never a file
+                    # the user knows about. Print nothing and do not add it to `errors`:
+                    # there is nothing to act on, and adding it would make the command
+                    # exit 1 in the middle of a rebase (dogcat-3qw3).
                     continue
                 except OSError as exc:
                     # Present but unreadable — permissions, I/O — is a real
@@ -630,10 +634,10 @@ def register(app: typer.Typer) -> None:
                     base, ours, theirs = parse_conflicted_jsonl(raw)
                     if not ours and not theirs:
                         # Markers are present but nothing parsed out of the
-                        # sections. Nothing to merge, so the skip stands —
-                        # but it is reported, because exit 0 next to a file
-                        # still holding <<<<<<< sends the user into
-                        # 'git rebase --continue' on broken content.
+                        # sections. There is nothing to merge, so the file is skipped —
+                        # but it is reported, because if the command exits 0 while a
+                        # file still contains <<<<<<<, the user will run 'git rebase
+                        # --continue' on broken content.
                         unresolved.append(jsonl_path.name)
                         continue
 
@@ -656,9 +660,9 @@ def register(app: typer.Typer) -> None:
                         msg = f"git add failed for {jsonl_path}"
                         raise RuntimeError(msg)
                     resolved.append(jsonl_path.name)
-                    parent_loops.extend(
+                    parent_cycles.extend(
                         (jsonl_path.name, cycle)
-                        for cycle in find_new_parent_loops(merged, ours, theirs)
+                        for cycle in find_new_parent_cycles(merged, ours, theirs)
                     )
                 except Exception as exc:
                     errors.append(f"{jsonl_path.name}: {exc}")
@@ -680,11 +684,11 @@ def register(app: typer.Typer) -> None:
                 ),
             )
 
-        for name, cycle in parent_loops:
+        for name, cycle in parent_cycles:
             typer.echo(
                 typer.style(
                     f"! {name}: the two sides merged into a "
-                    f"{describe_parent_loop(cycle)}",
+                    f"{describe_parent_cycle(cycle)}",
                     fg="yellow",
                 ),
             )
@@ -712,25 +716,25 @@ def register(app: typer.Typer) -> None:
         ours: str = typer.Argument(..., help="Ours version file path (%A)"),
         theirs: str = typer.Argument(..., help="Theirs version file path (%B)"),
     ) -> None:
-        """JSONL merge driver invoked by git during merge conflicts.
+        """JSONL merge driver that git runs when both sides changed the same file.
 
         Exit 0 on success (merged result written to ours file).
 
         Exit 1 on failure, which git treats as a conflict on this path: it
         leaves the ours file exactly as it found it and marks the path
-        conflicted. No fallback merge runs, so the file holds ours-side
-        records only and staging it discards every record from theirs.
+        conflicted. No fallback merge runs, so the file contains ours-side records only
+        and staging it discards every record from theirs.
 
-        A parent loop the merge produced is a warning, not a failure: the
-        merge is written as it resolved and still exits 0 (dogcat-3v2f).
+        A parent cycle that the merge produced is a warning, not a failure: the merged
+        file is written and the exit code is still 0 (dogcat-3v2f).
         """
         import logging
 
         from dogcat._jsonl_io import atomic_rewrite_jsonl
         from dogcat.merge_driver import (
             _parse_jsonl,
-            describe_parent_loop,
-            find_new_parent_loops,
+            describe_parent_cycle,
+            find_new_parent_cycles,
             merge_jsonl,
         )
 
@@ -752,17 +756,17 @@ def register(app: typer.Typer) -> None:
             )
         except Exception:
             logging.getLogger("dogcat.merge_driver").exception(
-                "Merge driver failed. Git will mark this path conflicted and leave it "
-                "holding ours-side records only — staging it as-is discards every "
-                "record from the other branch.",
+                "Merge driver failed. Git will mark this path conflicted, and the "
+                "file will contain ours-side records only — staging it as-is discards "
+                "every record from the other branch.",
             )
             raise typer.Exit(1)
 
-        # After the write and outside the try: the merge has landed, and a
-        # warning must not turn it into a conflict.
-        for cycle in find_new_parent_loops(merged, ours_records, theirs_records):
+        # After the write and outside the try: the merged file is already written, and a
+        # failure in this warning must not be reported to git as a conflict.
+        for cycle in find_new_parent_cycles(merged, ours_records, theirs_records):
             logging.getLogger("dogcat.merge_driver").warning(
-                "The two sides merged into a %s", describe_parent_loop(cycle)
+                "The two sides merged into a %s", describe_parent_cycle(cycle)
             )
 
         raise typer.Exit(0)
@@ -779,19 +783,19 @@ def register(app: typer.Typer) -> None:
 ║                           DCAT USER GUIDE                                ║
 ╚════════════════════════════════════════════════════════════════════════════╝
 
-  dcat is a git-friendly issue tracker that lives inside
-  your repository. Issues are stored in a single .dogcats/issues.jsonl
-  file — no server, no database, no setup beyond "dcat init".
+  dcat is a git-friendly issue tracker that stores its data inside your repository.
+  Issues are stored in a single .dogcats/issues.jsonl file — no server, no database, no
+  setup beyond "dcat init".
 
 ── Getting Started ─────────────────────────────────────────────────────────
 
-  Initialize a repository (one-time):
+  Create a store in your repository (one-time):
 
     dcat init
 
   OR
 
-  # Initialize by using a shared .dogcats directory from another repo:
+  # Use a shared .dogcats directory from another repo:
 
     dcat init --use-existing-folder /home/me/project/.dogcats
 
@@ -803,7 +807,7 @@ def register(app: typer.Typer) -> None:
 
     dcat create "Fix login page styling"
 
-  Create an issue with a TUI:
+  Create an issue in the TUI editor:
 
     dcat new
 
@@ -825,7 +829,7 @@ def register(app: typer.Typer) -> None:
 
 ── Viewing Issues ──────────────────────────────────────────────────────────
 
-  List all open issues:
+  List issues (closed, deleted and snoozed ones are hidden):
 
     dcat list
 
@@ -842,16 +846,16 @@ def register(app: typer.Typer) -> None:
   View a specific issue in detail (or several at once):
 
     dcat show <issue_id>
-    dcat show <id1> <id2> <id3>           # rendered in order, separated by a rule
-    dcat show <id1> <id2> --json          # one JSON object per line (NDJSON)
+    dcat show <id1> <id2> <id3>           # in order, with a separator line between them
+    dcat show <id1> <id2> --json          # one JSON object per line (JSONL)
 
   Render the full show block for every issue matching `dcat list` filters
-  (description, dependencies, links, children, metadata) — same separator,
-  same NDJSON behavior with --json:
+  (description, dependencies, links, children, metadata) — same separator line,
+  same JSONL output with --json:
 
     dcat show-all --type bug --priority 1
     dcat show-all --label cli --status in_progress
-    dcat show-all --agent-only --json     # NDJSON, one issue per line
+    dcat show-all --agent-only --json     # JSONL, one issue per line
 
   Search issues by keyword across all fields (title, description,
   notes, acceptance criteria, design, comments):
@@ -866,7 +870,7 @@ def register(app: typer.Typer) -> None:
     dcat recently-closed
     dcat recently-closed --since 2026-09-01   # everything closed on or after that day
 
-  View change history (who changed what, when):
+  View issue history (who changed what, when):
 
     dcat history
     dcat history -i <id>           # filter by issue
@@ -891,8 +895,8 @@ def register(app: typer.Typer) -> None:
 
   List issues by status:
 
-    dcat in-progress                         # shortcut: dcat ip
-    dcat in-review                           # shortcut: dcat ir
+    dcat in-progress                         # alias: dcat ip
+    dcat in-review                           # alias: dcat ir
 
   Close an issue with a reason:
 
@@ -902,7 +906,7 @@ def register(app: typer.Typer) -> None:
 
     dcat reopen <id>
 
-  Delete an issue (soft delete — creates a tombstone):
+  Delete an issue (no command restores it):
 
     dcat delete <id>
 
@@ -910,7 +914,7 @@ def register(app: typer.Typer) -> None:
 
     dcat ready
 
-  Edit an issue with a TUI:
+  Edit an issue in the TUI editor:
 
     dcat edit <id>
 
@@ -922,13 +926,12 @@ def register(app: typer.Typer) -> None:
 
   Issues can have parent-child relationships for organization:
 
-    dcat create "Child task" --parent <parent_id>
+    dcat create "Child issue" --parent <parent_id>
 
   Parent-child is organizational — a child of an open parent is never
-  blocked by it. One exception is a deferred parent: its children drop
-  out of 'dcat ready' entirely, and 'dcat list' collapses them under
-  the parent, previewing up to 3 and counting the rest, until you pass
-  --expand.
+  blocked by it. One exception is a deferred parent: 'dcat ready' does not list its
+  children, and 'dcat list' collapses them under the parent, previewing up to 3 and
+  counting the rest, until you pass --expand.
 
   If a child genuinely needs its parent to finish first, add an
   explicit dependency:
@@ -944,15 +947,14 @@ def register(app: typer.Typer) -> None:
 
     dcat dep <id> list
 
-  See all blocked issues across the project:
+  See every issue blocked by a dependency:
 
     dcat blocked
 
 ── Issue Links ─────────────────────────────────────────────────────────
 
-  Links capture general relationships between issues (as opposed to
-  dependencies, which imply blocking). Common link types: relates_to,
-  duplicates.
+  A link connects two issues without blocking either one, unlike a dependency. Common
+  link types: relates_to, duplicates.
 
   Add a link between two issues:
 
@@ -985,7 +987,7 @@ def register(app: typer.Typer) -> None:
   Show issues from all namespaces:
 
     dcat list --all-namespaces
-    dcat list -A                          # shorthand
+    dcat list -A                          # same, short option
 
 ── Filtering & Advanced Usage ──────────────────────────────────────────────
 
@@ -996,7 +998,7 @@ def register(app: typer.Typer) -> None:
     dcat list --label "backend"
     dcat list --status in_review
 
-  Show subtasks of deferred parents (hidden by default):
+  Show descendants of deferred parents (hidden by default):
 
     dcat list --expand
 
@@ -1031,9 +1033,9 @@ def register(app: typer.Typer) -> None:
 
 ── Manual Issues ────────────────────────────────────────────────────────────
 
-  `--manual` flags issues that need a human in the loop for some
-  step the agent can't drive headlessly — deploys, credentials,
-  hardware access, subjective sign-off, GUI keystrokes.
+  `--manual` flags issues that need a person for at least one step that an agent cannot
+  do by itself — deploys, credentials, hardware access, subjective sign-off, GUI
+  keystrokes.
 
     dcat create "Deploy v2.1 to production" --manual
     dcat update <id> --manual       # mark existing issue as manual
@@ -1079,7 +1081,7 @@ def register(app: typer.Typer) -> None:
 
 ── Git Integration ─────────────────────────────────────────────────────────
 
-  Dogcat includes a JSONL merge driver that auto-resolves most merge
+  dcat includes a JSONL merge driver that auto-resolves most merge
   conflicts when multiple branches modify issues.
 
   Install the merge driver:
@@ -1105,15 +1107,15 @@ def register(app: typer.Typer) -> None:
 
 ── More Commands ───────────────────────────────────────────────────────────
 
-  dcat graph       Visualize the dependency graph as ASCII
+  dcat graph       Show dependencies and parent-child relationships as text
   dcat graph <id>  Show subgraph reachable from an issue
   dcat info        Show valid types, statuses, and priorities
   dcat status      Show project overview and counts
-  dcat history     Show change history timeline
+  dcat history     Show issue history
   dcat diff        Show uncommitted issue changes
   dcat stage <id>  Stage one issue's records without the rest
   dcat doctor      Run health checks on your issue data
-  dcat link        Manage general issue relationships
+  dcat link        Manage links between issues
   dcat export      Export all issues (for backup or migration)
   dcat archive     Archive closed issues to reduce startup load
   dcat prune       Permanently remove deleted issues
@@ -1126,7 +1128,7 @@ def register(app: typer.Typer) -> None:
   dcat --help              List all commands
   dcat <command> --help    Help for a specific command
   dcat prime               Show the workflow guide for AI agents
-  dcat prime --opinionated Show a stricter, more prescriptive guide
+  dcat prime --opinionated Show the opinionated guide (adds workflow rules)
 """
         typer.echo(guide_text)
 
@@ -1135,7 +1137,7 @@ def register(app: typer.Typer) -> None:
         opinionated: bool = typer.Option(
             False,
             "--opinionated",
-            help="Include stronger, prescriptive recommendations.",
+            help="Add workflow rules for creating, updating and committing issues.",
         ),
         inbox: bool = typer.Option(
             False,
@@ -1158,7 +1160,7 @@ def register(app: typer.Typer) -> None:
     ) -> None:
         """Show dogcat workflow guide and best practices for AI agents.
 
-        Git health checks are included automatically when in a git repo.
+        Git checks are included automatically when in a git repo.
         Disable with: dcat config set git_tracking false
         """
         dogcats_dir = find_dogcats_dir()
@@ -1176,7 +1178,7 @@ def register(app: typer.Typer) -> None:
             else:
                 typer.echo(
                     "No .dogcats/ found. Running in a project without"
-                    " dogcat initialized, skipping instructions."
+                    " dogcat initialized, not printing the workflow guide."
                 )
             return
 
@@ -1190,7 +1192,7 @@ def register(app: typer.Typer) -> None:
         if not replay:
             _save_prime_flags(dogcats_dir, opinionated=opinionated, inbox=inbox)
 
-        # In global-fallback mode the store and namespace are invisible
+        # When the global default store is used, the store and namespace are invisible
         # from the filesystem; name them so agents know where issues go
         # and how to opt out.
         from dogcat.global_config import was_resolved_via_global
@@ -1201,10 +1203,10 @@ def register(app: typer.Typer) -> None:
 
             namespace = get_namespace(dogcats_dir)
             global_mode_section = f"""
-## Active Storage (global fallback)
+## Active Store (global default store)
 
   No .dogcats/ or .dogcatrc found here; issues read from and write to
-  the user-global default_storage.
+  the global default store (default_storage).
   Store: {Path(dogcats_dir).resolve()}
   Namespace: {namespace} (derived from the project root name)
   Lists default to this namespace plus any global visible_namespaces.
@@ -1253,18 +1255,19 @@ def register(app: typer.Typer) -> None:
             if not opinionated
             else """## Committing Issue Changes
 
-`.dogcats/issues.jsonl` holds every issue's writes, including other agents'
-work in progress. To commit your issue alone, stage it and commit with no
-pathspec:
+`.dogcats/issues.jsonl` contains every issue's writes, including other
+agents' work in progress. To commit your issue alone, stage it and commit
+with no pathspec:
 
   $ git add src/fix.py
   $ dcat stage <id>
   $ git commit -m "Fix login timeout"
 
-`git add .dogcats` re-stages the whole file, and `git commit -- <path>`
-bypasses the index, so either one undoes `dcat stage`. An edge to an issue
-that is neither committed nor staged is held back and named; stage that
-issue too, or leave the edge for its own commit.
+`git add .dogcats` stages the whole file, and `git commit -- <path>`
+commits the working tree version instead of the staged one, so either one
+commits other issues' records too. A dependency or link to an issue that is
+neither committed nor staged is not staged, and the output names it; stage
+that issue too, or commit the dependency or link later.
 
 """
         )
@@ -1289,10 +1292,10 @@ Allowed issue types, priorities, and statuses:
 1. Create: $ dcat create "Title" --type bug --priority 1 -d "Description"
 
 2. List issues:
-   $ dcat list                  - All open issues
+   $ dcat list                  - Issues not closed or snoozed
    $ dcat list <parent_id>     - Children of a parent
    $ dcat ready                - Ready to work (no blockers)
-   $ dcat blocked              - Blocked by an unfinished dependency
+   $ dcat blocked              - Issues blocked by a dependency
    Use --namespace <ns> or --all-namespaces to filter.
 
 3. Update: $ dcat update <id> --status in_progress
@@ -1308,16 +1311,16 @@ Allowed issue types, priorities, and statuses:
   dcat update <id> --depends-on <other_id>   - Add dependency
   dcat update <id> --blocks <other_id>       - Mark as blocking another
   dcat update <id> --remove-depends-on <id>  - Remove a dependency
-  dcat update <id> --remove-blocks <id>      - Remove a blocks relationship
+  dcat update <id> --remove-blocks <id>      - Stop blocking another issue
   dcat show <id> [<id> ...]                  - View one or more issues
   dcat show <id> --include-history           - View an issue with its events
   dcat random                                - Show one random issue (same filters)
   dcat search <query>                        - Search issues (supports --type filter)
   dcat close <id>                            - Mark issue as closed
   dcat reopen <id>                           - Reopen a closed issue
-  dcat delete <id>                           - Delete an issue (tombstone)
+  dcat delete <id>                           - Delete an issue (permanent)
   dcat pr                                    - Show in-progress/in-review issues
-  dcat history                               - Show change history timeline
+  dcat history                               - Show issue history
   dcat history -i <id>                       - History for a specific issue
   dcat diff                                  - Show uncommitted issue changes
   dcat stage <id>                            - Stage one issue to commit
@@ -1339,9 +1342,9 @@ Children appear in `dcat ready` even when parent is open.
 - Must parent complete first? → add dependency:
     dcat update <child_id> --depends-on <parent_id>
 
-## Breaking Down Large Tasks
+## Breaking Down Large Issues
 
-For large/complex tasks, create an epic with child tasks:
+For large work, create an epic with child issues:
 
   $ dcat create "Redesign auth system" --type epic
   $ dcat create "Add OAuth provider" --type task --parent <epic_id>
@@ -1357,12 +1360,12 @@ If unsure about scope, ask the user before creating the breakdown.
   dcat ready --agent-only
   dcat list --agent-only
 
-Mark `--manual` when a step requires a human in the loop —
+Mark `--manual` when a step needs a person —
 credentials, deploys, hardware, visual confirmation, GUI keystrokes:
   dcat update <id> --manual
 
-`--manual` means HITL, not "agent skips". The filter exists so
-autonomous-batch runs (no human present to consult) move past these.
+`--manual` does not mean "agent skips". The filter exists so
+autonomous-batch runs (no human present to consult) skip these issues.
 When you are in session with a user, drive manual issues like any
 other: do the analysis, frame the hypothesis, hand the user one
 concrete action at a time, take their result, iterate. The human is
@@ -1389,7 +1392,7 @@ Questions (type: question) track questions needing answers, not tasks to work on
 
 ## Labels
 
-Freeform tags shown in list/show, filter with --label.
+Free text, shown in list/show. Filter with --label.
 
 ## Snooze
 
@@ -1435,7 +1438,7 @@ Proposals are lightweight (cross-repo) requests (accept, reject, or ignore).
 """
             output_parts.append(remote_section)
 
-        # Git health checks — always run unless git_tracking is disabled
+        # Git checks — always run unless git_tracking is disabled
         git_tracking = config.git_tracking if config.git_tracking is not None else True
 
         if git_tracking is not False:
@@ -1461,7 +1464,7 @@ Proposals are lightweight (cross-repo) requests (accept, reject, or ignore).
                 output_parts.append("")
                 if not all_passed:
                     output_parts.append(
-                        "You should inform the user about the issues"
+                        "You should inform the user about the problems"
                         " above and ask if you should fix them.\n"
                         "To disable git checks: dcat config set"
                         " git_tracking false\n",

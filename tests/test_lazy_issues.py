@@ -35,7 +35,7 @@ class TestLazyIssueMap:
         first = m["t-a1"]
         assert isinstance(first, Issue)
         assert first.title == "A"
-        assert m["t-a1"] is first  # same object — in-place mutations stick
+        assert m["t-a1"] is first  # same object — in-place mutations are kept
 
     def test_key_operations_do_not_materialize(self) -> None:
         """len/contains/iter/keys stay on raw dicts."""

@@ -23,9 +23,9 @@ _GIT_ENV = {
     **os.environ,
     "GIT_CONFIG_NOSYSTEM": "1",
     "GIT_AUTHOR_NAME": "Test",
-    "GIT_AUTHOR_EMAIL": "test@test.com",
+    "GIT_AUTHOR_EMAIL": "test@example.com",
     "GIT_COMMITTER_NAME": "Test",
-    "GIT_COMMITTER_EMAIL": "test@test.com",
+    "GIT_COMMITTER_EMAIL": "test@example.com",
     "GIT_TERMINAL_PROMPT": "0",
 }
 
@@ -106,9 +106,9 @@ class TestRemoteOnlyBranch:
     ) -> None:
         """The rerun builds on the remote tip and pushes without a conflict.
 
-        Checking only `refs/heads/<branch>` sent this case down the
-        `worktree add -b` path, which branched off main and produced a
-        sibling of the remote tip that no push could fast-forward.
+        Checking only `refs/heads/<branch>` made this case run `worktree add -b`, which
+        branched off main and produced a sibling of the remote tip that no push could
+        fast-forward.
         """
         remote, repo = remote_and_clone
 
@@ -126,7 +126,7 @@ class TestRemoteOnlyBranch:
         _git(repo, "branch", "-D", "release/v9.9.9")
         _git(repo, "tag", "-d", "v9.9.9-rc.1")
 
-        # A fix lands on main after that RC, which is why we cut another.
+        # A fix is committed to main after that RC, which is why we cut another.
         (repo / "fix.txt").write_text("fix\n")
         _git(repo, "add", "-A")
         _git(repo, "commit", "-m", "Fix something")
@@ -140,8 +140,8 @@ class TestRemoteOnlyBranch:
 
         remote_tip = _git(remote, "rev-parse", "release/v9.9.9")
         assert _git(repo, "rev-parse", "release/v9.9.9") == remote_tip
-        # The branch carries the fix, so it was re-cut from main rather than
-        # left at the previous RC.
+        # The branch contains the fix, so it was re-cut from main rather than left at
+        # the previous RC.
         assert "fix.txt" in _git(repo, "ls-tree", "--name-only", remote_tip)
         assert _git(remote, "rev-parse", "v9.9.9-rc.2^{}") == remote_tip
 
@@ -157,8 +157,8 @@ class TestRejectedBranchPush:
         """`push --tags` used to send the RC tag even when the branch failed."""
         remote, repo = remote_and_clone
 
-        # The remote branch holds a commit this clone's branch does not, so
-        # the non-fast-forward push is rejected.
+        # The remote branch contains a commit this clone's branch does not, so the
+        # non-fast-forward push is rejected.
         _git(repo, "checkout", "-b", "release/v9.9.8")
         (repo / "theirs.txt").write_text("theirs\n")
         _git(repo, "add", "-A")

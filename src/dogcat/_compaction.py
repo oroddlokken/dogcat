@@ -12,7 +12,7 @@ from __future__ import annotations
 # ratio lets it grow larger before reclaiming (more disk, slower loads).
 # 0.5 is the midpoint balancing those two costs.
 COMPACTION_RATIO = 0.5
-# Minimum base size before ratio-based compaction kicks in. Files smaller
+# Minimum base size before ratio-based compaction applies. Files smaller
 # than this skip compaction entirely; the cost of rewriting outweighs the
 # gain at small sizes.
 COMPACTION_MIN_BASE = 20

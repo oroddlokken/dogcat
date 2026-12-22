@@ -19,28 +19,28 @@ NEVER force-push `main`. The event log only grows, so a rewritten `main` drops r
 collaborators have already merged and nothing recovers them once their clones re-sync.
 
 Nothing in this repo enforces the rules below. There is no `.claude/` directory, no
-`permissions.deny` list and no hooks, and that is a decision rather than an omission: the
-guardrails have to hold for Codex and any other agent that reads this file, and a deny-list
-that only Claude Code honours would read as protection that is not there. It would also block
-the maintainer from the four rewrite commands on the rare occasion they are wanted. Treat every
-rule here as binding on you, not on the harness (dogcat-1xgi).
+`permissions.deny` list and no hooks, and that is a decision rather than an omission: the rules have
+to apply to Codex and any other agent that reads this file, and a deny-list that only Claude Code
+applies would look like protection that is not there. It would also block the maintainer from the
+four rewrite commands on the rare occasion they are wanted. Treat every rule here as binding on you,
+not on the harness (dogcat-1xgi).
 
 Make every issue and proposal mutation through a `dcat` command. Editing the JSONL by any other
-route corrupts the audit log, which the merge driver and compaction both read in order. The routes
+route corrupts the event log, which the merge driver and compaction both read in order. The routes
 that count as editing it directly: a Python or `jq` one-liner that appends a line, `sed -i`, opening
 the file in an editor, hand-resolving a merge conflict inside it, restoring it with
 `git checkout`/`git restore`/`git stash`, and pasting records out of `.dogcats/archive/` back into
-`issues.jsonl`. For conflict markers run `uv run dcat git rebase`; for a damaged file run
-`uv run dcat repair-jsonl --dry-run` first, because the next append silently drops unparseable lines.
-`dcat git rebase` exits non-zero and names any file it could not resolve — that file still holds
-`<<<<<<<`, so do not run `git rebase --continue` until it does. A yellow line naming a file is one of
-two warnings. "no common ancestor" means the file merged as a union and may have restored a
-dependency or link the other branch deleted; check with `uv run dcat doctor --post-merge`.
-"parent loop" means two branches each moved an issue under the other; the line names the
-`dcat update <id> --parent ""` that breaks it, and which of the two links to clear is the user's
-call, so ask before running it.
-Test fixtures under `tests/` may serialize records straight to a temp store — that precedent does
-not extend to this repo's own `.dogcats/`.
+`issues.jsonl`. For conflict markers run `uv run dcat git rebase`; for a damaged file run `uv run
+dcat repair-jsonl --dry-run` first, because the next append removes malformed lines from the file,
+with only a "Skipping malformed JSONL line" warning logged. `dcat git rebase` exits non-zero and
+names any file it could not resolve. That file still contains `<<<<<<<`, so do not run `git rebase
+--continue` until the conflict is resolved. A yellow line naming a file is one of two warnings. "no
+common ancestor" means the file merged as a union and may have restored a dependency or link the
+other branch deleted; check with `uv run dcat doctor --post-merge`. "parent cycle" means two branches
+each moved an issue under the other; the line names the `dcat update <id> --parent ""` that breaks
+it, and which of the two links to clear is the user's call, so ask before running it. Test fixtures
+under `tests/` may serialize records straight to a temp store — that precedent does not extend to
+this repo's own `.dogcats/`.
 
 Red flags — if you catch yourself thinking any of these, stop:
 
@@ -60,33 +60,34 @@ Five commands block until a human quits them and will hang the session: `dcat tu
 ## Issue workflow
 
 Run `uv run dcat prime --opinionated` at the start of each session and again after any compaction
-or clear — it outputs the workflow guide, and re-running plain `dcat prime` drops the strict rules.
-Then run `uv run dcat list --agent-only` for the backlog. Work on bugs before features, high
+or clear — it outputs the workflow guide, and re-running plain `dcat prime` drops the opinionated
+rules. Then run `uv run dcat list --agent-only` for the backlog. Work on bugs before features, high
 priority first.
 
-Where `dcat prime` and this file disagree, this file wins. One live divergence, and it is
+Where `dcat prime` and this file disagree, follow this file. One live divergence, and it is
 deliberate: `dcat prime --opinionated` and `dcat example-md` both prescribe an `in_review` step
 before closing, because that is the right default for a project whose review happens outside a pull
 request. It is not the rule here. A pull request is the review surface in this repo, so take a
 PR-resolved issue straight to `closed` and leave `in_review` alone. Changing the shipped default to
-match this repo would be the wrong fix — it would push every other project into our workflow.
+match this repo would be the wrong fix — it would apply our workflow to every other project.
 
 Set an issue to `in_progress` when you begin editing files for it, and move it out as soon as you
 stop. Mark more than one issue `in_progress` only when a single change closes all of them;
 otherwise finish the current issue first. `dcat list` is how the user sees what is live, so a stale
-`in_progress` misreports the session. When two issues carry the same priority, ask the user which
-to take first.
+`in_progress` misreports the session. When two issues have the same priority, ask the user which to
+take first.
 
 Before writing code for any new bug, feature, or change — whether the user raised it or you found
 it — ask whether to create an issue first. No exceptions for small tasks; the rule exists for
 traceability. Set labels with `--labels`, reusing a label already in the store.
 
-Wait for explicit user approval before closing or deleting any issue. The gate covers every route
-to a terminal status, not the `dcat close` command alone: `dcat update --status closed`, a status
-change from the TUI, and `dcat archive` over unapproved issues all need the same confirmation, and
-a confirmation covers the IDs named in it and nothing else. A merged PR approves code, not a
-tracker write. `dcat close` is reversible with `dcat reopen`; `dcat delete` writes an absorbing
-tombstone that no command undoes, so name the issue and say it cannot be undone before running it.
+Wait for explicit user approval before closing or deleting any issue. This approval is required for
+every way to set a terminal status, not the `dcat close` command alone: `dcat update --status
+closed`, a status change from the TUI, and `dcat archive` over unapproved issues all need the same
+confirmation, and a confirmation applies to the IDs named in it and nothing else. A merged PR
+approves code, not a tracker write. `dcat close` is reversible with `dcat reopen`; `dcat delete`
+writes an absorbing tombstone that no command undoes, so name the issue and say it cannot be undone
+before running it.
 
 When work is complete:
 
@@ -109,15 +110,15 @@ when a command in the middle fails.
 
 ## Data files
 
-`.dogcats/issues.jsonl` holds `issue`, `dependency`, `link` and `event` records, loaded by
-`JSONLStorage` in `src/dogcat/storage.py`. It also carries, untouched, any record whose
-`record_type` this dcat does not model — a kind written by a newer release. `JSONLStorage._preserved`
-holds them and every rewrite re-emits them, so a line you do not recognise is data, not debris: do
-not delete it, and add the same pass-through to any new code that rewrites the file (dogcat-68ij).
-`.dogcats/inbox.jsonl` holds `proposal` records
-submitted from the web UI or `dcat propose --to`, managed by `src/dogcat/inbox.py`; a proposal
-moves `open` → `closed` → `tombstone` and never back. Triage them with `dcat inbox`, whose
-reference `dcat prime --opinionated --inbox` prints.
+`.dogcats/issues.jsonl` contains `issue`, `dependency`, `link` and `event` records, loaded by
+`JSONLStorage` in `src/dogcat/storage.py`. It also contains, unchanged, any record whose
+`record_type` this dcat does not model — a record type written by a newer release.
+`JSONLStorage._preserved` contains them and every rewrite writes them back, so a line you do not
+recognise is data, not debris: do not delete it, and make any new code that rewrites the file write
+them back too (dogcat-68ij). `.dogcats/inbox.jsonl` has `proposal` records submitted from the web
+UI or `dcat propose --to`, managed by `src/dogcat/inbox.py`; a proposal moves `open` → `closed` →
+`tombstone` and never back. Triage them with `dcat inbox`, whose reference `dcat prime --opinionated
+--inbox` prints.
 
 The store is not permanently append-only. Once appended lines exceed `COMPACTION_RATIO`, `_append`
 rewrites the whole file with current state only, and that rewrite runs on a default branch alone
@@ -143,7 +144,7 @@ The JSONL merge driver is live in this checkout: `.gitattributes` maps `.dogcats
 `merge=dcat-jsonl`, and local git config binds that to `dcat git merge-driver`. It resolves `dcat`
 from PATH rather than from `src/`, so editing `merge_driver.py` changes nothing about the next merge
 unless dcat is installed from this source. When `dcat` is missing from PATH the driver exits
-non-zero, git marks the path conflicted, and the file holds ours-side content only — staging it
+non-zero, git marks the path conflicted, and the file contains ours-side content only — staging it
 discards the other branch's issues. Run `dcat git check` before any merge, rebase, or pull that
 touches `.dogcats/`, and `dcat doctor --post-merge` after.
 
@@ -164,25 +165,51 @@ fixtures, how to run a single test, where local commands diverge from CI, and th
 Import shared display values from `src/dogcat/constants.py`. It is not the only registry, and the
 split matters — see `docs/cli-conventions.md` before adding a status, config key, or CLI option.
 
-## Where the rest lives
+## Where the rest is documented
 
 Read the matching file before working in that area, and update it in the same change:
 
-- `docs/cli-conventions.md` — adding a command, tab completions, where constants actually live
+- `docs/cli-conventions.md` — adding a command, tab completions, where constants are defined
 - `docs/testing.md` — test isolation, single tests, CI parity, TUI and web tests
 - `docs/releasing.md` — `just release-prep`, PyPI, the Homebrew formula
 - `docs/web-ui.md` — CSP, static assets, deferred imports, the node toolchain
 - `docs/merge-coverage.md` — the claim-to-test matrix for `src/dogcat/merge_driver.py`
-- `docs/sharing-a-database.md` — storage resolution, namespaces, environment overrides
+- `docs/sharing-a-database.md` — store resolution, namespaces, environment overrides
 - `docs/id-collisions.md` — the math behind `ID_LENGTH_THRESHOLDS`, read before re-tuning one
 - `docs/write-hooks.md` — the `pre_write_hook` contract, its scope and the Gitleaks setup
 
 When a change makes a rule here wrong — a renamed `just` target, a moved path, a changed CLI flag —
 fix this file in the same commit.
 
-Three files carry workflow doctrine for *users'* agents: the template in
+Three files contain workflow rules for *users'* agents: the template in
 `src/dogcat/cli/_cmd_example_md.py`, the guide in `src/dogcat/cli/_cmd_docs.py`, and the copy in
 `README.md`. Those are product surface, not rules for you. When you change one, check the other two.
+
+## Writing prose
+
+Applies to README.md, AGENTS.md, docs/, comments, docstrings, help text, printed messages,
+CHANGELOG entries under `[Unreleased]` and dcat issues. Agents in other repositories read dcat's
+prime, guide, example-md and help text: apply this rule there first.
+
+Test each verb whose subject is a system, a file or a number: picture the subject physically doing
+it. If it cannot, write the verb that names what happens.
+
+- Write is / are / has / contains, not "holds", "carries", "sits", "serves as", "represents".
+- "lands" -> is written / is committed / is merged; "lives in" -> is in / is stored in;
+  "surfaces" -> appears / is printed; "feeds" -> is passed to; "beats" -> is preferred over.
+- "silently" / "quietly" -> say what is or is not logged, printed or returned.
+- "load-bearing", "blast radius", "seam", "gated" -> name the reason or the files and issues
+  affected.
+
+Use the accepted term of the field first (git: staged, committed, merged, a merge driver resolves a
+conflict; JSON Lines: a record, a line; issue trackers: an issue is blocked by a dependency, has a
+status and a parent; concurrency: a process holds a lock, last-writer-wins), then a vendor's
+documented term (Typer, Textual, orjson), and a word of our own only where neither exists. Use one
+term for each thing and one verb for each action, repeated exactly.
+
+`tests/test_prose_verbs.py` fails on the banned words in docs, comments, docstrings, printed strings
+and the `[Unreleased]` changelog. Add a literal use to its `ALLOWLIST` with the reason, rather than
+rewording around the test.
 
 ## Changelog
 

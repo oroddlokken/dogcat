@@ -29,8 +29,8 @@ def _has_conflict_markers(path: Path) -> bool:
 def _invoke_dcat_rebase() -> Result:
     """Run `dcat git rebase` via CLI invoke, returning the whole Result.
 
-    ``Result.output`` interleaves stdout and stderr, so the per-file report
-    and ``echo_error``'s stderr both land in it.
+    ``Result.output`` interleaves stdout and stderr, so it contains both the per-file
+    report and ``echo_error``'s stderr.
     """
     from typer.testing import CliRunner
 
@@ -142,7 +142,7 @@ class TestGitRebase:
         assert "test-b1" in ids
 
     def test_resolves_same_issue_edits(self, git_repo: GitRepo) -> None:
-        """Both branches editing the same issue — last-write-wins resolution."""
+        """Both branches editing the same issue — last-writer-wins resolution."""
         repo = git_repo
 
         # Create shared issue on main
@@ -178,7 +178,7 @@ class TestGitRebase:
         assert exit_code == 0
         assert not _has_conflict_markers(repo.storage_path)
 
-        # Both versions should merge — last-write-wins picks one
+        # Both versions should merge — last-writer-wins picks one
         s = repo.storage()
         issue = s.get("test-shared")
         assert issue is not None
@@ -292,10 +292,9 @@ class TestGitRebase:
     def test_preserves_file_mode(self, git_repo: GitRepo) -> None:
         """A 0644-shared store keeps mode 0644 after the resolve.
 
-        The resolve replaces the file via a tempfile rename, and a tempfile
-        is created 0600 — so without carrying the original mode across, a
-        store shared with the rest of the team comes back readable only by
-        whoever rebased. (dogcat-64nd)
+        The resolve replaces the file via a tempfile rename, and a tempfile is created
+        0600 — so unless the original mode is copied to it, a store shared with the rest
+        of the team is afterwards readable only by whoever rebased. (dogcat-64nd)
         """
         repo = git_repo
 
@@ -330,12 +329,11 @@ class TestGitRebase:
 class TestGitRebaseSafety:
     """The advisory lock, the unreadable-file paths, and the skip report.
 
-    All of it is about `dcat git rebase` not making a bad situation worse:
-    it overwrites whole files, so it has to exclude concurrent writers, and
-    it must never exit 0 next to a file that still holds markers
-    (dogcat-1n4x). The failure path has to stay legible too — the user is
-    mid-rebase, so a traceback or a name they cannot act on is its own cost
-    (dogcat-3qw3).
+    All of it is about `dcat git rebase` not making a bad situation worse: it overwrites
+    whole files, so it has to exclude concurrent writers, and it must never exit 0 when
+    a file still contains markers (dogcat-1n4x). The failure path has to stay legible
+    too — the user is mid-rebase, so a traceback or a name they cannot act on is its own
+    cost (dogcat-3qw3).
     """
 
     def test_waits_for_the_store_lock(
@@ -343,11 +341,11 @@ class TestGitRebaseSafety:
         git_repo: GitRepo,
         monkeypatch: pytest.MonkeyPatch,
     ) -> None:
-        """A concurrent holder of the store lock blocks the resolve.
+        """A concurrent holder of the advisory lock blocks the resolve.
 
-        Without the lock, an append from another dcat process lands in a
-        file this command is about to replace wholesale and is lost — the
-        one case AGENTS.md promises concurrent dcat processes are safe from.
+        Without the lock, an append from another dcat process is written to a file this
+        command is about to replace wholesale and is lost — the one case AGENTS.md
+        promises concurrent dcat processes are safe from.
         """
         repo = git_repo
         monkeypatch.chdir(repo.path)
@@ -389,10 +387,10 @@ class TestGitRebaseSafety:
         # A clean typer.Exit, not a RuntimeError escaping the command.
         assert isinstance(result.exception, SystemExit)
         assert str(repo.dogcats_dir / LOCK_FILENAME) in result.output
-        assert "remove the lock file" in result.output
+        assert "Do not remove the lock file" in result.output
         assert "Traceback" not in result.output
 
-    def test_vanished_file_is_skipped_silently(
+    def test_vanished_file_is_skipped_and_prints_nothing(
         self,
         git_repo: GitRepo,
         monkeypatch: pytest.MonkeyPatch,
@@ -442,10 +440,9 @@ class TestGitRebaseSafety:
     ) -> None:
         """A file that exists but will not open is reported and exits 1.
 
-        The vanished-file skip keys on FileNotFoundError alone. A
-        permissions or I/O failure names a file that is still sitting there,
-        possibly still holding conflict markers, so it has to stay loud.
-        (dogcat-3qw3)
+        The vanished-file skip keys on FileNotFoundError alone. A permissions or I/O
+        failure names a file that still exists and possibly still contains conflict
+        markers, so the command has to report it and exit 1. (dogcat-3qw3)
         """
         repo = git_repo
 
@@ -478,9 +475,9 @@ class TestGitRebaseSafety:
     ) -> None:
         """Markers with no readable records exit non-zero and name the file.
 
-        The skip itself is right — there is nothing to merge — but it used
-        to print "No JSONL conflicts found" and exit 0 while the file still
-        held <<<<<<<, sending the user into `git rebase --continue` on it.
+        The skip itself is right — there is nothing to merge — but it used to print "No
+        JSONL conflicts found" and exit 0 while the file still contained <<<<<<<, so the
+        user would run `git rebase --continue` on it.
         """
         repo = git_repo
         repo.storage_path.write_bytes(
@@ -502,21 +499,21 @@ class TestGitRebaseSafety:
 class TestGitRebaseThreeWayBase:
     """Where the common ancestor comes from, and what happens without one.
 
-    Git's default merge.conflictStyle writes no ||||||| section, so the
-    markers alone never carry a base and the dep/link merge degrades to a
-    union that restores deletions. (dogcat-5cvm)
+    Git's default merge.conflictStyle writes no ||||||| section, so the markers alone
+    never contain a base and the dep/link merge falls back to a union that restores
+    deletions. (dogcat-5cvm)
     """
 
     def test_dependency_removal_survives_a_real_rebase(
         self,
         git_repo: GitRepo,
     ) -> None:
-        """A `dcat dep remove` on the rebased branch is not resurrected.
+        """A dependency removed on the rebased branch is not restored.
 
         The base comes from index stage 1, which git populates for every
         conflicted path while the rebase is in progress. Nothing here sets
-        merge.conflictStyle, so this is the default-config path that used
-        to silently restore the dependency.
+        merge.conflictStyle, so this is the default-config path that used to restore the
+        dependency without a warning.
         """
         repo = git_repo
 
@@ -592,14 +589,14 @@ class TestGitRebaseThreeWayBase:
         assert "no common ancestor" in output
         assert not _has_conflict_markers(repo.storage_path)
 
-    def test_names_a_parent_loop_the_resolve_produced(
+    def test_names_a_parent_cycle_the_resolve_produced(
         self,
         git_repo: GitRepo,
     ) -> None:
-        """Two valid parent changes resolve into a loop, and the file is named.
+        """Two valid parent changes resolve into a cycle, and the file is named.
 
         Each side moves one issue under the other. The resolve keeps both
-        changes, exits 0, and prints the update that breaks the loop.
+        changes, exits 0, and prints the update that breaks the cycle.
         (dogcat-3v2f)
         """
         repo = git_repo
@@ -631,7 +628,7 @@ class TestGitRebaseThreeWayBase:
 
         assert exit_code == 0, output
         assert "Resolved issues.jsonl" in output
-        assert "parent loop test-a -> test-b -> test-a" in output
+        assert "parent cycle test-a -> test-b -> test-a" in output
         assert "dcat update test-a --parent" in output
         assert not _has_conflict_markers(repo.storage_path)
         records = [
@@ -642,11 +639,11 @@ class TestGitRebaseThreeWayBase:
             "b": "test-a",
         }
 
-    def test_does_not_name_a_parent_loop_one_side_already_held(
+    def test_does_not_name_a_parent_cycle_one_side_already_had(
         self,
         git_repo: GitRepo,
     ) -> None:
-        """A loop HEAD carried in is not this resolve's doing, so it is not named.
+        """A parent cycle already in HEAD is not from this resolve, so it is not named.
 
         ``dcat doctor`` reports it; repeating it at every resolve until
         someone breaks it would say the resolve made it. (dogcat-3v2f)
@@ -682,13 +679,13 @@ class TestGitRebaseThreeWayBase:
 
         assert exit_code == 0, output
         assert "Resolved issues.jsonl" in output
-        assert "parent loop" not in output
+        assert "parent cycle" not in output
 
     def test_unknown_record_kinds_survive_the_resolve(
         self,
         git_repo: GitRepo,
     ) -> None:
-        """A record kind this dcat does not know is still in the file after.
+        """A record type this dcat does not recognize is still in the file after.
 
         `dcat git rebase` writes merge_jsonl's output over the file, so the
         preservation guarantee from dogcat-68ij only holds if this caller

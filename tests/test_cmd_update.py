@@ -1,4 +1,4 @@
-"""Tests for Dogcat CLI commands."""
+"""Tests for dcat CLI commands."""
 
 import json
 from pathlib import Path
@@ -243,7 +243,7 @@ class TestCLIUpdate:
         assert "My important task" in result.stdout
 
     def test_update_parent(self, tmp_path: Path) -> None:
-        """Test updating an issue's parent to make it a subtask."""
+        """Test updating an issue's parent to make it a child issue."""
         dogcats_dir = tmp_path / ".dogcats"
         runner.invoke(
             app,
@@ -1162,7 +1162,7 @@ class TestUpdateStatusValidation:
         tmp_path: Path,
         sentinel: str,
     ) -> None:
-        """A sentinel status must not reach storage.
+        """A sentinel status must not be written to storage.
 
         ``--status tombstone`` used to set the absorbing status with no
         ``deleted_at``/``deleted_by``/``deleted_reason``, after which update,
@@ -1227,7 +1227,7 @@ class TestUpdateStatusValidation:
         tmp_path: Path,
         status: str,
     ) -> None:
-        """Every value the help and completion offer still round-trips."""
+        """Every value in the help text and the completions still round-trips."""
         from dogcat.storage import JSONLStorage
 
         dogcats_dir = tmp_path / ".dogcats"
@@ -1280,8 +1280,8 @@ class TestUpdateStatusValidation:
         assert stored.deleted_reason == "obsolete"
 
 
-class TestCLIUpdateParentLoop:
-    """dcat update refuses a parent that would close a parent loop."""
+class TestCLIUpdateParentCycle:
+    """dcat update refuses a parent that would close a parent cycle."""
 
     def _create(self, dogcats_dir: Path, title: str, *extra: str) -> str:
         result = runner.invoke(
@@ -1299,7 +1299,7 @@ class TestCLIUpdateParentLoop:
         return json.loads(result.stdout).get("parent")
 
     @pytest.mark.parametrize("target", ["self", "child"])
-    def test_loop_refused(self, tmp_path: Path, target: str) -> None:
+    def test_cycle_refused(self, tmp_path: Path, target: str) -> None:
         """Self and descendant parents fail with an error and change nothing."""
         dogcats_dir = tmp_path / ".dogcats"
         runner.invoke(app, ["init", "--dogcats-dir", str(dogcats_dir)])

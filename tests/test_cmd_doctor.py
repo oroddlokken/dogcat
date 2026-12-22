@@ -1,4 +1,4 @@
-"""Tests for Dogcat CLI commands."""
+"""Tests for dcat CLI commands."""
 
 import json
 import subprocess
@@ -42,9 +42,9 @@ def _doctor_status(
 ) -> tuple[int, dict[str, object]]:
     """Run ``dcat doctor --json`` and return (exit_code, parsed payload).
 
-    Avoids substring-matching glyphs (✓/✗) on the human output — the
-    structured output exposes per-check ``passed`` booleans and an
-    overall ``status`` field. (dogcat-3nfa)
+    Avoids substring-matching symbols (✓/✗) on the human output — the structured output
+    contains per-check ``passed`` booleans and an overall ``status`` field.
+    (dogcat-3nfa)
     """
     result = runner.invoke(
         app,
@@ -134,7 +134,7 @@ class TestCLIDoctor:
             assert isinstance(check_data["passed"], bool)
 
     def test_doctor_with_invalid_jsonl(self, tmp_path: Path) -> None:
-        """Test doctor command with corrupted JSONL file."""
+        """Test doctor command with JSONL file that contains a malformed line."""
         dogcats_dir = tmp_path / ".dogcats"
         dogcats_dir.mkdir()
 
@@ -248,9 +248,9 @@ class TestCLIDoctor:
     def test_doctor_detects_unparseable_config(self, tmp_path: Path) -> None:
         """Doctor reports config.toml that exists but doesn't parse.
 
-        Regression for dogcat-5ctk: previously the parse error was
-        swallowed and the doctor reported success while the user's
-        settings were silently ignored.
+        Regression for dogcat-5ctk: previously the parse error was caught and not
+        reported, and the doctor reported success while the user's settings were
+        ignored.
         """
         dogcats_dir = tmp_path / ".dogcats"
         dogcats_dir.mkdir()
@@ -303,7 +303,7 @@ class TestDoctorCheckDataclass:
         assert check.to_dict() == {"description": "just a check", "passed": True}
 
     def test_to_dict_includes_all_set_fields(self) -> None:
-        """All populated fields surface in the legacy dict shape."""
+        """All populated fields are included in the legacy dict shape."""
         from dogcat.cli._cmd_doctor import HealthCheck
 
         check = HealthCheck(
@@ -344,8 +344,8 @@ class TestDoctorFixDanglingDeps:
 
         storage.create(Issue(id="aaaa", namespace="ns", title="A"))
 
-        # Hand-write a dependency record pointing at a non-existent issue,
-        # the way a hand-edit or merge artifact would surface a dangling dep.
+        # Hand-write a dependency record pointing at a non-existent issue, the way a
+        # hand-edit or a merge would create a dangling dep.
         with storage_path.open("ab") as f:
             f.write(
                 b'{"record_type": "dependency", '
@@ -364,8 +364,8 @@ class TestDoctorFixDanglingDeps:
         storage3 = JSONLStorage(str(storage_path))
         assert storage3.find_dangling_dependencies() == []
 
-        # Re-run doctor: the data_integrity check that surfaced the
-        # dangling dep must now pass. (dogcat-4rb5)
+        # Re-run doctor: the data_integrity check that reported the dangling dep must
+        # now pass. (dogcat-4rb5)
         _assert_doctor_check_passes(dogcats_dir, "data_integrity")
 
 
@@ -373,7 +373,7 @@ class TestDoctorRemediesNameCommands:
     """A failed check's Fix line must name a command, not a file to edit.
 
     "Review errors above and fix issues.jsonl" pointed the user at the
-    append-only store. Hand-editing it corrupts the audit log that the
+    append-only store. Hand-editing it corrupts the event log that the
     merge driver and compaction both read in order — the exact edit
     AGENTS.md forbids. (dogcat-4opn)
     """
@@ -1106,7 +1106,7 @@ class TestDoctorIdDistribution:
         assert "p_all" in result.stdout
 
     def test_flag_emits_distribution_json(self, tmp_path: Path) -> None:
-        """With the flag, JSON output exposes the id_distribution rows."""
+        """With the flag, JSON output contains the id_distribution rows."""
         dogcats_dir = tmp_path / ".dogcats"
         runner.invoke(app, ["init", "--dogcats-dir", str(dogcats_dir)])
         runner.invoke(
@@ -1139,7 +1139,7 @@ class TestDoctorIdDistribution:
         assert 0.0 <= row["p_cumulative"] <= 1.0
 
     def test_check_passes_for_small_database(self, tmp_path: Path) -> None:
-        """A tiny database is well below the 5% cumulative threshold."""
+        """A tiny store is well below the 5% cumulative threshold."""
         dogcats_dir = tmp_path / ".dogcats"
         runner.invoke(app, ["init", "--dogcats-dir", str(dogcats_dir)])
         runner.invoke(
@@ -1162,11 +1162,11 @@ class TestDoctorIdDistribution:
 
 
 class TestDoctorPostMergeSkipReasons:
-    """``doctor --post-merge`` must surface a clear skip reason instead of silent pass.
+    """``doctor --post-merge`` must report a skip reason, not pass with no message.
 
-    Regression for dogcat-40t6: when not in a git repo, or when .dogcats
-    is outside the repo root, the concurrent-edit detector silently
-    no-op'd, so the user thought no concurrent edits were detected.
+    Regression for dogcat-40t6: when not in a git repo, or when .dogcats is outside the
+    repo root, the concurrent-edit detector did not run and printed nothing, so the user
+    thought no concurrent edits were detected.
     """
 
     def test_post_merge_skip_outside_git_repo(self, tmp_path: Path) -> None:
@@ -1199,7 +1199,7 @@ class TestDoctorPostMergeSkipReasons:
         )
 
     def test_post_merge_skip_external_dogcats(self, tmp_path: Path) -> None:
-        """When .dogcats is outside the repo root, surface a skip reason."""
+        """When .dogcats is outside the repo root, report a skip reason."""
         dogcats_dir = tmp_path / "external" / ".dogcats"
         dogcats_dir.parent.mkdir()
         runner.invoke(app, ["init", "--dogcats-dir", str(dogcats_dir)])

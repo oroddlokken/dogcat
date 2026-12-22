@@ -1,4 +1,4 @@
-"""Tests for Dogcat CLI commands."""
+"""Tests for dcat CLI commands."""
 
 import json
 from pathlib import Path
@@ -60,7 +60,7 @@ class TestCLIList:
         dogcats_dir = tmp_path / ".dogcats"
         runner.invoke(app, ["init", "--dogcats-dir", str(dogcats_dir)])
 
-        # An epic with a child task — exclude-type should hide the epic only.
+        # An epic with a child issue — exclude-type should hide the epic only.
         epic_result = runner.invoke(
             app,
             [
@@ -639,7 +639,7 @@ class TestCLIList:
         assert "Agent silent" not in result.stdout
 
     def test_list_tree_indents_subtasks(self, tmp_path: Path) -> None:
-        """Test list --tree indents subtasks under their parents."""
+        """Test list --tree indents child issues under their parents."""
         dogcats_dir = tmp_path / ".dogcats"
         runner.invoke(
             app,
@@ -660,7 +660,7 @@ class TestCLIList:
         parent_data = json.loads(result.stdout)
         parent_full_id = f"{parent_data['namespace']}-{parent_data['id']}"
 
-        # Create subtask with parent
+        # Create child issue with parent
         runner.invoke(
             app,
             [
@@ -679,10 +679,10 @@ class TestCLIList:
             ["list", "--tree", "--dogcats-dir", str(dogcats_dir)],
         )
         assert result.exit_code == 0
-        # Subtask should be indented (has leading spaces before it)
+        # Child issue should be indented (has leading spaces before it)
         lines = result.stdout.split("\n")
         subtask_line = next(line for line in lines if "Subtask issue" in line)
-        assert subtask_line.startswith("  "), "Subtask should be indented"
+        assert subtask_line.startswith("  "), "Child issue should be indented"
 
     def test_list_tree_shows_closed_parent_with_open_children(
         self,
@@ -1463,7 +1463,7 @@ class TestListCollapseDeferredSubtrees:
         return dogcats_dir, parent_full_id, child1_full_id, child2_full_id
 
     def test_list_collapses_deferred_children(self, tmp_path: Path) -> None:
-        """Children of deferred parents are shown as preview subtasks."""
+        """Children of deferred parents are shown as preview child issues."""
         dogcats_dir, parent_full_id, child1_full_id, child2_full_id = (
             self._setup_deferred_parent_with_children(tmp_path)
         )
@@ -1476,8 +1476,8 @@ class TestListCollapseDeferredSubtrees:
         # Parent should be visible
         assert parent_full_id in result.stdout
         # With ≤3 children, all are shown as previews (no hidden count on parent)
-        assert "hidden subtasks" not in result.stdout
-        # Children should be visible as preview subtasks
+        assert "hidden descendants" not in result.stdout
+        # Children should be visible as preview child issues
         assert child1_full_id in result.stdout
         assert child2_full_id in result.stdout
 
@@ -1556,8 +1556,8 @@ class TestListCollapseDeferredSubtrees:
         assert parent_full_id in result.stdout
         assert child1_full_id in result.stdout
         assert child2_full_id in result.stdout
-        # No hidden subtasks annotation when expanded
-        assert "hidden subtasks" not in result.stdout
+        # No hidden descendants annotation when expanded
+        assert "hidden descendants" not in result.stdout
 
     def test_list_expand_does_not_show_closed(self, tmp_path: Path) -> None:
         """--expand does not show closed or deleted issues."""
@@ -1588,7 +1588,7 @@ class TestListCollapseDeferredSubtrees:
         assert closed_full_id not in result.stdout
 
     def test_list_legend_shows_hidden_count(self, tmp_path: Path) -> None:
-        """Legend shows hidden count only for non-previewed subtasks."""
+        """Legend shows hidden count only for descendants that are not previewed."""
         dogcats_dir, _parent, _child1, _child2 = (
             self._setup_deferred_parent_with_children(tmp_path)
         )
@@ -1689,7 +1689,7 @@ class TestListCollapseDeferredSubtrees:
         shown_count = sum(1 for cid in child_full_ids if cid in result.stdout)
         assert shown_count == 3
         # Should show summary line for the remaining 2
-        assert "...and 2 more hidden subtasks" in result.stdout
+        assert "...and 2 more hidden descendants" in result.stdout
         # Legend should reflect only the truly hidden count (5 - 3 = 2)
         assert "2 issues hidden under deferred parents" in result.stdout
 
@@ -1711,7 +1711,7 @@ class TestListCollapseDeferredSubtrees:
         assert child1_full_id in result.stdout
         assert child2_full_id in result.stdout
         # No summary line
-        assert "more hidden subtasks" not in result.stdout
+        assert "more hidden descendants" not in result.stdout
 
     def test_list_parent_option(self, tmp_path: Path) -> None:
         """Test list --parent shows parent and its children only."""
@@ -1755,7 +1755,7 @@ class TestListCollapseDeferredSubtrees:
         assert "Unrelated issue" not in result.stdout
 
     def test_list_parent_positional(self, tmp_path: Path) -> None:
-        """Test list with positional argument as shorthand for --parent."""
+        """Test list with positional argument with the same effect as --parent."""
         dogcats_dir = tmp_path / ".dogcats"
         runner.invoke(app, ["init", "--dogcats-dir", str(dogcats_dir)])
 
@@ -2183,14 +2183,14 @@ class TestListSharedWork:
         assert inbox_loads["n"] == 1
 
 
-class TestListWithParentLoop:
-    """dcat list finishes when the store holds a parent loop.
+class TestListWithParentCycle:
+    """dcat list finishes when the store contains a parent cycle.
 
-    ``update`` refuses loops, so the loop is written through the storage
+    ``update`` refuses cycles, so the cycle is written through the storage
     API, standing in for a merge or a hand edit of ``issues.jsonl``.
     """
 
-    def _store_with_loop(self, tmp_path: Path) -> Path:
+    def _store_with_cycle(self, tmp_path: Path) -> Path:
         from dogcat.models import Issue, Status
         from dogcat.storage import JSONLStorage
 
@@ -2214,11 +2214,11 @@ class TestListWithParentLoop:
 
     @pytest.mark.timeout(10)
     @pytest.mark.parametrize("extra", [[], ["--tree"], ["--expand", "--tree"]])
-    def test_list_finishes_and_shows_loop(
+    def test_list_finishes_and_shows_cycle(
         self, tmp_path: Path, extra: list[str]
     ) -> None:
-        """The deferred issue on the loop and the plain issue are listed."""
-        dogcats_dir = self._store_with_loop(tmp_path)
+        """The deferred issue in the cycle and the plain issue are listed."""
+        dogcats_dir = self._store_with_cycle(tmp_path)
 
         result = runner.invoke(
             app,
@@ -2230,11 +2230,11 @@ class TestListWithParentLoop:
         assert "Plain issue" in result.output
 
     @pytest.mark.timeout(10)
-    def test_ready_and_list_both_show_open_issue_on_loop_with_deferred(
+    def test_ready_and_list_both_show_open_issue_in_cycle_with_deferred(
         self, tmp_path: Path
     ) -> None:
-        """Issues on one loop are not under each other, in either command."""
-        dogcats_dir = self._store_with_loop(tmp_path)
+        """Issues in one cycle are not under each other, in either command."""
+        dogcats_dir = self._store_with_cycle(tmp_path)
 
         listed = runner.invoke(app, ["list", "-A", "--dogcats-dir", str(dogcats_dir)])
         ready = runner.invoke(app, ["ready", "-A", "--dogcats-dir", str(dogcats_dir)])
@@ -2245,16 +2245,16 @@ class TestListWithParentLoop:
         assert "Open on loop" in ready.output
 
     @pytest.mark.timeout(10)
-    def test_ready_and_list_both_hide_issue_below_loop_with_deferred(
+    def test_ready_and_list_both_hide_issue_below_cycle_with_deferred(
         self, tmp_path: Path
     ) -> None:
-        """An issue hanging off the loop is under the deferred one in both."""
+        """An issue whose parent is in the cycle is under the deferred one in both."""
         from dogcat.cli._cmd_read import _collapse_deferred_subtrees
         from dogcat.deps import get_ready_work
         from dogcat.models import Issue
         from dogcat.storage import JSONLStorage
 
-        dogcats_dir = self._store_with_loop(tmp_path)
+        dogcats_dir = self._store_with_cycle(tmp_path)
         storage = JSONLStorage(str(dogcats_dir / "issues.jsonl"))
         storage.create(
             Issue(id="tail", namespace="dc", title="Below loop", parent="dc-opb"),
@@ -2272,8 +2272,8 @@ class TestListWithParentLoop:
         assert "dc-opb" in listed_ids
 
     @pytest.mark.timeout(10)
-    def test_two_deferred_issues_on_one_loop_both_listed(self, tmp_path: Path) -> None:
-        """Deferred issues on the same loop do not hide each other."""
+    def test_two_deferred_issues_in_one_cycle_both_listed(self, tmp_path: Path) -> None:
+        """Deferred issues in the same cycle do not hide each other."""
         from dogcat.models import Issue, Status
         from dogcat.storage import JSONLStorage
 

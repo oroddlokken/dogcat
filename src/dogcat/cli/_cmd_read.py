@@ -10,7 +10,7 @@ import orjson
 import typer
 
 from dogcat.config import load_config
-from dogcat.constants import MAX_PREVIEW_SUBTASKS, parse_labels
+from dogcat.constants import MAX_PREVIEW_CHILDREN, parse_labels
 
 from ._completions import (
     complete_dates,
@@ -70,11 +70,10 @@ if TYPE_CHECKING:
 def _collect_descendants(storage: JSONLStorage, parent_id: str) -> set[str]:
     """Collect all descendant issue IDs of a parent.
 
-    Iterative, and each id is expanded once, so a parent loop in the store
-    ends the walk instead of recursing until the interpreter gives up. On a
-    loop every issue is both ancestor and descendant of the others; an
-    ancestor never counts as a descendant here, so two deferred issues on
-    the same loop do not hide each other.
+    Iterative, and each id is expanded once, so a parent cycle in the store ends the
+    walk instead of recursing until Python raises RecursionError. In a cycle every issue
+    is both ancestor and descendant of the others; an ancestor never counts as a
+    descendant here, so two deferred issues in the same cycle do not hide each other.
 
     Args:
         storage: The storage instance
@@ -119,7 +118,7 @@ def _collapse_deferred_subtrees(
         - filtered: issues with children of deferred parents removed
         - hidden_counts: deferred parent full_id -> count of hidden descendants
         - deferred_blocker_map: issue full_id -> list of deferred blocker IDs
-        - preview_subtasks: deferred parent full_id -> list of preview child issues
+        - preview_children: deferred parent full_id -> list of preview child issues
     """
     from dogcat.models import Status
 
@@ -143,8 +142,8 @@ def _collapse_deferred_subtrees(
             for desc_id in descendants:
                 descendant_to_deferred.setdefault(desc_id, set()).add(dp_id)
 
-    # Build preview subtasks for each deferred parent
-    preview_subtasks: dict[str, list[Issue]] = {}
+    # Build preview child issues for each deferred parent
+    preview_children: dict[str, list[Issue]] = {}
     for dp_id in deferred_parents:
         if dp_id not in hidden_counts:
             continue
@@ -156,7 +155,7 @@ def _collapse_deferred_subtrees(
         visible_children = [c for c in children if c.full_id in visible_ids]
         # Sort by priority (highest first = lowest number)
         visible_children.sort(key=lambda i: (i.priority, i.id))
-        preview_subtasks[dp_id] = visible_children[:MAX_PREVIEW_SUBTASKS]
+        preview_children[dp_id] = visible_children[:MAX_PREVIEW_CHILDREN]
 
     # Build deferred blocker map for non-child issues that depend on
     # a deferred issue or a child-of-deferred issue
@@ -195,7 +194,7 @@ def _collapse_deferred_subtrees(
         filtered=filtered,
         hidden_counts=hidden_counts,
         deferred_blocker_map=deferred_blocker_map,
-        preview_subtasks=preview_subtasks,
+        preview_children=preview_children,
     )
 
 
@@ -226,7 +225,7 @@ def _apply_default_visibility(
     include_snoozed: bool,
 ) -> list[Issue]:
     """Hide closed/tombstoned and snoozed issues unless the user opted in."""
-    from dogcat.issue_queries import hide_snoozed, hide_terminal
+    from dogcat.issue_queries import exclude_closed_and_tombstoned, exclude_snoozed
 
     if _is_closed_excluded_by_default(
         status=status,
@@ -235,10 +234,10 @@ def _apply_default_visibility(
         closed_after=closed_after,
         closed_before=closed_before,
     ):
-        issues = hide_terminal(issues)
+        issues = exclude_closed_and_tombstoned(issues)
 
     if not include_snoozed and not all_issues:
-        issues = hide_snoozed(issues)
+        issues = exclude_snoozed(issues)
     return issues
 
 
@@ -345,8 +344,8 @@ def _filter_issues_for_list(
     """Apply the same filter pipeline `dcat list` uses, sorted by priority then id.
 
     Shared by `list` and `random` so both commands draw from the same candidate set.
-    Pass ``ns_filters`` when the command also filters something else (the
-    inbox) by namespace, so the resolution is paid for once.
+    Pass ``ns_filters`` when the command also filters something else (the inbox) by
+    namespace, so the resolution runs once.
     """
     from ._helpers import apply_common_filters
 
@@ -529,7 +528,7 @@ def _read_events_by_issue(storage: JSONLStorage) -> dict[str, list[EventRecord]]
     `EventLog.read` parses all of issues.jsonl, and event lines are half or
     more of a mature store.
 
-    Unlimited on purpose: a single issue's audit trail is short enough that
+    Unlimited on purpose: a single issue's history is short enough that
     truncating it would hide more than it saves.
     """
     from dogcat.event_log import EventLog
@@ -590,7 +589,7 @@ def _render_list_text(
         issues = deferred_view.filtered
     hidden_counts = deferred_view.hidden_counts
     deferred_blocker_map = deferred_view.deferred_blocker_map
-    preview_subtasks = deferred_view.preview_subtasks
+    preview_children = deferred_view.preview_children
 
     if final_limit is not None:
         issues = issues[:final_limit]
@@ -601,7 +600,7 @@ def _render_list_text(
     blocked_by_map = {bi.issue_id: bi.blocking_ids for bi in blocked_issues}
 
     total_hidden = sum(hidden_counts.values()) - sum(
-        len(p) for p in preview_subtasks.values()
+        len(p) for p in preview_children.values()
     )
     legend_color = not config.disable_legend_colors
 
@@ -642,20 +641,20 @@ def _render_list_text(
         )
     else:
         for issue in issues:
-            has_previews = issue.full_id in preview_subtasks
+            has_previews = issue.full_id in preview_children
             typer.echo(
                 format_issue_brief(
                     issue,
                     blocked_ids=blocked_ids,
                     blocked_by_map=blocked_by_map,
-                    hidden_subtask_count=(
+                    hidden_descendant_count=(
                         None if has_previews else hidden_counts.get(issue.full_id)
                     ),
                     deferred_blockers=deferred_blocker_map.get(issue.full_id),
                 ),
             )
             if has_previews:
-                previews = preview_subtasks[issue.full_id]
+                previews = preview_children[issue.full_id]
                 for preview in previews:
                     typer.echo(
                         "  "
@@ -668,7 +667,7 @@ def _render_list_text(
                 total = hidden_counts.get(issue.full_id, 0)
                 remaining = total - len(previews)
                 if remaining > 0:
-                    msg = f"[...and {remaining} more hidden subtasks]"
+                    msg = f"[...and {remaining} more hidden descendants]"
                     typer.echo("  " + typer.style(msg, fg="yellow"))
     typer.echo(get_legend(total_hidden, color=legend_color))
 
@@ -680,7 +679,7 @@ def register(app: typer.Typer) -> None:
     def list_issues(
         parent_arg: str | None = typer.Argument(
             None,
-            help="Parent issue ID (shorthand for --parent)",
+            help="Parent issue ID (same as --parent)",
             autocompletion=complete_issue_ids,
         ),
         status: str | None = typer.Option(
@@ -707,12 +706,12 @@ def register(app: typer.Typer) -> None:
         open_issues: bool = typer.Option(
             False,
             "--open",
-            help="Show only open/in-progress issues",
+            help="Show only issues with status open or in_progress",
         ),
         all_issues: bool = typer.Option(
             False,
             "--all",
-            help="Include archived and deleted issues",
+            help="Include closed, deleted and snoozed issues",
         ),
         closed_after: str | None = typer.Option(
             None,
@@ -753,7 +752,7 @@ def register(app: typer.Typer) -> None:
         expand: bool = typer.Option(
             False,
             "--expand",
-            help="Show subtasks of deferred parents (hidden by default)",
+            help="Show descendants of deferred parents (hidden by default)",
         ),
         include_inbox: bool = typer.Option(
             False,
@@ -766,9 +765,9 @@ def register(app: typer.Typer) -> None:
         """List issues with optional filters."""
         set_json(json_output)
         try:
-            # --tree/--table check stays inline — apply_common_filters doesn't
-            # know about output format. The agent/manual + comments checks are
-            # owned by apply_common_filters and run there.
+            # --tree/--table check stays inline — apply_common_filters does not receive
+            # the output format. The agent/manual + comments checks are in
+            # apply_common_filters and run there.
             if tree and table:
                 echo_error("--tree and --table are mutually exclusive")
                 raise typer.Exit(1)
@@ -811,7 +810,7 @@ def register(app: typer.Typer) -> None:
             )
 
             # In tree mode, re-include closed parents of visible children
-            # so the hierarchy is preserved (closed parents show with ✓ icon).
+            # so the hierarchy is preserved (closed parents show with ✓ symbol).
             # Re-sorting belongs here and nowhere else: _filter_issues_for_list
             # already returns priority-then-id order, and re-inclusion is the
             # only step that appends to it.
@@ -904,7 +903,7 @@ def register(app: typer.Typer) -> None:
         include_history: bool = typer.Option(
             False,
             "--include-history",
-            help="Append the issue's full event history",
+            help="Append the issue's full history",
         ),
         json_output: JsonOpt = False,
         dogcats_dir: DogcatsDirOpt = ".dogcats",
@@ -912,13 +911,13 @@ def register(app: typer.Typer) -> None:
         """Show details of one or more issues.
 
         With multiple IDs, each issue's full block is rendered in argument
-        order, separated by a horizontal rule labeled with the next ID.
+        order, with a separator line, labeled with the next ID, between them.
         Missing IDs are reported but do not abort the rest of the run.
-        In JSON mode, each issue is emitted as one line of NDJSON.
+        In JSON mode, each issue is emitted as one JSONL line.
 
         With --include-history, every event recorded for the issue is
         appended in chronological order, as `dcat history --issue <id>`
-        shows it. In JSON mode the events land under a `history` key.
+        shows it. In JSON mode the events are under a `history` key.
         """
         set_json(json_output)
         storage = get_storage(dogcats_dir)
@@ -974,7 +973,7 @@ def register(app: typer.Typer) -> None:
     def show_all(
         parent_arg: str | None = typer.Argument(
             None,
-            help="Parent issue ID (shorthand for --parent)",
+            help="Parent issue ID (same as --parent)",
             autocompletion=complete_issue_ids,
         ),
         status: str | None = typer.Option(
@@ -1001,12 +1000,12 @@ def register(app: typer.Typer) -> None:
         open_issues: bool = typer.Option(
             False,
             "--open",
-            help="Show only open/in-progress issues",
+            help="Show only issues with status open or in_progress",
         ),
         all_issues: bool = typer.Option(
             False,
             "--all",
-            help="Include archived and deleted issues",
+            help="Include closed, deleted and snoozed issues",
         ),
         closed_after: str | None = typer.Option(
             None,
@@ -1039,9 +1038,9 @@ def register(app: typer.Typer) -> None:
     ) -> None:
         """Render the full `show` block for every issue matching the list filters.
 
-        Same filter surface as `dcat list`. Each issue is rendered with the
-        same body and separator `dcat show id1 id2` already uses; in JSON
-        mode each issue is emitted as one line of NDJSON.
+        Accepts the same filters as `dcat list`. Each issue is rendered with the
+        same body and separator line `dcat show id1 id2` already uses; in JSON
+        mode each issue is emitted as one JSONL line.
         """
         set_json(json_output)
         try:
@@ -1110,7 +1109,7 @@ def register(app: typer.Typer) -> None:
     def random_issue(
         parent_arg: str | None = typer.Argument(
             None,
-            help="Parent issue ID (shorthand for --parent)",
+            help="Parent issue ID (same as --parent)",
             autocompletion=complete_issue_ids,
         ),
         status: str | None = typer.Option(
@@ -1171,12 +1170,12 @@ def register(app: typer.Typer) -> None:
         open_issues: bool = typer.Option(
             False,
             "--open",
-            help="Pick only from open/in-progress issues",
+            help="Pick only from issues with status open or in_progress",
         ),
         all_issues: bool = typer.Option(
             False,
             "--all",
-            help="Include archived and deleted issues",
+            help="Include closed, deleted and snoozed issues",
         ),
         closed_after: str | None = typer.Option(
             None,
@@ -1206,7 +1205,7 @@ def register(app: typer.Typer) -> None:
         agent_only: bool = typer.Option(
             False,
             "--agent-only",
-            help="Only consider issues available for agents",
+            help="Exclude manual issues",
         ),
         manual: bool = typer.Option(
             False,
@@ -1298,7 +1297,7 @@ def register(app: typer.Typer) -> None:
         ),
         dogcats_dir: DogcatsDirOpt = ".dogcats",
     ) -> None:
-        """Open an issue in the Textual editor for interactive editing."""
+        """Open an issue in the TUI editor."""
         try:
             storage = get_storage(dogcats_dir)
 
@@ -1339,7 +1338,7 @@ def register(app: typer.Typer) -> None:
         ),
         dogcats_dir: DogcatsDirOpt = ".dogcats",
     ) -> None:
-        """Open an issue in the Textual editor (alias for 'edit' command)."""
+        """Open an issue in the TUI editor (alias for 'edit' command)."""
         edit(issue_id=issue_id, dogcats_dir=dogcats_dir)
 
     app.command(name="l", hidden=True)(

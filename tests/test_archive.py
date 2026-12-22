@@ -15,7 +15,7 @@ runner = CliRunner()
 
 
 def init_repo(dogcats_dir: Path) -> None:
-    """Initialize a dogcat repo for testing."""
+    """Initialize a store for testing."""
     runner.invoke(
         app,
         ["init", "--dogcats-dir", str(dogcats_dir)],
@@ -134,7 +134,7 @@ class TestArchiveBasic:
         archive_files = list(archive_dir.glob("closed-*.jsonl"))
         assert len(archive_files) == 1
 
-        # Read and verify content — archive preserves full event history,
+        # Read and verify content — archive preserves all event records,
         # so there may be multiple lines (create + status updates + events).
         # The last issue record should be the final closed state.
         with archive_files[0].open("rb") as f:
@@ -151,12 +151,12 @@ class TestArchiveBasic:
             assert last_record["status"] == "closed"
 
     def test_archive_survives_malformed_parseable_record(self, tmp_path: Path) -> None:
-        """A parseable-but-malformed row must not crash archive (dogcat-4258).
+        """A parseable-but-malformed record must not crash archive (dogcat-4258).
 
         A ``record_type: link`` missing ``from_id`` classifies as a link but
-        raises KeyError on the key access. Before the fix that KeyError
-        escaped under the lock and aborted the whole command. It must now be
-        kept in the source partition (neither archived nor lost).
+        raises KeyError on the key access. Before the fix that KeyError was not caught
+        inside the locked section and aborted the whole command. It must now be kept in
+        the source partition (neither archived nor lost).
         """
         dogcats_dir = tmp_path / ".dogcats"
         init_repo(dogcats_dir)
@@ -176,7 +176,7 @@ class TestArchiveBasic:
         assert result.exit_code == 0, result.stdout
         assert "Archived 1 issue(s)" in result.stdout
 
-        # The malformed row stayed in the source file (not lost, not archived).
+        # The malformed record stayed in the source file (not lost, not archived).
         assert b'"to_id"' in issues_file.read_bytes()
 
 
@@ -546,7 +546,7 @@ class TestArchiveAbort:
 
 
 class TestArchivePreservesHistory:
-    """Test that archive preserves the full append-only event history."""
+    """Test that archive preserves every event record."""
 
     def test_archive_preserves_issue_event_history(self, tmp_path: Path) -> None:
         """Archived issues retain all intermediate records (create, update, close)."""
@@ -605,7 +605,7 @@ class TestArchivePreservesHistory:
         assert last["status"] == "closed"
 
     def test_archive_preserves_remaining_issue_history(self, tmp_path: Path) -> None:
-        """Open issues that stay in the main file keep their event history."""
+        """Open issues that stay in the main file keep their event records."""
         dogcats_dir = tmp_path / ".dogcats"
         init_repo(dogcats_dir)
 
@@ -830,16 +830,16 @@ class TestArchiveInbox:
 
 
 class TestArchiveLockingRace:
-    """Archive must hold the storage lock so concurrent appends are not lost."""
+    """Archive must hold the advisory lock so concurrent appends are not lost."""
 
     def test_archive_holds_storage_lock_during_rewrite(self, tmp_path: Path) -> None:
         """Archive acquires storage._file_lock before reading and rewrite.
 
-        Regression for the data-loss race described in dogcat-3ogg: archive
-        used to read+rewrite without holding the file lock, so a concurrent
-        ``dcat new`` append landing between the read and the atomic-replace
-        was clobbered. We verify the fix by tracking lock acquisitions and
-        asserting the archive holds the lock across the read+replace window.
+        Regression for the data-loss race described in dogcat-3ogg: archive used to
+        read+rewrite without holding the advisory lock, so a concurrent ``dcat new``
+        append written between the read and the atomic-replace was overwritten. We
+        verify the fix by tracking lock acquisitions and asserting the archive holds the
+        lock across the read+replace window.
         """
         from unittest.mock import patch
 
@@ -900,8 +900,8 @@ class TestArchiveLockingRace:
             elif ev == "replace_storage" and depth > 0:
                 replace_inside_lock = True
         assert replace_inside_lock, (
-            "Archive's atomic-replace fired outside the storage lock — "
-            "a concurrent append could be silently clobbered"
+            "Archive's atomic-replace ran without the advisory lock held — "
+            "a concurrent append could be overwritten with no error"
         )
 
 
@@ -909,10 +909,10 @@ class TestArchiveReadback:
     """Verify archived files load cleanly via JSONLStorage and pass parse checks.
 
     The split-and-rewrite path is unit-tested, but no test reads the
-    written archive back. Format drift in the archive writer
-    (re-ordering, missing event records, extra whitespace) would slip
-    through. Users will eventually want to inspect old archives, so the
-    archive file's contract must be lockable. (dogcat-cxif)
+    written archive back. Format drift in the archive writer (re-ordering, missing event
+    records, extra whitespace) would not fail any other test. Users will eventually want
+    to inspect old archives, so the archive file's format must be covered by a test.
+    (dogcat-cxif)
     """
 
     def test_archived_file_loads_via_jsonlstorage(self, tmp_path: Path) -> None:
@@ -961,9 +961,8 @@ class TestArchiveReadback:
     def test_archived_event_history_loads(self, tmp_path: Path) -> None:
         """Event records in the archive file are also recoverable.
 
-        The archive contract preserves history alongside the issue
-        records — a regression that wrote only issues (or only events)
-        would surface here.
+        The archive contract preserves history alongside the issue records — a
+        regression that wrote only issues (or only events) would fail this test.
         """
         dogcats_dir = tmp_path / ".dogcats"
         init_repo(dogcats_dir)
@@ -1034,9 +1033,8 @@ class TestArchiveReadback:
     def test_doctor_passes_after_archive(self, tmp_path: Path) -> None:
         """``dcat doctor`` reports OK after archiving.
 
-        Surfaces any archive-induced JSONL corruption that the file's
-        per-line parse would miss (e.g. duplicate IDs, dependency
-        records pointing at archived issues).
+        Detects any archive-induced JSONL corruption that the file's per-line parse
+        would miss (e.g. duplicate IDs, dependency records pointing at archived issues).
         """
         dogcats_dir = tmp_path / ".dogcats"
         init_repo(dogcats_dir)
@@ -1058,12 +1056,12 @@ class TestArchiveReadback:
 
 
 class TestArchivePreservesUnknownRecords:
-    """A record_type this dcat does not model stays in the live store.
+    """A record whose record_type this dcat does not model is kept in issues.jsonl.
 
-    It used to fall through ``classify_archived_line``'s issue branch, so one
-    carrying a namespace/id that matched an archived issue was moved into the
-    archive file as if it belonged to that issue. Nothing was lost, but the
-    record left the store a newer dcat would look for it in (dogcat-68ij).
+    It used to fall through ``classify_archived_line``'s issue branch, so one with a
+    namespace/id that matched an archived issue was moved into the archive file as if it
+    belonged to that issue. Nothing was lost, but the record was removed from the store
+    a newer dcat would look for it in (dogcat-68ij).
     """
 
     def test_unknown_record_stays_in_issues_jsonl(self, tmp_path: Path) -> None:
@@ -1118,8 +1116,8 @@ def freeze_archive_clock(monkeypatch: pytest.MonkeyPatch) -> None:
     """Pin the archive command's clock so every run derives one filename.
 
     The collision under test needs two runs inside the same wall-clock second.
-    Racing a real clock would make the test flaky in the direction that hides
-    the bug, so the clock is removed instead.
+    With a real clock the two runs could fall in different seconds and the test would
+    pass with the bug present, so the clock is pinned instead.
     """
     from dogcat.cli import _cmd_archive
 
@@ -1129,9 +1127,9 @@ def freeze_archive_clock(monkeypatch: pytest.MonkeyPatch) -> None:
 class TestArchiveSameSecondCollision:
     """Two archive runs in one second must not overwrite each other (dogcat-4vfu).
 
-    The filename carried second resolution and the writer replaces the
-    destination rather than appending, so the second run's rename dropped the
-    first run's records — which had already left ``issues.jsonl``, so nothing
+    The filename's timestamp had second resolution and the writer replaces the
+    destination rather than appending, so the second run's rename dropped the first
+    run's records — which had already been removed from ``issues.jsonl``, so nothing
     could recover them.
     """
 
@@ -1210,7 +1208,7 @@ class TestArchiveSameSecondCollision:
         tmp_path: Path,
         monkeypatch: pytest.MonkeyPatch,
     ) -> None:
-        """A file already sitting on the chosen name keeps its bytes."""
+        """An existing file with the chosen name keeps its bytes."""
         dogcats_dir = tmp_path / ".dogcats"
         init_repo(dogcats_dir)
         freeze_archive_clock(monkeypatch)

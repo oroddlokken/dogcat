@@ -1,4 +1,4 @@
-"""Tests for Dogcat CLI commands."""
+"""Tests for dcat CLI commands."""
 
 import json
 from pathlib import Path
@@ -163,11 +163,11 @@ class TestCLIClose:
     def test_close_tombstoned_issue_fails(self, tmp_path: Path) -> None:
         """Closing a tombstoned issue at the CLI fails non-zero.
 
-        Storage already rejects this — this test pins the contract at
-        the CLI seam so a regression that bypassed the storage guard
-        (for example, a CLI helper that called a different API) would
-        be caught instead of silently overwriting the tombstone's
-        forensics with closed_at/closed_by. (dogcat-5o1m)
+        Storage already rejects this — this test asserts the same through the CLI
+        command, so a regression that bypassed the storage check (for example, a CLI
+        helper that called a different API) would fail here instead of overwriting the
+        tombstone's deletion record with closed_at/closed_by and exiting 0.
+        (dogcat-5o1m)
         """
         dogcats_dir = tmp_path / ".dogcats"
         runner.invoke(app, ["init", "--dogcats-dir", str(dogcats_dir)])
@@ -205,9 +205,10 @@ class TestCLIClose:
     def test_close_already_closed_issue(self, tmp_path: Path) -> None:
         """Closing an already-closed issue exits non-zero.
 
-        Documents the current contract: a second close on the same
-        issue is rejected (rather than silently re-stamping closed_at).
-        If a future change makes this idempotent, flip this assertion.
+        Closing an already-closed issue exits 0. Documents the current contract:
+        storage.close returns a closed issue unchanged, so a second close does not set
+        closed_at again. If a future change rejects a second close, flip this assertion.
+        (dogcat-5o1m) If a future change makes this idempotent, flip this assertion.
         (dogcat-5o1m)
         """
         dogcats_dir = tmp_path / ".dogcats"
@@ -228,10 +229,9 @@ class TestCLIClose:
             app,
             ["close", issue_id, "--dogcats-dir", str(dogcats_dir)],
         )
-        # Either accepted (idempotent) or rejected — both lock down the
-        # current behaviour. Today the CLI wraps storage.close which
-        # accepts a re-close; assert that here so a regression that
-        # rejects becomes visible.
+        # Either accepted (idempotent) or rejected — asserting either one tests the
+        # current behaviour. Today the CLI wraps storage.close which accepts a re-close;
+        # assert that here so a regression that rejects fails this test.
         assert second.exit_code == 0
         # In either case, the closed_at must not have been wiped.
         from dogcat.models import Status

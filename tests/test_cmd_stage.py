@@ -68,7 +68,7 @@ def _commit_all(repo: Path, message: str = "commit") -> None:
 
 
 def _index_storage(repo: Path, tmp_path: Path) -> JSONLStorage:
-    """Load the staged blob into a scratch store for assertions."""
+    """Load the staged blob into a scratch copy for assertions."""
     blob = subprocess.run(
         ["git", "-C", str(repo), "show", f":{STORE}"],
         check=True,
@@ -117,10 +117,10 @@ class TestStageIsolation:
 
         assert (repo / STORE).read_bytes() == before
 
-    def test_blob_carries_events_comments_close_and_deps(
+    def test_blob_contains_events_comments_close_and_deps(
         self, repo: Path, tmp_path: Path
     ) -> None:
-        """Every record naming X reaches the index, and nothing of Y's does."""
+        """Every record naming X is staged, and none of Y's are."""
         base = _create(repo, "Committed base")
         _commit_all(repo)
         x = _create(repo, "Issue X")
@@ -159,10 +159,9 @@ class TestStageIsolation:
     def test_interleaved_issues_stage_in_working_order(self, repo: Path) -> None:
         """Staging X then Y leaves the index byte-equal to the working file.
 
-        X's and Y's writes interleave in the store. The first stage appends
-        X's lines; the second must not append Y's after them but restore the
-        working file's order, or git keeps showing a diff that dcat diff
-        cannot see (dogcat-3sf5).
+        X's and Y's writes interleave in the store. The first stage appends X's lines;
+        the second must not append Y's after them but restore the working file's order,
+        or git keeps showing a diff that dcat diff does not report (dogcat-3sf5).
         """
         x = _create(repo, "Issue X")
         y = _create(repo, "Issue Y")
@@ -183,7 +182,7 @@ class TestStageIsolation:
         assert _diff_ids(repo, "--staged") == {x, y}
         assert _diff_ids(repo, "--unstaged") == set()
 
-    def test_commit_carries_staged_issue_only(self, repo: Path) -> None:
+    def test_commit_contains_staged_issue_only(self, repo: Path) -> None:
         """A plain git commit after stage leaves Y uncommitted."""
         x = _create(repo, "Issue X")
         y = _create(repo, "Issue Y")
@@ -195,13 +194,13 @@ class TestStageIsolation:
         assert _diff_ids(repo, "--unstaged") == {y}
 
 
-class TestHeldBackEdges:
-    """An edge to an uncommitted, unstaged issue is left out."""
+class TestRecordsNotStaged:
+    """A dependency or link to an uncommitted, unstaged issue is not staged."""
 
-    def test_edge_to_uncommitted_issue_held_back(
+    def test_dependency_on_uncommitted_issue_not_staged(
         self, repo: Path, tmp_path: Path
     ) -> None:
-        """The dependency stays unstaged, is named, and nothing dangles."""
+        """The dependency is not staged, is named, and nothing dangles."""
         x = _create(repo, "Issue X")
         y = _create(repo, "Issue Y")
         _dcat(repo, "dep", x, "add", "--depends-on", y)
@@ -223,19 +222,19 @@ class TestHeldBackEdges:
         assert staged.get_dependencies(x) == []
         assert staged.find_dangling_dependencies() == []
 
-    def test_held_back_edge_named_in_text_output(self, repo: Path) -> None:
-        """The human output names the held-back edge and the missing id."""
+    def test_dependency_not_staged_is_named_in_text_output(self, repo: Path) -> None:
+        """The text output names the dependency not staged and the missing id."""
         x = _create(repo, "Issue X")
         y = _create(repo, "Issue Y")
         _dcat(repo, "dep", x, "add", "--depends-on", y)
 
         result = _dcat(repo, "stage", x)
 
-        assert f"Held back dependency {x} → {y}" in result.stdout
+        assert f"Not staged: dependency {x} → {y}" in result.stdout
         assert f"{y} is not committed or staged" in result.stdout
 
-    def test_restage_with_only_held_edge_left(self, repo: Path) -> None:
-        """A second stage does not claim X is clean while its edge waits."""
+    def test_restage_with_only_unstaged_dependency_left(self, repo: Path) -> None:
+        """Restaging does not claim X is clean while its dependency is not staged."""
         x = _create(repo, "Issue X")
         y = _create(repo, "Issue Y")
         _dcat(repo, "dep", x, "add", "--depends-on", y)
@@ -244,12 +243,12 @@ class TestHeldBackEdges:
         result = _dcat(repo, "stage", x)
 
         assert f"{x}: nothing more to stage" in result.stdout
-        assert f"Held back dependency {x} → {y}" in result.stdout
+        assert f"Not staged: dependency {x} → {y}" in result.stdout
 
     def test_edge_staged_when_both_ids_staged_together(
         self, repo: Path, tmp_path: Path
     ) -> None:
-        """Passing both endpoints in one call stages the edge."""
+        """Passing both endpoints in one call stages the dependency."""
         x = _create(repo, "Issue X")
         y = _create(repo, "Issue Y")
         _dcat(repo, "dep", x, "add", "--depends-on", y)
@@ -291,7 +290,7 @@ class TestRewriteSinceIndex:
     def test_compacted_store_stages_from_state(
         self, repo: Path, tmp_path: Path
     ) -> None:
-        """X's changes, including a removed edge, stage; Y's stay unstaged."""
+        """X's changes, including a removed dependency, stage; Y's stay unstaged."""
         x = _create(repo, "Issue X")
         y = _create(repo, "Issue Y")
         base = _create(repo, "Base")
@@ -339,7 +338,7 @@ class TestStageErrors:
     """Unknown ids, no-op ids, and stores outside git."""
 
     def test_unknown_id_errors(self, repo: Path) -> None:
-        """An id the store does not hold exits non-zero."""
+        """An id that is not in the store exits non-zero."""
         result = runner.invoke(
             app, ["stage", "nope", "--dogcats-dir", str(repo / ".dogcats")]
         )
@@ -358,7 +357,10 @@ class TestStageErrors:
         assert _diff_ids(repo, "--unstaged") == {y}
 
     def test_store_outside_git_refused(self, tmp_path: Path) -> None:
-        """A store with no enclosing repository is refused, not silently skipped."""
+        """A store with no enclosing repository exits 1 with an error.
+
+        It is not skipped without a message.
+        """
         dogcats = tmp_path / ".dogcats"
         assert (
             runner.invoke(app, ["init", "--dogcats-dir", str(dogcats)]).exit_code == 0
@@ -411,7 +413,7 @@ class TestPlanStage:
         assert not plan.changed
 
     def test_base_without_trailing_newline(self) -> None:
-        """Appended lines never fuse onto a base whose last line lacks a newline."""
+        """A newline is added before appended lines when the base lacks one."""
         base = self._issue("dc-aaaa", "X")
         update = self._issue("dc-aaaa", "X2")
 
@@ -447,7 +449,7 @@ class TestPlanStage:
         assert plan.blob == base + y1 + b"\n"
 
     def test_unknown_record_types_not_staged(self) -> None:
-        """A record kind this dcat does not model is left in the working tree."""
+        """A record type this dcat does not model is left in the working tree."""
         base = self._issue("dc-aaaa", "X") + b"\n"
         unknown = orjson.dumps({"record_type": "future", "issue_id": "dc-aaaa"})
 

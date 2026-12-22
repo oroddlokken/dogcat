@@ -1,4 +1,4 @@
-"""Tests for the advisory file lock used across storage, inbox, and event log."""
+"""Tests for the advisory lock used across storage, inbox, and event log."""
 
 from __future__ import annotations
 
@@ -72,8 +72,8 @@ def test_env_var_override(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> No
 
     Asserts both an upper bound (much faster than the 30s default) and
     a lower bound (the contender actually waited at least the configured
-    timeout, not less). The lower bound prevents a regression where the
-    timeout calculation collapses to zero. (dogcat-1ypi)
+    timeout, not less). The lower bound prevents a regression where the timeout
+    calculation returns zero. (dogcat-1ypi)
     """
     configured_timeout = 1.0
     monkeypatch.setenv(LOCK_TIMEOUT_ENV_VAR, str(configured_timeout))
@@ -144,10 +144,9 @@ def test_resolve_timeout_clamps_non_finite_and_non_positive(
 ) -> None:
     """Non-finite / non-positive env values fall back to the default.
 
-    Regression for dogcat-1z5u: ``inf`` slipped past the ``> 0`` check
-    and disabled the stale-lock timeout. ``isfinite`` now blocks all
-    of ``inf``, ``-inf``, ``nan`` (and the textual aliases that
-    ``float`` accepts).
+    Regression for dogcat-1z5u: ``inf`` passed the ``> 0`` check and disabled the
+    stale-lock timeout. ``isfinite`` now blocks all of ``inf``, ``-inf``, ``nan`` (and
+    the textual aliases that ``float`` accepts).
     """
     from dogcat.locking import _resolve_timeout
 

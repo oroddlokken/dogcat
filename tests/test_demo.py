@@ -56,7 +56,7 @@ def test_demo_uses_configured_prefix() -> None:
 
 
 def test_demo_has_deferred_epic_with_subtasks() -> None:
-    """Demo creates a deferred epic with subtasks."""
+    """Demo creates a deferred epic with child issues."""
     with tempfile.TemporaryDirectory() as tmpdir:
         dogcats_dir = str(Path(tmpdir) / ".dogcats")
         storage = JSONLStorage(f"{dogcats_dir}/issues.jsonl", create_dir=True)

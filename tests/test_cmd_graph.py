@@ -231,15 +231,15 @@ class TestGraph:
 
 
 @pytest.mark.timeout(10)
-class TestGraphWithParentLoop:
-    """dcat graph shows issues on a parent loop next to ordinary roots.
+class TestGraphWithParentCycle:
+    """dcat graph shows issues in a parent cycle next to ordinary roots.
 
-    ``update`` refuses loops, so the loop is written through the storage
+    ``update`` refuses cycles, so the cycle is written through the storage
     API, standing in for a merge or a hand edit of ``issues.jsonl``.
     """
 
-    def test_loop_members_and_their_children_shown(self, tmp_path: Path) -> None:
-        """Loop issues, an issue hanging off the loop, and a plain tree all print."""
+    def test_cycle_members_and_their_children_shown(self, tmp_path: Path) -> None:
+        """Issues in the cycle, a child issue of one, and a plain tree are printed."""
         from dogcat.models import Issue
         from dogcat.storage import JSONLStorage
 

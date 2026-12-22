@@ -121,9 +121,9 @@ jobs:
       - name: Build sdist and wheel
         run: uv build
 
-      # This job builds its own tarball, so this is the only check standing
-      # over the exact bytes PyPI receives. A version there can never be
-      # reused, which is what makes the last gate worth its duplication.
+      # This job builds its own tarball, so this is the only check of the exact files
+      # uploaded to PyPI. A version there can never be reused, which is what makes the
+      # last gate worth its duplication.
       - name: Check sdist
         run: ./scripts/check-sdist
 

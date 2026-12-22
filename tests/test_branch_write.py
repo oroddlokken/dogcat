@@ -33,7 +33,7 @@ def repo(git_repo: GitRepo, monkeypatch: pytest.MonkeyPatch) -> GitRepo:
     # passes one to its own subprocesses.
     for key in ("AUTHOR", "COMMITTER"):
         monkeypatch.setenv(f"GIT_{key}_NAME", "Test")
-        monkeypatch.setenv(f"GIT_{key}_EMAIL", "test@test.com")
+        monkeypatch.setenv(f"GIT_{key}_EMAIL", "test@example.com")
     save_config(str(git_repo.dogcats_dir), DogcatConfig(namespace="test"))
     git_repo.storage().create(Issue(id="seed", namespace="test", title="Seed"))
     git_repo.commit_all("Seed issue")
@@ -61,7 +61,7 @@ class TestCreateOnBranch:
     """``dcat create --branch`` commits onto the target and touches nothing else."""
 
     def test_create_commits_to_target_only(self, repo: GitRepo, tmp_path: Path) -> None:
-        """The issue lands on main as a child commit; feature-x is untouched."""
+        """The issue is committed to main as a child commit; feature-x is untouched."""
         old_main = _sha(repo, "main")
         before = repo.storage_path.read_bytes()
 
@@ -79,7 +79,7 @@ class TestCreateOnBranch:
         assert subject == f"dcat create {created.full_id}"
         assert "Committed to main" in result.output
 
-    def test_event_record_lands_with_issue(self, repo: GitRepo) -> None:
+    def test_event_record_is_committed_with_issue(self, repo: GitRepo) -> None:
         """The created event is committed alongside the issue record."""
         result = _dcat(repo, "create", "Fix Y", "--branch", "main")
         assert result.exit_code == 0, result.output
@@ -94,7 +94,7 @@ class TestCreateOnBranch:
     def test_namespace_follows_target_config(
         self, repo: GitRepo, tmp_path: Path
     ) -> None:
-        """The target branch's config.toml decides the new issue's namespace."""
+        """The new issue's namespace is read from the target branch's config.toml."""
         save_config(str(repo.dogcats_dir), DogcatConfig(namespace="local"))
         repo.commit_all("Local namespace")
 
@@ -187,14 +187,14 @@ class TestOtherMutations:
             (["remove", "test-seed"], _is_tombstone),
         ],
     )
-    def test_mutation_lands_on_target(
+    def test_mutation_is_committed_on_target(
         self,
         repo: GitRepo,
         tmp_path: Path,
         args: list[str],
         check: Callable[[Issue], bool],
     ) -> None:
-        """Each command's change lands on main and not in the working tree."""
+        """Each command's change is committed to main; the working tree is unchanged."""
         before = repo.storage_path.read_bytes()
 
         result = _dcat(repo, *args, "--branch", "main")
@@ -205,7 +205,9 @@ class TestOtherMutations:
         assert seed is not None
         assert check(seed)
 
-    def test_dep_and_link_land_on_target(self, repo: GitRepo, tmp_path: Path) -> None:
+    def test_dep_and_link_are_committed_on_target(
+        self, repo: GitRepo, tmp_path: Path
+    ) -> None:
         """Dependency and link records are committed onto the target."""
         repo.switch_branch("main")
         repo.storage().create(Issue(id="other", namespace="test", title="Other"))
@@ -269,7 +271,7 @@ class TestStoreIntegrity:
         assert len(after) > len(before)
 
     def test_unknown_records_preserved(self, repo: GitRepo) -> None:
-        """A record type this dcat doesn't model survives the write."""
+        """A record type this dcat doesn't model is still there after the write."""
         repo.switch_branch("main")
         unknown = '{"record_type":"from_the_future","x":1}\n'
         with repo.storage_path.open("a") as f:
@@ -366,7 +368,7 @@ class TestRefusals:
 
 
 def test_merge_brings_issue_back(repo: GitRepo) -> None:
-    """Merging the target into the current branch carries the new issue across."""
+    """Merging the target into the current branch adds the new issue to its store."""
     repo.git("config", "merge.dcat-jsonl.driver", MERGE_DRIVER_CMD)
     (repo.path / ".gitattributes").write_text(".dogcats/*.jsonl merge=dcat-jsonl\n")
     repo.commit_all("Merge driver")

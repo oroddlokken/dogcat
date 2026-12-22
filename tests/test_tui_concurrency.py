@@ -118,7 +118,7 @@ class TestContendedSave:
                 await asyncio.wait_for(pilot.press("z"), timeout=_RESPONSE_TIMEOUT)
                 assert panel.query_one("#owner-input", Input).value == "z"
 
-                # And the write has not landed: the lock holder still has it.
+                # And the issue has not been written: the lock is still held.
                 assert _reread(storage, issue.full_id).title == "Original"
                 assert app.saved == []
 
@@ -235,8 +235,8 @@ class TestLateResultHandling:
         assert _reread(storage, edited.full_id).title == "Renamed"
 
 
-class TestWorkerErrorsSurface:
-    """Errors raised on the worker thread reach the UI, as the sync path did."""
+class TestWorkerErrorsAreReported:
+    """Errors raised on the worker thread are shown in the UI, as on the sync path."""
 
     @pytest.mark.asyncio
     async def test_save_failure_notifies(self, tmp_path: Path) -> None:

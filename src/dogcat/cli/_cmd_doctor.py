@@ -45,7 +45,7 @@ def register(app: typer.Typer) -> None:
     @app.command()
     def doctor(
         json_output: JsonOpt = False,
-        fix: bool = typer.Option(False, "--fix", help="Automatically fix issues"),
+        fix: bool = typer.Option(False, "--fix", help="Automatically fix problems"),
         post_merge: bool = typer.Option(
             False,
             "--post-merge",
@@ -68,7 +68,7 @@ def register(app: typer.Typer) -> None:
         Use --post-merge to detect concurrent edits after a git merge.
         Use --check-id-distribution to inspect collision probability for
         the active ID-length thresholds.
-        Exit code 0 = all OK, 1 = issues found.
+        Exit code 0 = all OK, 1 = problems found.
         """
         set_json(json_output)
 
@@ -90,8 +90,8 @@ def register(app: typer.Typer) -> None:
         global_parse_error = check_toml_parseable(global_cfg_path)
         global_cfg = load_global_config()
         if global_parse_error is not None:
-            # load_global_config degrades a malformed file to defaults;
-            # doctor is where the parse failure must become visible.
+            # load_global_config returns defaults for a malformed file; doctor must
+            # report the parse failure.
             report.add(
                 "global_config",
                 HealthCheck(
@@ -174,19 +174,20 @@ def register(app: typer.Typer) -> None:
         report.add(
             "issues_jsonl",
             HealthCheck(
-                description=f"{dogcats_dir}/issues.jsonl is valid JSON",
+                description=f"{dogcats_dir}/issues.jsonl is valid JSONL",
                 fail_description=(
-                    f"{dogcats_dir}/issues.jsonl is valid JSON "
+                    f"{dogcats_dir}/issues.jsonl is not valid JSONL "
                     f"({issues_bad_count} malformed line(s))"
                     if issues_bad_count
-                    else f"{dogcats_dir}/issues.jsonl is valid JSON"
+                    else f"{dogcats_dir}/issues.jsonl is missing or cannot be read"
                 ),
                 passed=issues_file.exists() and issues_valid,
                 fix=(
                     "Run 'dcat repair-jsonl' to copy malformed lines to a "
                     ".bad sidecar and compact the file"
                     if issues_bad_count
-                    else "Restore from backup or run 'dcat init' to reset"
+                    else "Restore it from git or a backup, or run 'dcat init' to "
+                    "create an empty issues.jsonl"
                 ),
             ),
         )
@@ -254,9 +255,8 @@ def register(app: typer.Typer) -> None:
         )
 
         # Check 2a-bis: config.toml is parseable as TOML
-        # _load_toml swallows TOMLDecodeError and returns {}, so without an
-        # explicit check the user gets "all defaults" with no signal that
-        # their config is broken.
+        # _load_toml catches TOMLDecodeError, logs a warning and returns {}, so without
+        # an explicit check the doctor report itself would not list the parse failure.
         if config_exists:
             from dogcat.config import check_toml_parseable
 
@@ -338,8 +338,7 @@ def register(app: typer.Typer) -> None:
                 save_config(dogcats_dir, config)
                 mutual_ok = True
                 typer.echo(
-                    "Fixed: Removed 'hidden_namespaces'"
-                    " (kept 'visible_namespaces' as whitelist)",
+                    "Fixed: Removed 'hidden_namespaces' (kept 'visible_namespaces')",
                 )
 
             report.add(
@@ -370,7 +369,7 @@ def register(app: typer.Typer) -> None:
                     optional=True,
                     note=(
                         "Add '.dogcats/config.local.toml' to .gitignore"
-                        " to avoid committing machine-specific settings"
+                        " to avoid committing local config"
                     ),
                 ),
             )
@@ -444,9 +443,9 @@ def register(app: typer.Typer) -> None:
             "issue_ids",
             HealthCheck(
                 description="All issue IDs are unique",
-                # Covers both failure paths above: check_id_uniqueness()
-                # returning False, and the bare except that also lands here
-                # when get_storage() raises.
+                # Covers both failure paths above: check_id_uniqueness() returning
+                # False, and the bare except that also sets ``issue_ids_unique`` to
+                # False when get_storage() raises.
                 fail_description=(
                     "Issue ID uniqueness check failed — two records share an "
                     "ID, or the store could not be read"
@@ -480,8 +479,8 @@ def register(app: typer.Typer) -> None:
                     passed=not warn,
                     optional=True,
                     note=(
-                        "Each collision retries with a fresh nonce, so it costs"
-                        " a retry, not a duplicate ID."
+                        "After a collision dcat generates the ID again with a new"
+                        " nonce, so a collision causes a retry, not a duplicate ID."
                     ),
                 ),
             )
@@ -616,9 +615,8 @@ def register(app: typer.Typer) -> None:
                         storage_rel=storage_rel,
                     )
 
-        # Surface the skip reason loudly — the previous silent ``pass``
-        # made --post-merge appear to succeed cleanly even when no
-        # detection ran at all.
+        # Print the skip reason to stderr — the previous ``pass`` printed nothing and
+        # made --post-merge appear to succeed cleanly even when no detection ran at all.
         if post_merge_skip_reason and not is_json():
             typer.echo(post_merge_skip_reason, err=True)
 
@@ -659,15 +657,16 @@ def _check_dcat_in_path() -> HealthCheck:
     """Check that ``dcat`` resolves as a PATH binary (tab-completion needs it)."""
     if shutil.which("dcat"):
         return HealthCheck(
-            description="dcat command is available in PATH",
+            description="dcat command is on PATH",
             passed=True,
         )
     # dcat doctor is running, so dcat works — just not as a PATH binary.
     # It's likely a shell function or alias.
     return HealthCheck(
-        description="dcat command is available in PATH",
+        description="dcat command is on PATH",
         fail_description=(
-            "dcat is available as a shell function/alias, not as a binary in PATH"
+            "dcat is defined as a shell function or alias, "
+            "not found as a command on PATH"
         ),
         passed=False,
         optional=True,
@@ -790,7 +789,7 @@ class IdDistributionRow:
     """One namespace's ID-collision statistics row.
 
     ``length`` is the ID length the generator would currently use for a
-    database of that size; ``p_step`` is the per-generation collision
+    store of that size; ``p_step`` is the per-generation collision
     probability for the next ID; ``p_cumulative`` is the birthday-paradox
     probability that any collision has already occurred.
     """
@@ -813,7 +812,7 @@ class IdDistributionRow:
 
 
 def _collect_id_distribution(dogcats_dir: str) -> list[IdDistributionRow]:
-    """Compute per-namespace ID-collision statistics for the current database.
+    """Compute per-namespace ID-collision statistics for the current store.
 
     Returns rows sorted by namespace name.
     """
@@ -938,8 +937,8 @@ def _install_precompact_hook(claude_dir: Path) -> None:
             if PRECOMPACT_HOOK_COMMAND in hook.get("command", ""):
                 return
 
-    # Deep-copy the canonical record so caller mutations can't reach the
-    # constants module.
+    # Deep-copy the canonical record so caller mutations cannot change the constants
+    # module.
     import copy
 
     pre_compact.append(copy.deepcopy(PRECOMPACT_HOOK_RECORD))

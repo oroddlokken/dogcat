@@ -272,7 +272,7 @@ class TestValidateReferences:
         assert any("non-existent" in e.message for e in errors)
 
     def test_circular_dependency(self) -> None:
-        """Detect circular dependency chains."""
+        """Detect dependency cycles."""
         records = [
             _issue(issue_id="a"),
             _issue(issue_id="b"),
@@ -282,17 +282,17 @@ class TestValidateReferences:
             _dep(issue_id="test-c", depends_on_id="test-a"),
         ]
         errors = _errors(validate_references(records))
-        assert any("Circular dependency" in e.message for e in errors)
+        assert any("Dependency cycle" in e.message for e in errors)
 
     @pytest.mark.timeout(10)
-    def test_parent_loop(self) -> None:
+    def test_parent_cycle(self) -> None:
         """Detect issues that are each other's parent."""
         records = [
             _issue(issue_id="a", parent="test-b"),
             _issue(issue_id="b", parent="test-a"),
         ]
         errors = _errors(validate_references(records))
-        loops = [e for e in errors if "Parent loop" in e.message]
+        loops = [e for e in errors if "Parent cycle" in e.message]
         assert len(loops) == 1
         assert "test-a" in loops[0].message
         assert "test-b" in loops[0].message
@@ -302,18 +302,18 @@ class TestValidateReferences:
         """Detect an issue that is its own parent."""
         records = [_issue(issue_id="a", parent="test-a")]
         errors = _errors(validate_references(records))
-        assert any("Parent loop: test-a -> test-a" in e.message for e in errors)
+        assert any("Parent cycle: test-a -> test-a" in e.message for e in errors)
 
     @pytest.mark.timeout(10)
-    def test_parent_loop_uses_resolved_state(self) -> None:
-        """A loop that a later record undoes is not reported."""
+    def test_parent_cycle_uses_resolved_state(self) -> None:
+        """A cycle that a later record undoes is not reported."""
         records = [
             _issue(issue_id="a", parent="test-b"),
             _issue(issue_id="b", parent="test-a"),
             _issue(issue_id="a"),
         ]
         errors = _errors(validate_references(records))
-        assert not any("Parent loop" in e.message for e in errors)
+        assert not any("Parent cycle" in e.message for e in errors)
 
     def test_event_nonexistent_issue_is_warning(self) -> None:
         """Event referencing non-existent issue is a warning, not error."""
@@ -338,8 +338,8 @@ class TestValidateReferences:
     def test_superseded_dangling_parent_not_flagged(self) -> None:
         """A stale parent in a superseded record is not an error.
 
-        Last-write-wins: only the resolved record's references matter — the
-        superseded one goes away at the next compaction (dogcat-5hcu).
+        The last record for an id is kept: only the resolved record's references matter
+        — the superseded one goes away at the next compaction (dogcat-5hcu).
         """
         records = [
             _issue(issue_id="child", parent="test-gone"),
@@ -554,7 +554,7 @@ class TestDetectConcurrentEdits:
         git_repo: GitRepo,
         monkeypatch: pytest.MonkeyPatch,
     ) -> None:
-        """When ``git show ref:path`` fails, surface a warning instead of [].
+        """When ``git show ref:path`` fails, return a warning instead of [].
 
         The previous behaviour was to treat a failed load identically to
         ``no issues at this ref``, which made detect_concurrent_edits
@@ -617,9 +617,9 @@ class TestDetectConcurrentEdits:
     def test_detects_field_level_loss_different_fields(self, git_repo: GitRepo) -> None:
         """Detect when branches edit different fields on the same issue.
 
-        This is the field-level loss case: A edits title, B edits priority,
-        B's timestamp is later so B's entire record wins via LWW, losing A's
-        title change. The detection should surface both field changes.
+        This is the case where a concurrent edit is lost: A edits title, B edits
+        priority, B's timestamp is later so B's entire record is kept via LWW, losing
+        A's title change. The detection should report both field changes.
         """
         repo = git_repo
         _install_merge_driver(repo)
@@ -653,8 +653,8 @@ class TestDetectConcurrentEdits:
             storage_rel=".dogcats/issues.jsonl",
         )
 
-        # Both fields must be surfaced — the whole point of field-level detection
-        # is that the user can see what each branch tried to change.
+        # Both fields must be reported — the whole point of field-level detection is
+        # that the user can see what each branch tried to change.
         assert len(warnings) == 1
         assert warnings[0]["issue_id"] == "test-shared"
         fields = warnings[0]["fields"]
@@ -680,11 +680,11 @@ class TestDoctorPostMerge:
         git_repo: GitRepo,
         monkeypatch: pytest.MonkeyPatch,
     ) -> None:
-        """Doctor --post-merge surfaces field names of concurrent edits.
+        """Doctor --post-merge prints the field names of concurrent edits.
 
-        Stresses the user-facing case from dogcat-46xd: branches edit
-        DIFFERENT fields, so LWW silently drops one — doctor's CLI output
-        must name both affected fields so the user can recover.
+        Stresses the user-facing case from dogcat-46xd: branches edit DIFFERENT fields,
+        so LWW drops one without a message — doctor's CLI output must name both affected
+        fields so the user can recover.
         """
         repo = git_repo
         monkeypatch.chdir(repo.path)
@@ -701,7 +701,7 @@ class TestDoctorPostMerge:
         s.update("test-shared", {"title": "Title from A"})
         repo.commit_all("Update title on A")
 
-        # Branch B: change priority only (later timestamp wins entire record)
+        # Branch B: change priority only (later timestamp, so B's entire record is kept)
         repo.switch_branch("main")
         repo.create_branch("branch-b")
         s = repo.storage()

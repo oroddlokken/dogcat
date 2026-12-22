@@ -20,11 +20,11 @@ def set_json(value: bool) -> None:
     resets state between in-process invocations (e.g. CliRunner tests).
 
     Subcommands typically pass ``json_output``; if both global and local
-    are ``False`` the state stays ``False``. The order of calls is
-    callback → subcommand body, so a subcommand cannot downgrade the
-    global flag back to off (the body's ``False`` would only run after a
-    global ``True``, but the body sees ``json_output=False`` only when
-    the user did not pass ``--json`` to the subcommand — which is fine).
+    are ``False`` the state stays ``False``. The order of calls is callback → subcommand
+    body, so a subcommand cannot downgrade the global flag back to off (the body's
+    ``False`` would only run after a global ``True``, but the body receives
+    ``json_output=False`` only when the user did not pass ``--json`` to the subcommand —
+    which is fine).
     """
     global _global_json  # noqa: PLW0603
     if value:

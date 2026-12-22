@@ -27,13 +27,13 @@ if TYPE_CHECKING:
 
 @dataclass
 class DeferredView:
-    """The deferred-subtree collapse result, bundled so it threads as one arg.
+    """The deferred-subtree collapse result, bundled so it is passed as one arg.
 
-    Before this existed the four members travelled as a bare 4-tuple out of
-    ``_collapse_deferred_subtrees`` and then as separate positional/keyword
-    params through the tree/table/list renderers — and because
-    ``deferred_blocker_map`` and ``preview_subtasks`` are both dicts keyed by
-    full_id, a transposed argument produced no type error.
+    Before this existed the four members were returned as a bare 4-tuple by
+    ``_collapse_deferred_subtrees`` and then passed as separate positional/keyword
+    params to the tree/table/list renderers — and because ``deferred_blocker_map`` and
+    ``preview_children`` are both dicts keyed by full_id, a transposed argument produced
+    no type error.
     """
 
     filtered: list[Issue] = field(default_factory=list["Issue"])
@@ -41,7 +41,7 @@ class DeferredView:
     deferred_blocker_map: dict[str, list[str]] = field(
         default_factory=dict[str, "list[str]"],
     )
-    preview_subtasks: dict[str, list[Issue]] = field(
+    preview_children: dict[str, list[Issue]] = field(
         default_factory=dict[str, "list[Issue]"],
     )
 
@@ -129,7 +129,7 @@ def format_issue_brief(
     issue: Issue,
     blocked_ids: set[str] | None = None,
     blocked_by_map: dict[str, list[str]] | None = None,
-    hidden_subtask_count: int | None = None,
+    hidden_descendant_count: int | None = None,
     deferred_blockers: list[str] | None = None,
 ) -> str:
     """Format issue for brief display with color coding.
@@ -138,16 +138,16 @@ def format_issue_brief(
         issue: The issue to format
         blocked_ids: Set of issue IDs that are blocked by dependencies
         blocked_by_map: Mapping of issue ID to list of blocking issue IDs
-        hidden_subtask_count: Number of hidden subtasks (for deferred parents)
+        hidden_descendant_count: Number of hidden descendants (for deferred parents)
         deferred_blockers: List of deferred issue IDs blocking this issue
 
     Returns:
-        Formatted string with status emoji, priority, ID, title, and type
+        Formatted string with status symbol, priority, ID, title, and type
     """
     # Dim entire line for closed issues
     is_closed = issue.closed_at is not None
 
-    # Shared glyph rule (blocked override, exempting advanced statuses).
+    # Shared symbol rule (blocked override, exempting advanced statuses).
     status_emoji, color_key = resolve_status_glyph(issue, blocked_ids)
     status_color = (
         "bright_black" if is_closed else STATUS_COLORS.get(color_key, "white")
@@ -213,9 +213,9 @@ def format_issue_brief(
             fg=blocked_color,
         )
     hidden_str = ""
-    if hidden_subtask_count:
+    if hidden_descendant_count:
         hidden_str = " " + typer.style(
-            f"[{hidden_subtask_count} hidden subtasks]",
+            f"[{hidden_descendant_count} hidden descendants]",
             fg="yellow",
         )
     deferred_blocker_str = ""
@@ -357,42 +357,42 @@ def format_issue_tree(
         blocked_ids: Set of issue IDs that are blocked by dependencies
         blocked_by_map: Mapping of issue ID to list of blocking issue IDs
         deferred: Bundled deferred-subtree collapse result (hidden counts,
-            deferred-blocker map, preview subtasks)
+            deferred-blocker map, preview child issues)
 
     Returns:
         Formatted tree string
     """
     hidden_counts = deferred.hidden_counts if deferred else None
     deferred_blocker_map = deferred.deferred_blocker_map if deferred else None
-    preview_subtasks = deferred.preview_subtasks if deferred else None
-    # An issue on a parent loop is shown as a root and never as a child:
+    preview_children = deferred.preview_children if deferred else None
+    # An issue in a parent cycle is shown as a root and never as a child:
     # no walk from the roots reaches it otherwise, and following its parent
     # link would recurse forever.
-    looped = parent_cycle_ids(issues)
-    hierarchy = build_hierarchy([i for i in issues if i.full_id not in looped])
+    in_cycle = parent_cycle_ids(issues)
+    hierarchy = build_hierarchy([i for i in issues if i.full_id not in in_cycle])
 
     issue_ids = {issue.full_id for issue in issues}
 
-    # Determine root issues: those with no parent, OR whose parent is not
-    # in the filtered set (orphaned children), OR that sit on a parent loop.
+    # Determine root issues: those with no parent, OR whose parent is not in the
+    # filtered set (orphaned children), OR that are in a parent cycle.
     roots = sorted(
         [
             i
             for i in issues
-            if i.parent is None or i.parent not in issue_ids or i.full_id in looped
+            if i.parent is None or i.parent not in issue_ids or i.full_id in in_cycle
         ],
         key=lambda i: (i.priority, i.full_id),
     )
 
     def _brief(issue: Issue) -> str:
         has_previews = (
-            preview_subtasks is not None and issue.full_id in preview_subtasks
+            preview_children is not None and issue.full_id in preview_children
         )
         return format_issue_brief(
             issue,
             blocked_ids,
             blocked_by_map,
-            hidden_subtask_count=(
+            hidden_descendant_count=(
                 None
                 if has_previews
                 else (hidden_counts.get(issue.full_id) if hidden_counts else None)
@@ -405,11 +405,11 @@ def format_issue_tree(
         )
 
     def _preview_lines(issue_id: str, depth: int) -> list[str]:
-        """Render preview subtask lines for a deferred parent."""
-        if not preview_subtasks or issue_id not in preview_subtasks:
+        """Render preview child issue lines for a deferred parent."""
+        if not preview_children or issue_id not in preview_children:
             return []
         lines: list[str] = []
-        previews = preview_subtasks[issue_id]
+        previews = preview_children[issue_id]
         indent_str = "  " * depth
         for preview in previews:
             formatted = format_issue_brief(
@@ -422,7 +422,7 @@ def format_issue_tree(
         remaining = total - len(previews)
         if remaining > 0:
             summary = typer.style(
-                f"[...and {remaining} more hidden subtasks]",
+                f"[...and {remaining} more hidden descendants]",
                 fg="yellow",
             )
             lines.append(f"{indent_str}{summary}")
@@ -439,7 +439,7 @@ def format_issue_tree(
             indent_str = "  " * depth
             formatted = _brief(issue)
             lines.append(f"{indent_str}{formatted}")
-            # Add preview subtasks for deferred parents
+            # Add preview child issues for deferred parents
             lines.extend(_preview_lines(issue.full_id, depth + 1))
             # Recursively format children
             lines.extend(format_recursive(issue.full_id, depth + 1))
@@ -451,7 +451,7 @@ def format_issue_tree(
     for issue in roots:
         formatted = _brief(issue)
         lines.append(formatted)
-        # Add preview subtasks for deferred parents
+        # Add preview child issues for deferred parents
         lines.extend(_preview_lines(issue.full_id, 1))
         lines.extend(format_recursive(issue.full_id, 1))
 
@@ -459,10 +459,10 @@ def format_issue_tree(
 
 
 # Static column configuration for the issue table. Each entry is
-# (header, kwargs-for-Table.add_column). Conditional columns (Ext Ref,
+# (header, kwargs-for-Table.add_column). Conditional columns (External ref,
 # Blocked By) are appended in `_build_issue_table`.
 _ISSUE_TABLE_BASE_COLUMNS: tuple[tuple[str, dict[str, Any]], ...] = (
-    ("", {"width": 2, "no_wrap": True}),  # Status emoji
+    ("", {"width": 2, "no_wrap": True}),  # Status symbol
     ("ID", {"no_wrap": True}),
     ("Parent", {"no_wrap": True}),
     ("Type", {"no_wrap": True}),
@@ -487,7 +487,7 @@ def _build_issue_table(*, has_ext_ref: bool, has_blocked: bool) -> Table:
     for header, kwargs in _ISSUE_TABLE_BASE_COLUMNS:
         table.add_column(header, **kwargs)
     if has_ext_ref:
-        table.add_column("Ext Ref", no_wrap=True)
+        table.add_column("External ref", no_wrap=True)
     if has_blocked:
         table.add_column("Blocked By", no_wrap=False)
     return table
@@ -496,7 +496,7 @@ def _build_issue_table(*, has_ext_ref: bool, has_blocked: bool) -> Table:
 def _row_status(
     issue: Issue, blocked_ids: set[str] | None, *, dimmed: bool
 ) -> tuple[str, str]:
-    """Pick the status emoji and color for an issue row."""
+    """Pick the status symbol and color for an issue row."""
     emoji, color_key = resolve_status_glyph(issue, blocked_ids)
     status_color = STATUS_COLORS.get(color_key, "white")
     if dimmed:
@@ -504,16 +504,16 @@ def _row_status(
     return emoji, status_color
 
 
-def _hidden_subtask_suffix(
+def _hidden_descendant_suffix(
     issue: Issue,
     hidden_counts: dict[str, int] | None,
-    preview_subtasks: dict[str, list[Issue]] | None,
+    preview_children: dict[str, list[Issue]] | None,
 ) -> str:
     """Suffix shown on deferred parents that have hidden descendants."""
-    has_previews = preview_subtasks is not None and issue.full_id in preview_subtasks
+    has_previews = preview_children is not None and issue.full_id in preview_children
     if has_previews or not hidden_counts or issue.full_id not in hidden_counts:
         return ""
-    return f" [yellow]\\[{hidden_counts[issue.full_id]} hidden subtasks][/]"
+    return f" [yellow]\\[{hidden_counts[issue.full_id]} hidden descendants][/]"
 
 
 def _blocked_by_cell(
@@ -555,7 +555,7 @@ def _add_issue_row(
 
     hidden_counts = deferred.hidden_counts if deferred else None
     deferred_blocker_map = deferred.deferred_blocker_map if deferred else None
-    preview_subtasks = deferred.preview_subtasks if deferred else None
+    preview_children = deferred.preview_children if deferred else None
 
     emoji, status_color = _row_status(issue, blocked_ids, dimmed=dimmed)
     priority_color = (
@@ -574,7 +574,7 @@ def _add_issue_row(
 
     labels_str = ", ".join(escape(lbl) for lbl in issue.labels) if issue.labels else ""
     manual_str = " [yellow]\\[manual][/]" if is_manual_issue(issue.metadata) else ""
-    hidden_suffix = _hidden_subtask_suffix(issue, hidden_counts, preview_subtasks)
+    hidden_suffix = _hidden_descendant_suffix(issue, hidden_counts, preview_children)
     n_comments = len(issue.comments)
     if n_comments:
         word = "comment" if n_comments == 1 else "comments"
@@ -607,11 +607,11 @@ def _add_issue_row(
 def _add_summary_row(
     table: Table, remaining: int, *, has_ext_ref: bool, has_blocked: bool
 ) -> None:
-    """Add a summary row counting hidden subtasks beyond the previews shown."""
-    num_cols_before_title = 5  # emoji, ID, Parent, Type, Pri
+    """Add a summary row counting hidden descendants beyond the previews shown."""
+    num_cols_before_title = 5  # symbol, ID, Parent, Type, Pri
     num_cols_after_title = 1 + int(has_ext_ref) + int(has_blocked)  # Labels + extras
     row = [""] * num_cols_before_title
-    row.append(f"[yellow]\\[...and {remaining} more hidden subtasks][/]")
+    row.append(f"[yellow]\\[...and {remaining} more hidden descendants][/]")
     row.extend([""] * num_cols_after_title)
     table.add_row(*row)
 
@@ -629,7 +629,7 @@ def format_issue_table(
         blocked_ids: Set of issue IDs that are blocked by dependencies
         blocked_by_map: Mapping of issue ID to list of blocking issue IDs
         deferred: Bundled deferred-subtree collapse result (hidden counts,
-            deferred-blocker map, preview subtasks)
+            deferred-blocker map, preview child issues)
 
     Returns:
         Formatted table string (rendered by Rich)
@@ -642,7 +642,7 @@ def format_issue_table(
         return ""
 
     hidden_counts = deferred.hidden_counts if deferred else None
-    preview_subtasks = deferred.preview_subtasks if deferred else None
+    preview_children = deferred.preview_children if deferred else None
 
     has_ext_ref = any(issue.external_ref for issue in issues)
     has_blocked = bool(
@@ -665,8 +665,8 @@ def format_issue_table(
 
     for issue in issues:
         _add(issue)
-        if preview_subtasks and issue.full_id in preview_subtasks:
-            previews = preview_subtasks[issue.full_id]
+        if preview_children and issue.full_id in preview_children:
+            previews = preview_children[issue.full_id]
             for preview in previews:
                 _add(preview, dimmed=True)
             total = hidden_counts.get(issue.full_id, 0) if hidden_counts else 0

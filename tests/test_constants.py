@@ -8,7 +8,7 @@ from dogcat.constants import MAX_NAMESPACE_LEN, is_valid_namespace
 
 
 class TestIsValidNamespace:
-    """Lock down the namespace whitelist edges."""
+    """Test the edge cases of the accepted namespace characters."""
 
     def test_empty_string_rejected(self) -> None:
         """Empty string rejected."""

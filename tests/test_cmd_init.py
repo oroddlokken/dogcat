@@ -1,4 +1,4 @@
-"""Tests for Dogcat CLI commands."""
+"""Tests for dcat CLI commands."""
 
 import json
 from pathlib import Path
@@ -301,7 +301,7 @@ class TestCLIInitUseExistingFolder:
             ["init", "--use-existing-folder", str(existing)],
         )
         assert result.exit_code == 0
-        assert "Linked to existing" in result.stdout
+        assert "Using existing" in result.stdout
 
         rc_file = project / DOGCATRC_FILENAME
         assert rc_file.exists()
@@ -401,7 +401,7 @@ class TestCLIInitNoGit:
         assert result.exit_code == 0
         assert (
             "git_tracking = false" in result.stdout.lower()
-            or "Disabled git tracking" in result.stdout
+            or "Disabled git checks" in result.stdout
         )
 
         config = load_config(str(dogcats_dir))
@@ -465,12 +465,12 @@ class TestCLIInitNoGit:
 
 
 class TestInitShadowWarning:
-    """init warns when a new local store shadows the global fallback.
+    """init warns when a new local store hides the global default store.
 
     (dogcat-mbk1) Without the warning, `dcat init` in a directory that
-    resolves to the global default_storage silently re-roots every
-    command: `dcat list` shows an empty database while the issues stay
-    in the shared store.
+    resolves to the global default_storage makes every command there
+    use the new local store, and nothing tells the user: `dcat list`
+    shows an empty store while the issues stay in the shared store.
     """
 
     def _setup_global_store(self, tmp_path: Path) -> Path:
@@ -522,7 +522,7 @@ class TestInitShadowWarning:
         tmp_path: Path,
         monkeypatch: pytest.MonkeyPatch,
     ) -> None:
-        """Plain init with no global config stays quiet."""
+        """Plain init with no global config prints no warning."""
         repo = tmp_path / "repo"
         repo.mkdir()
         monkeypatch.chdir(repo)
@@ -536,7 +536,7 @@ class TestInitShadowWarning:
         tmp_path: Path,
         monkeypatch: pytest.MonkeyPatch,
     ) -> None:
-        """Re-running init where a local store already resolves stays quiet."""
+        """Re-running init where a local store already resolves prints no warning."""
         self._setup_global_store(tmp_path)
         repo = tmp_path / "repo"
         (repo / ".dogcats").mkdir(parents=True)

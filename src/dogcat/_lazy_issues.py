@@ -17,7 +17,7 @@ Raw records MUST be validated with
 :func:`dogcat.models_serde.precheck_issue_record` before insertion via
 :meth:`LazyIssueMap.set_raw` — materialization assumes ``dict_to_issue``
 cannot raise, so malformed records are rejected at load time (where
-``_load`` records them in ``_bad_lines``) rather than exploding at some
+``_load`` records them in ``_bad_lines``) rather than raising at some
 arbitrary later access.
 """
 
@@ -58,15 +58,15 @@ class LazyIssueMap(MutableMapping[str, Issue]):
         self._entries: dict[str, Issue | dict[str, Any]] = {}
 
     def set_raw(self, full_id: str, data: dict[str, Any]) -> None:
-        """Store a validated raw record (last-write-wins during replay)."""
+        """Store a validated raw record (in replay, the last one for an id is kept)."""
         self._entries[full_id] = data
 
     def iter_id_parent(self) -> Iterator[tuple[str, str | None]]:
         """Yield ``(full_id, parent)`` pairs without materializing.
 
-        Index rebuilds only need these two fields, and they run after every
-        mutation — reading them off the raw dicts keeps ``dcat show <id>``
-        from paying for 100k Issue constructions.
+        Index rebuilds only need these two fields, and they run after every mutation —
+        reading them off the raw dicts means ``dcat show <id>`` does not construct 100k
+        Issue objects.
         """
         for full_id, value in self._entries.items():
             if isinstance(value, Issue):
@@ -77,9 +77,9 @@ class LazyIssueMap(MutableMapping[str, Issue]):
     def iter_completion_fields(self) -> Iterator[CompletionFields]:
         """Yield the completion-relevant fields without materializing.
 
-        Every Tab press runs in a fresh process, so completion pays the whole
-        load. It reads seven fields, none of which need the datetime parses
-        and comment lists ``dict_to_issue`` builds.
+        Every Tab press runs in a fresh process, so completion loads the whole store
+        every time. It reads seven fields, none of which need the datetime parses and
+        comment lists ``dict_to_issue`` builds.
 
         The raw branch reapplies the normalizations ``dict_to_issue`` would
         have applied to these fields — the namespace/id split for legacy ids,

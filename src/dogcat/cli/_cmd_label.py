@@ -111,7 +111,7 @@ def register(app: typer.Typer) -> None:
                 else:
                     typer.echo("No labels")
             else:
-                echo_error(f"Unknown subcommand: {subcommand}")
+                echo_error(f"Unknown action: {subcommand}")
                 raise typer.Exit(1)
 
         except typer.Exit:
@@ -176,7 +176,7 @@ def register(app: typer.Typer) -> None:
             visible = config.visible_namespaces
             hidden = config.hidden_namespaces
 
-            # Mirror get_namespace_filter: in global-fallback mode with
+            # Mirror get_namespace_filter: when the global default store is used with
             # no local lists, global visible_namespaces (plus the derived
             # primary) drives visibility; without it only the derived
             # primary is visible.

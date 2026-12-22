@@ -269,7 +269,7 @@ class TestStreamWatcher:
             f"issue-{overflow - _RECENT_EVENTS_MAXLEN}"
         )
 
-        # Every event still reaches stdout; only retention is capped.
+        # Every event is still printed to stdout; only retention is capped.
         printed = capsys.readouterr().out.strip().splitlines()
         assert len(printed) == overflow
         assert json.loads(printed[0])["issue_id"] == "issue-0"
@@ -623,7 +623,7 @@ class TestIncrementalDiffScope:
         self,
         temp_dogcats_dir: Path,
     ) -> None:
-        """One updated issue means a one-record diff, whatever the store holds."""
+        """One updated issue means a one-record diff, whatever the store size."""
         storage_path = temp_dogcats_dir / "issues.jsonl"
         storage = JSONLStorage(str(storage_path))
         for n in range(6):
@@ -683,7 +683,7 @@ class TestIncrementalDiffScope:
         self,
         temp_dogcats_dir: Path,
     ) -> None:
-        """A create and an update in one batch both surface."""
+        """A create and an update in one batch both emit an event."""
         storage_path = temp_dogcats_dir / "issues.jsonl"
         storage = JSONLStorage(str(storage_path))
         storage.create(Issue(id="issue-1", title="One"))
@@ -742,17 +742,17 @@ class TestEmissionOrder:
 
     The pre-change diff ran over the whole merged state, so events came out
     in the state's first-insertion order with this batch's new records last.
-    Anything consuming `dcat stream` as a feed sees that order, so narrowing
-    the diff must not reorder it. Each test below builds a batch whose file
-    order differs from the state order, which is the only case that can tell
-    the two apart.
+    Anything consuming `dcat stream` as a feed receives events in that order, so
+    narrowing the diff must not reorder them. Each test below builds a batch whose file
+    order differs from the state order, which is the only case that can tell the two
+    apart.
     """
 
     def test_new_record_appended_first_still_emits_last(
         self,
         temp_dogcats_dir: Path,
     ) -> None:
-        """A create written before an update still lands after it."""
+        """A create written before an update is still emitted after it."""
         storage_path = temp_dogcats_dir / "issues.jsonl"
         storage = JSONLStorage(str(storage_path))
         storage.create(Issue(id="issue-1", title="One"))
@@ -1028,10 +1028,10 @@ class TestStreamEmitterPathFiltering:
     def test_on_moved_triggers_handler_for_atomic_replace(
         self, temp_dogcats_dir: Path
     ) -> None:
-        """on_moved handles a FileMovedEvent landing on issues.jsonl.
+        """on_moved handles a FileMovedEvent whose destination is issues.jsonl.
 
-        Atomic-rewrite renames a tempfile onto issues.jsonl, so the move
-        event is the load-bearing notification on macOS/Linux.
+        Atomic-rewrite renames a tempfile onto issues.jsonl, so on macOS/Linux the
+        emitter has to handle the move event to detect the rewrite.
         """
         from watchdog.events import FileMovedEvent
 
@@ -1083,9 +1083,8 @@ class TestStreamEmitterPathFiltering:
 class TestStreamWatcherObserverIntegration:
     """Real Observer start/stop integration test for StreamWatcher.
 
-    Uses a real watchdog Observer against a temp file to make sure the
-    schedule call wires the right handler types and doesn't choke on
-    realistic FS events.
+    Uses a real watchdog Observer against a temp file to make sure the schedule call
+    registers the right handler types and doesn't raise on realistic FS events.
     """
 
     def test_start_then_stop_runs_cleanly(self, temp_dogcats_dir: Path) -> None:

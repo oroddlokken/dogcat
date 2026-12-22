@@ -27,7 +27,7 @@ class TestDependencyToRecord:
     """Serialization of dependencies to JSONL dict form."""
 
     def test_add_record_shape(self) -> None:
-        """A plain add serializes every field and carries no op key."""
+        """A plain add serializes every field and has no op key."""
         dep = Dependency(
             issue_id="t-a",
             depends_on_id="t-b",
@@ -63,7 +63,7 @@ class TestLinkToRecord:
     """Serialization of links to JSONL dict form."""
 
     def test_add_record_shape(self) -> None:
-        """A plain add serializes every field and carries no op key."""
+        """A plain add serializes every field and has no op key."""
         link = Link(
             from_id="t-a",
             to_id="t-b",
@@ -202,7 +202,7 @@ class TestClassifyArchivedLine:
         assert result.archive is False
 
     def test_issue_full_id_in_id_field(self) -> None:
-        """Older records carry the full id (with dash) directly in ``id``."""
+        """Older records contain the full id (with dash) directly in ``id``."""
         line = _line({"record_type": "issue", "id": "t-a"})
         assert classify_archived_line(line, _IDS).archive is True
 
@@ -221,7 +221,7 @@ class TestClassifyArchivedLine:
         )
 
     def test_dependency_one_endpoint_outside_set(self) -> None:
-        """A dependency reaching outside the set is kept, not archived."""
+        """A dependency with an endpoint outside the set is kept, not archived."""
         line = _line(
             {"record_type": "dependency", "issue_id": "t-a", "depends_on_id": "t-z"}
         )
@@ -235,7 +235,7 @@ class TestClassifyArchivedLine:
         )
 
     def test_link_one_endpoint_outside_set(self) -> None:
-        """A link reaching outside the set is kept, not archived."""
+        """A link with an endpoint outside the set is kept, not archived."""
         line = _line({"record_type": "link", "from_id": "t-a", "to_id": "t-z"})
         assert classify_archived_line(line, _IDS).archive is False
 

@@ -164,9 +164,9 @@ def _diff_records(
 ) -> list[EventRecord]:
     """Diff two record maps into created/updated/closed/deleted events.
 
-    Shared by the issue and proposal paths, which differ only in their
-    tracked-field set, the author field names (created_by/proposed_by,
-    updated_by/closed_by), and whether records carry metadata.
+    Shared by the issue and proposal paths, which differ only in their tracked-field
+    set, the author field names (created_by/proposed_by, updated_by/closed_by), and
+    whether records have metadata.
     """
     from dogcat.event_log import EventRecord, diff_metadata
 
@@ -261,7 +261,7 @@ def register(app: typer.Typer) -> None:
         unstaged: bool = typer.Option(
             False,
             "--unstaged",
-            help="Compare working tree against staged",
+            help="Compare working tree against the index",
         ),
         dogcats_dir: DogcatsDirOpt = ".dogcats",
     ) -> None:

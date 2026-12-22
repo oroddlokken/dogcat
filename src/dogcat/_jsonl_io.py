@@ -39,11 +39,10 @@ def atomic_rewrite_jsonl(
             rename, with the original attached via ``from``. A caller that
             guards a save with ``except OSError`` catches nothing here.
     """
-    # Capture the existing mode of ``target`` BEFORE we write, so the
-    # tempfile rename doesn't silently demote a 0644-shared file to
-    # 0600 (NamedTemporaryFile's default mode). Without this, a shared
-    # .dogcats becomes inaccessible to everyone except the writer
-    # after the first compaction.
+    # Capture the existing mode of ``target`` BEFORE we write, so the tempfile rename
+    # does not, without a message, change a 0644-shared file to 0600
+    # (NamedTemporaryFile's default mode). Without this, a shared .dogcats becomes
+    # inaccessible to everyone except the writer after the first compaction.
     target_mode: int | None = None
     try:
         if target.exists():
@@ -89,7 +88,7 @@ def append_jsonl_payload(target: Path, payload: bytes) -> None:
     If ``target`` exists and its last byte is not ``\n`` (e.g. from a
     prior truncated write), a newline is prepended to ``payload`` so the
     next record starts on its own line and doesn't concatenate with the
-    corrupt tail.
+    malformed last line.
 
     Raises:
         RuntimeError: Wrapping any ``OSError`` from the append or fsync, as
@@ -117,7 +116,7 @@ def append_jsonl_payload(target: Path, payload: bytes) -> None:
 
 _READ_CHUNK_SIZE = 1 << 20
 
-# Per-line verdicts recorded by the classify pass and replayed by the two
+# Per-line marks recorded by the classify pass and replayed by the two
 # write passes. One byte per line, so the bookkeeping stays proportional to
 # the line count rather than to the file's bytes.
 _DROP = 0
@@ -130,42 +129,42 @@ def _iter_lines(fh: IO[bytes]) -> Iterator[bytes]:
 
     ``splitlines`` breaks on more separators than ``\n`` (``\r``, ``\v``,
     ``\f``, ``\x1c``-``\x1e``), so iterating the handle directly would
-    partition a file differently than reading it whole. Holding back the last
-    element of each chunk keeps a separator that straddles a chunk boundary —
-    ``\r`` then ``\n`` — from splitting into two lines.
+    partition a file differently than reading it whole. Not yielding the last element of
+    each chunk until the next chunk is read keeps a separator that straddles a chunk
+    boundary — ``\r`` then ``\n`` — from splitting into two lines.
 
     Peak memory is one chunk plus the longest line, not the whole file.
     """
     chunk_size = _READ_CHUNK_SIZE
-    carry = b""
+    partial_line = b""
     while True:
         chunk = fh.read(chunk_size)
         if not chunk:
             break
-        parts = (carry + chunk).splitlines(keepends=True)
-        carry = parts.pop() if parts else b""
+        parts = (partial_line + chunk).splitlines(keepends=True)
+        partial_line = parts.pop() if parts else b""
         yield from parts
-    if carry:
-        yield carry
+    if partial_line:
+        yield partial_line
 
 
-def _replay_verdicts(
+def _copy_marked_lines(
     source: Path,
-    verdicts: bytes,
+    marks: bytes,
     wanted: int,
     line_count: int,
 ) -> Callable[[IO[bytes]], int]:
     """Return a write_fn streaming ``source``'s ``wanted`` lines into a tempfile.
 
-    ``verdicts`` pairs positionally with ``source``'s lines. ``strict=True``
-    on the zip means a source that changed between the classify pass and this
-    one raises rather than silently writing a truncated file.
+    ``marks`` pairs positionally with ``source``'s lines. ``strict=True`` on the zip
+    means a source that changed between the classify pass and this one raises rather
+    than writing a truncated file without an error.
     """
 
     def writer(f: IO[bytes]) -> int:
         with source.open("rb") as fh:
-            for verdict, raw_line in zip(verdicts, _iter_lines(fh), strict=True):
-                if verdict == wanted:
+            for mark, raw_line in zip(marks, _iter_lines(fh), strict=True):
+                if mark == wanted:
                     f.write(raw_line if raw_line.endswith(b"\n") else raw_line + b"\n")
         return line_count
 
@@ -183,14 +182,14 @@ def split_and_rewrite_jsonl(
 
     ``classify(stripped_line)`` returns True when a line belongs in the archive
     file, False when it stays in the source file, and is called once per line.
-    Blank lines are dropped on both sides. Lines that fail to be classified
-    (e.g. corrupt JSON whose classifier raises) are the caller's
-    responsibility — they should classify such lines as "keep" so the source
-    isn't quietly losing rows.
+    Blank lines are dropped on both sides. Lines that fail to be classified (e.g. a line
+    that is not valid JSON whose classifier raises) are the caller's responsibility —
+    they should classify such lines as "keep" so no line is dropped from the source
+    without an error.
 
     The file is streamed three times — once to classify, once per output file
-    to write — rather than held in memory as three copies. Callers already hold
-    the store's file lock across the whole call, so the passes see one snapshot.
+    to write — rather than held in memory as three copies. Callers already hold the
+    store's advisory lock across the whole call, so the passes read one snapshot.
 
     Returns ``(archived_lines, remaining_lines)``. When nothing was classified
     as archive, the source is left untouched and ``(0, 0)`` is returned.
@@ -198,34 +197,34 @@ def split_and_rewrite_jsonl(
     if not source.exists():
         return 0, 0
 
-    verdicts = bytearray()
+    marks = bytearray()
     archived_count = 0
     remaining_count = 0
     with source.open("rb") as fh:
         for raw_line in _iter_lines(fh):
             stripped = raw_line.strip()
             if not stripped:
-                verdicts.append(_DROP)
+                marks.append(_DROP)
             elif classify(stripped):
-                verdicts.append(_ARCHIVE)
+                marks.append(_ARCHIVE)
                 archived_count += 1
             else:
-                verdicts.append(_KEEP)
+                marks.append(_KEEP)
                 remaining_count += 1
 
     if not archived_count:
         return 0, 0
 
-    frozen = bytes(verdicts)
+    marks_bytes = bytes(marks)
     atomic_rewrite_jsonl(
         archive,
         archive_dir,
-        _replay_verdicts(source, frozen, _ARCHIVE, archived_count),
+        _copy_marked_lines(source, marks_bytes, _ARCHIVE, archived_count),
     )
     atomic_rewrite_jsonl(
         source,
         source_dir,
-        _replay_verdicts(source, frozen, _KEEP, remaining_count),
+        _copy_marked_lines(source, marks_bytes, _KEEP, remaining_count),
     )
 
     return archived_count, remaining_count

@@ -17,14 +17,14 @@ if TYPE_CHECKING:
 
 @pytest.fixture
 def storage(temp_dogcats_dir: Path) -> JSONLStorage:
-    """Provide storage fixture."""
+    """Return a JSONLStorage in the temporary .dogcats directory."""
     storage_path = temp_dogcats_dir / "issues.jsonl"
     return JSONLStorage(str(storage_path), create_dir=True)
 
 
 @pytest.fixture
 def event_log(storage: JSONLStorage) -> EventLog:
-    """Provide event log fixture."""
+    """Return an EventLog in the temporary .dogcats directory."""
     return EventLog(storage.dogcats_dir)
 
 
@@ -107,12 +107,12 @@ class TestStorageReopen:
             storage.reopen("dc-test1")
 
     def test_reopen_refuses_tombstoned_issue(self, storage: JSONLStorage) -> None:
-        """Reopen on a tombstoned issue must raise, not resurrect it.
+        """Reopen on a tombstoned issue must raise, not undo the deletion.
 
         Parallels ``TestStatusFinalityGuards.test_close_refuses_tombstoned_issue``.
-        Without this guard, a reopen would clear deleted_* fields and
-        change status to OPEN — silently resurrecting a tombstone and
-        losing its forensic record. (dogcat-5o1m)
+        Without this guard, a reopen would clear deleted_* fields and change status to
+        OPEN — undoing the deletion without an error and losing its forensic record.
+        (dogcat-5o1m)
         """
         issue = _make_issue()
         storage.create(issue)

@@ -88,7 +88,7 @@ class ConfirmDeleteScreen(Screen[bool]):
             yield Static(f"Delete [b]{escape(self._issue_id)}[/b]?")
             yield Static(f"  {self._title}", markup=False)
             yield Static(
-                "Writes a tombstone. No command restores a deleted issue.",
+                "No command restores a deleted issue.",
                 id="confirm-hint",
                 markup=False,
             )
@@ -123,7 +123,7 @@ class DogcatTUI(App[None]):
         Binding("q", "quit", "Quit"),
         Binding("escape", "escape", "Quit", show=False),
         Binding("r", "start_refresh", "Refresh"),
-        # The search Input swallows a bare r as text. ctrl+r is the refresh
+        # The search Input inserts a bare r as text. ctrl+r is the refresh
         # key there, and check_action shows whichever of the two works for
         # the focused widget (dogcat-4r6t).
         Binding("ctrl+r", "refresh_from_search", "Refresh", priority=True),
@@ -215,7 +215,7 @@ class DogcatTUI(App[None]):
         self._load_issues(fallback_index=0)
         option_list = self.query_one("#issue-list", OptionList)
         option_list.focus()
-        # Replay split mode against the pane that now exists, in case a
+        # Replay split-pane mode against the pane that now exists, in case a
         # resize set it while compose() had not run.
         await self.watch__split_mode(self._split_mode)
 
@@ -229,7 +229,7 @@ class DogcatTUI(App[None]):
         )
 
     async def watch__split_mode(self, split_active: bool) -> None:
-        """React to split-mode changes."""
+        """React to split-pane mode changes."""
         try:
             main_pane = self.query_one("#main-pane", Horizontal)
         except NoMatches:
@@ -382,8 +382,8 @@ class DogcatTUI(App[None]):
     ) -> None:
         """Recursively build the flat issue list with tree indentation."""
         children = hierarchy.get(parent_id, [])
-        # priority_sort_key: one record with a non-int priority used to raise
-        # TypeError here and take down startup and refresh (dogcat-6912).
+        # priority_sort_key: one record with a non-int priority used to raise TypeError
+        # here and make startup and refresh fail (dogcat-6912).
         children = sorted(
             children, key=lambda i: (priority_sort_key(i.priority), str(i.id))
         )
@@ -419,9 +419,9 @@ class DogcatTUI(App[None]):
 
         The search box keeps its query: clearing it fired an async
         ``Input.Changed`` that rebuilt the list after the highlight below was
-        restored, and moved it (dogcat-2ag1). The list is rebuilt from memory
-        now and from disk once the reload worker lands, so an issue closed by
-        another process while the editor was open drops out without r.
+        restored, and moved it (dogcat-2ag1). The list is rebuilt from memory now and
+        from disk once the reload worker finishes, so an issue closed by another process
+        while the editor was open drops out without r.
         """
         self.title = "dogcat"
         keep_id = result.full_id if result is not None else self._last_selected_id
@@ -445,7 +445,7 @@ class DogcatTUI(App[None]):
         self._populate_list(keep_id=self._get_selected_issue_id(), fallback_index=0)
 
     def on_input_submitted(self, event: Input.Submitted) -> None:
-        """Enter in the search box hands focus to the filtered list."""
+        """Enter in the search box moves focus to the filtered list."""
         if event.input.id != "dashboard-search":
             return
         with suppress(NoMatches):
@@ -456,13 +456,13 @@ class DogcatTUI(App[None]):
         """Whether an OptionList message came from the dashboard's own list.
 
         OptionList messages from pushed screens (the parent picker) bubble up
-        to the app too. Acting on them swapped the split panel out from under
+        to the app too. Acting on them swapped the split-pane panel out from under
         an edit, or pushed a second editor for the picked issue (dogcat-6912).
         """
         return event.option_list.id == "issue-list"
 
     def _editing_panel(self) -> IssueDetailPanel | None:
-        """Return the split-pane panel when it holds an open edit."""
+        """Return the split-pane panel when it has an open edit."""
         from dogcat.tui.detail_panel import IssueDetailPanel
 
         try:
@@ -475,7 +475,7 @@ class DogcatTUI(App[None]):
         self,
         event: OptionList.OptionHighlighted,
     ) -> None:
-        """In split mode, show the highlighted issue in the detail panel."""
+        """In split-pane mode, show the highlighted issue in the detail panel."""
         if not self._is_dashboard_list(event) or not self._split_mode:
             return
         full_id = self._resolve_full_id_from_prompt(event.option.prompt)
@@ -524,7 +524,7 @@ class DogcatTUI(App[None]):
             except NoMatches:
                 pass
         else:
-            # Narrow mode: push modal editor
+            # Single-pane mode: push modal editor
             from dogcat.tui.editor import IssueEditorScreen
 
             await self.push_screen(
@@ -536,9 +536,10 @@ class DogcatTUI(App[None]):
         """Handle save from the inline detail panel."""
         saved_issue = event.issue
         if getattr(event, "stale", False):
-            # The write landed after the panel moved on (dogcat-28kk). Report
-            # it and refresh the list, but leave the panel alone: it shows
-            # whatever the user moved to, possibly mid-edit.
+            # The write was committed after the panel had loaded another issue or
+            # been removed (dogcat-28kk). Report it and refresh the list, but
+            # leave the panel alone: it shows whatever the user moved to, possibly
+            # mid-edit.
             self.notify(f"Saved {saved_issue.full_id}", markup=False)
             self._load_issues(
                 keep_id=self._get_selected_issue_id(),
@@ -551,7 +552,7 @@ class DogcatTUI(App[None]):
         )
         await self._show_issue_in_panel(saved_issue.full_id)
         self._reapply_split_mode_to_size()
-        # Pick up writes from other processes the in-memory list missed.
+        # Read writes from other processes that are not yet in the in-memory list.
         self.call_later(
             self._reload_and_rebuild, keep_id=saved_issue.full_id, announce=False
         )
@@ -561,9 +562,9 @@ class DogcatTUI(App[None]):
         self.title = "dogcat"
         full_id = self._get_selected_issue_id()
         if full_id is None:
-            # Nothing highlighted (e.g. the search filtered the row away):
-            # remount the panel's own issue so it leaves edit mode instead of
-            # holding the dashboard in "editing" (dogcat-4r6t).
+            # Nothing highlighted (e.g. the search filtered the row away): remount the
+            # panel's own issue so it leaves edit mode instead of keeping the dashboard
+            # in "editing" (dogcat-4r6t).
             panel_issue = getattr(event, "issue", None)
             with suppress(NoMatches):
                 from dogcat.tui.detail_panel import IssueDetailPanel
@@ -596,11 +597,11 @@ class DogcatTUI(App[None]):
             self.title = "dogcat"
 
     def _reapply_split_mode_to_size(self) -> None:
-        """Re-evaluate split mode against current terminal size.
+        """Re-evaluate split-pane mode against current terminal size.
 
         Resize events are suppressed while the panel is editing (so the
         buffer survives a shrink); after exiting edit mode we re-check
-        the size so split mode collapses if the terminal is now too small.
+        the size so split-pane mode collapses if the terminal is now too small.
         """
         self._split_mode = (
             self.size.width >= SPLIT_PANE_MIN_COLS
@@ -608,12 +609,11 @@ class DogcatTUI(App[None]):
         )
 
     def _is_panel_editing(self) -> bool:
-        """Check whether any detail panel holds an open edit.
+        """Check whether any detail panel has an open edit.
 
-        Covers the split-pane panel and the narrow-mode editor screen. The
-        app's queries only see the default screen, so checking the split
-        panel alone let ctrl+q quit over unsaved edits in the full-screen
-        editor (dogcat-28kk).
+        Covers the split-pane panel and the single-pane mode editor screen. The app's
+        queries only search the default screen, so checking the split-pane panel alone
+        let ctrl+q quit over unsaved edits in the full-screen editor (dogcat-28kk).
         """
         from dogcat.tui.editor import IssueEditorScreen
 
@@ -634,7 +634,7 @@ class DogcatTUI(App[None]):
         action: str,
         parameters: tuple[object, ...],  # noqa: ARG002
     ) -> bool | None:
-        """Gate actions on the pushed screen, open edits and focus."""
+        """Enable or disable actions by the pushed screen, open edits and focus."""
         if action in ("new_issue", "edit_issue", "delete_issue"):
             # An open inline edit blocks these too: d deleted the issue
             # being edited, and e re-entered edit mode over the buffer
@@ -662,7 +662,7 @@ class DogcatTUI(App[None]):
         """Leave the search box, or quit from anywhere else.
 
         Escape in the search box used to quit the whole app (dogcat-4r6t).
-        It now clears the query and hands focus back to the list.
+        It now clears the query and moves focus back to the list.
         """
         if self._search_focused():
             search = self.query_one("#dashboard-search", Input)
@@ -677,12 +677,12 @@ class DogcatTUI(App[None]):
         self.action_start_refresh()
 
     def action_start_refresh(self) -> None:
-        """Run a refresh without holding the app's message queue (r).
+        """Run a refresh without blocking the app's message queue (r).
 
-        An action handler runs on the app's message loop, so awaiting the
-        reload inside it stalled every key until the read finished, despite
-        the comment claiming otherwise (dogcat-2ag1). The refresh runs as an
-        async worker instead and keys keep being handled meanwhile.
+        An action handler runs on the app's message loop, so awaiting the reload inside
+        it blocked every key until the read finished, despite the comment claiming
+        otherwise (dogcat-2ag1). The refresh runs as an async worker instead and keys
+        keep being handled meanwhile.
         """
         self.run_worker(self.action_refresh(), group="dcat-refresh")
 
@@ -696,7 +696,7 @@ class DogcatTUI(App[None]):
         namespace = get_namespace(str(self._storage.dogcats_dir))
         owner = get_default_operator()
 
-        skeleton = Issue(
+        blank_issue = Issue(
             id="",
             title="",
             namespace=namespace,
@@ -704,7 +704,7 @@ class DogcatTUI(App[None]):
         )
         self.push_screen(
             IssueEditorScreen(
-                skeleton,
+                blank_issue,
                 self._storage,
                 create_mode=True,
                 namespace=namespace,
@@ -737,7 +737,7 @@ class DogcatTUI(App[None]):
             except NoMatches:
                 pass
         else:
-            # Narrow mode: push modal editor
+            # Single-pane mode: push modal editor
             from dogcat.tui.editor import IssueEditorScreen
 
             self.push_screen(
@@ -763,14 +763,14 @@ class DogcatTUI(App[None]):
         )
 
     def _do_delete(self, full_id: str) -> None:
-        """Hand the deletion to a worker thread."""
+        """Pass the deletion to a worker thread."""
         if self._is_panel_editing():
             self.notify(
                 "Save or cancel the open edit before deleting", severity="warning"
             )
             return
         if self._storage_busy:
-            self.notify("Storage is busy; try again", severity="warning")
+            self.notify("The store is busy; try again", severity="warning")
             return
         self._storage_busy = True
         self._run_delete(full_id)
@@ -796,10 +796,9 @@ class DogcatTUI(App[None]):
             self.notify(event.error, severity="error")
             return
         self.notify(f"Deleted {event.issue_id}")
-        # Rebuilt from storage rather than from the pre-delete list, so a
-        # write that landed while the worker ran is reflected too. The
-        # cursor stays at the deleted row's position instead of jumping to
-        # the top (dogcat-2ag1).
+        # Rebuilt from the store rather than from the pre-delete list, so a write
+        # committed while the worker ran is reflected too. The cursor stays at the
+        # deleted row's position instead of jumping to the top (dogcat-2ag1).
         option_list = self.query_one("#issue-list", OptionList)
         self._load_issues(fallback_index=option_list.highlighted or 0)
         option_list.focus()
@@ -821,7 +820,7 @@ class DogcatTUI(App[None]):
             )
             return
         if self._storage_busy:
-            self.notify("Storage is busy; try again", severity="warning")
+            self.notify("The store is busy; try again", severity="warning")
             return
         if await self._reload_and_rebuild(keep_id=None, announce=True):
             self.notify("Refreshed")
@@ -835,23 +834,23 @@ class DogcatTUI(App[None]):
         """Re-read the store, rebuild the list and re-render what is shown.
 
         *announce* is True for a user refresh: it reports a busy store, a
-        failed reload, and an issue that dropped out of the list. The quiet
-        form runs after saves and editor closes, and falls back to the
-        in-memory list when another storage worker is running. Returns
+        failed reload, and an issue that dropped out of the list. The form that sends no
+        notification (*announce* is False) runs after saves and editor closes, and falls
+        back to the in-memory list when another storage worker is running. Returns
         whether the reload ran.
 
-        A *keep_id* of None means "whatever is highlighted once the read
-        finishes": keys keep flowing during the reload, so the selection
-        taken before it may be stale by then.
+        A *keep_id* of None means "whatever is highlighted once the read finishes": keys
+        are still handled during the reload, so the selection taken before it may be
+        stale by then.
         """
         if self._storage_busy:
             return False
         self._storage_busy = True
         try:
-            # Awaiting here suspends only this coroutine. Bound keys reach it
-            # through action_start_refresh, which runs it as a worker, so the
-            # app keeps handling keys while the read runs; _storage_busy
-            # refuses a second refresh or a delete until it is done.
+            # Awaiting here suspends only this coroutine. Bound keys call it through
+            # action_start_refresh, which runs it as a worker, so the app keeps handling
+            # keys while the read runs; _storage_busy refuses a second refresh or a
+            # delete until it is done.
             await self._run_reload().wait()
         except WorkerFailed as e:
             if announce:
@@ -894,7 +893,7 @@ class DogcatTUI(App[None]):
     async def _refresh_pushed_editor(self) -> None:
         """Re-render a full-screen issue view from the reloaded store.
 
-        In narrow mode the issue opens on a pushed screen, and a refresh used
+        In single-pane mode the issue opens on a pushed screen, and a refresh used
         to reload only the dashboard hidden beneath it (dogcat-4r6t).
         """
         from dogcat.tui.editor import IssueEditorScreen

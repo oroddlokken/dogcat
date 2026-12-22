@@ -155,8 +155,8 @@ class TestFindDogcatsDirWorktreeFallback:
 class TestRcWalkupBoundary:
     """Walk-up must not trust ancestors above git toplevel / $HOME.
 
-    Regression for dogcat-4107: a planted ``/tmp/.dogcatrc`` could
-    silently re-root every dcat command running in a child workspace.
+    Regression for dogcat-4107: a planted ``/tmp/.dogcatrc`` could redirect every dcat
+    command running in a child workspace to another store without a message.
     """
 
     def test_walkup_stops_at_git_toplevel(
@@ -202,7 +202,7 @@ class TestRcWalkupBoundary:
     def test_out_of_tree_target_emits_no_warning(
         self, tmp_path: Path, capsys: pytest.CaptureFixture[str]
     ) -> None:
-        """A same-user rc target outside its own directory is silent.
+        """A same-user rc target outside its own directory prints no warning.
 
         The documented shared-store setup commits a .dogcatrc pointing at a
         sibling .dogcats/, so an out-of-tree target is the happy path, not a
@@ -237,10 +237,10 @@ class TestRcWalkupBoundary:
     ) -> None:
         """A differing owner uid between rc and target raises ValueError.
 
-        This is the security boundary that stops a .dogcatrc planted by
-        another user from silently re-rooting all reads/writes to a foreign
-        store (dogcat-6b5l). Path.resolve() uses os.lstat, not Path.stat, so
-        patching Path.stat only affects the two uid reads.
+        This is the security boundary that stops a .dogcatrc planted by another user
+        from redirecting all reads/writes to a foreign store without a message
+        (dogcat-6b5l). Path.resolve() uses os.lstat, not Path.stat, so patching
+        Path.stat only affects the two uid reads.
         """
         from dogcat.config import refuse_if_rc_target_cross_user
 

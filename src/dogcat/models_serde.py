@@ -1,6 +1,6 @@
 """JSONL (de)serialization for the domain models.
 
-Holds the issue / proposal dict<->object converters, the ``_migrate_*``
+Contains the issue / proposal dict<->object converters, the ``_migrate_*``
 backward-compat helpers, and ``classify_record``.
 
 Import direction is one-way at the source level — this module imports the
@@ -156,7 +156,7 @@ def _migrate_original_type(data: dict[str, Any]) -> str | None:
     return raw
 
 
-# Issue fields that hold ``str | None``. Both the current and the legacy
+# Issue fields that are ``str | None``. Both the current and the legacy
 # reason keys are listed because ``dict_to_issue`` reads either.
 _OPTIONAL_STR_FIELDS = (
     "description",
@@ -212,7 +212,7 @@ def _field_type_problem(data: dict[str, Any]) -> tuple[str, str, object] | None:
 
 
 def _check_field_types(data: dict[str, Any]) -> None:
-    """Raise ``TypeError`` when an issue field holds the wrong JSON type.
+    """Raise ``TypeError`` when an issue field has the wrong JSON type.
 
     ``dict_to_issue`` copies these fields into the dataclass unchecked, so
     without this a record with ``"priority": "high"`` loads and later crashes
@@ -221,9 +221,9 @@ def _check_field_types(data: dict[str, Any]) -> None:
     records, where ``dcat doctor`` reports it and ``dcat repair-jsonl``
     preserves it, instead of letting a half-valid issue into the store.
 
-    Only the JSON type is checked. Values inside the right type — a priority
-    outside 0-4, an enum string this dcat does not know — are a newer
-    dcat's business and load as they are.
+    Only the JSON type is checked. Values inside the right type — a priority outside
+    0-4, an enum string this dcat does not recognize — are a newer dcat's business and
+    load as they are.
     """
     problem = _field_type_problem(data)
     if problem is not None:
@@ -239,7 +239,7 @@ def dict_to_issue(data: dict[str, Any]) -> Issue:
         KeyError: A required key is absent — ``title``, ``created_at``,
             ``updated_at``, or any of a comment dict's own required fields.
         ValueError: ``datetime.fromisoformat`` rejected a timestamp.
-        TypeError: a field holds the wrong JSON type (see
+        TypeError: a field has the wrong JSON type (see
             :func:`_check_field_types`).
 
     This is the same failure set :func:`precheck_issue_record` mirrors, and
@@ -329,13 +329,13 @@ def precheck_issue_record(data: dict[str, Any]) -> str:
     Performs every operation in ``dict_to_issue`` that can raise — required
     keys, field types, datetime parses — WITHOUT constructing
     Issue/Comment objects. ``JSONLStorage._load`` runs this eagerly so
-    malformed records are rejected at load time (landing in ``_bad_lines``
-    exactly as before), while the expensive construction is deferred to
-    first access via :class:`~dogcat._lazy_issues.LazyIssueMap`.
+    malformed records are rejected at load time (recorded in
+    ``_bad_lines`` exactly as before), while the expensive construction is
+    deferred to first access via :class:`~dogcat._lazy_issues.LazyIssueMap`.
 
     Must stay in sync with ``dict_to_issue``'s failure modes —
     ``tests/test_models.py`` has a consistency test asserting both raise on
-    the same corrupt records.
+    the same malformed records.
 
     Returns:
         The record's full id (``namespace-id``), the replay map key.
@@ -430,18 +430,19 @@ def classify_record(data: dict[str, Any]) -> str:
     field-sniffing for backward compatibility with older records.
 
     Returns ``"unknown"`` (and logs a warning) when ``record_type`` is set
-    to a value outside :data:`_KNOWN_RECORD_TYPES`. Callers compare against
-    specific strings, so unknown records are skipped rather than silently
-    misclassified as ``"issue"`` and merged with the wrong semantics.
+    to a value outside :data:`_KNOWN_RECORD_TYPES`. Callers compare against specific
+    strings, so unknown records are skipped rather than misclassified without a warning
+    as ``"issue"`` and merged with the wrong semantics.
     """
     explicit = data.get("record_type")
     if explicit is not None:
         if explicit in _KNOWN_RECORD_TYPES:
             return explicit  # type: ignore[return-value]
         _logger.warning(
-            "Unknown record_type %r — skipping. "
-            "Add it to _KNOWN_RECORD_TYPES in models_serde.py and update the "
-            "merge driver / loaders if this is a new record kind.",
+            "Unknown record_type %r, probably written by a newer dcat. "
+            "The record is kept unchanged. To support a new record type, add it "
+            "to _KNOWN_RECORD_TYPES in models_serde.py and update the merge "
+            "driver and loaders.",
             explicit,
         )
         return "unknown"

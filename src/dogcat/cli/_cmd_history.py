@@ -98,7 +98,7 @@ def register(app: typer.Typer) -> None:
         ),
         dogcats_dir: DogcatsDirOpt = ".dogcats",
     ) -> None:
-        """Show change history as a chronological timeline."""
+        """Show the most recent issue events, oldest first."""
         set_json(json_output)
         try:
             from dogcat.event_log import EventLog, InboxEventLog, _serialize
@@ -106,8 +106,8 @@ def register(app: typer.Typer) -> None:
             final_limit = limit_arg or limit or 20
             # The store is loaded only where one is needed — resolving a
             # partial --issue, or filling in a title the event omitted.
-            # Reading the timeline itself goes straight to the event log, so
-            # a store whose events all carry titles is never parsed at all.
+            # Reading the events goes straight to the event log, so a store whose events
+            # all have titles is never parsed at all.
             store: JSONLStorage | None = None
 
             def get_store() -> JSONLStorage:
@@ -155,7 +155,7 @@ def register(app: typer.Typer) -> None:
                     )
                     events = _merge_events(events, inbox_events, final_limit)
                 except (ValueError, RuntimeError):
-                    pass  # No inbox file — skip silently
+                    pass  # No inbox file: nothing to add
 
             # Apply namespace filter (skip if --all-namespaces)
             if not all_namespaces:

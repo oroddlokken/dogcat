@@ -319,10 +319,10 @@ class TestSaveReloadRace:
 
     Regression for dogcat-zu0c: change_namespace / rename_namespace /
     prune_tombstones / remove_dependencies previously called
-    ``_save(_reload=False)`` after mutating *stale* in-memory state. A
-    concurrent process that appended between our last ``_load()`` and our
-    ``_save_locked()`` would have its record silently overwritten by the
-    rewrite. The fix re-loads under the lock before applying the mutation.
+    ``_save(_reload=False)`` after mutating *stale* in-memory state. If a concurrent
+    process appended between our last ``_load()`` and our ``_save_locked()``, the
+    rewrite would drop its record without an error. The fix re-loads under the lock
+    before applying the mutation.
     """
 
     def test_change_namespace_preserves_concurrent_append(self, tmp_path: Path) -> None:
@@ -332,8 +332,8 @@ class TestSaveReloadRace:
         s1 = JSONLStorage(str(storage_path), create_dir=True)
         s1.create(Issue(id="abc1", title="Original", namespace="dc"))
 
-        # A second long-lived storage instance (simulating a web server)
-        # has not seen the next append yet.
+        # A second long-lived storage instance (simulating a web server), loaded before
+        # the next append.
         s2 = JSONLStorage(str(storage_path))
         # Concurrent process appends a brand-new record via s1.
         s1.create(Issue(id="abc2", title="Concurrent", namespace="dc"))
@@ -400,7 +400,7 @@ class TestSaveReloadRace:
 
 
 class TestRenameNamespaceGlobalFallbackGuard:
-    """rename-namespace refuses to run via the global fallback. (dogcat-mbk1).
+    """rename-namespace refuses to run on the global default store. (dogcat-mbk1).
 
     The "current" namespace in fallback mode is derived from the project
     root, not the store's config: renaming would rewrite the shared
@@ -427,6 +427,6 @@ class TestRenameNamespaceGlobalFallbackGuard:
 
         result = runner.invoke(app, ["rename-namespace", "repo", "newname"])
         assert result.exit_code == 1
-        assert "global default_storage fallback" in result.stdout + result.stderr
+        assert "global default store (default_storage)" in result.stdout + result.stderr
         # The shared store's config must not have been rewritten.
         assert not (global_store / "config.toml").exists()

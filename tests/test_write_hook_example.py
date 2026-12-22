@@ -31,7 +31,7 @@ def test_mixed_records_and_draft_are_allowed() -> None:
 
 
 def test_missing_acceptance_in_any_issue_rejects_batch() -> None:
-    """One bad issue refuses the batch, named by id without echoing the record."""
+    """One bad issue rejects the batch, named by id without echoing the record."""
     result = run_hook(
         {"record_type": "issue", "status": "in_progress", "acceptance": "Works"},
         {
@@ -51,7 +51,7 @@ def test_missing_acceptance_in_any_issue_rejects_batch() -> None:
 
 
 def test_malformed_input_fails_without_printing_record() -> None:
-    """Unparseable input is refused without echoing what was read."""
+    """Malformed input is rejected without echoing what was read."""
     result = subprocess.run(
         [sys.executable, str(SCRIPT)],
         input='{"secret":',

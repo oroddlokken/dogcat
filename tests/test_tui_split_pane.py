@@ -43,11 +43,11 @@ def _make_storage(issues: list[Issue] | None = None) -> MagicMock:
 
 
 class TestSplitModeActivation:
-    """Test that split mode activates/deactivates at the right thresholds."""
+    """Test that split-pane mode activates/deactivates at the right thresholds."""
 
     @pytest.mark.asyncio
     async def test_split_mode_activates_at_threshold(self) -> None:
-        """Split mode should activate when terminal is >= 200x40."""
+        """Split-pane mode should activate when terminal is >= 200x40."""
         storage = _make_storage()
         app = DogcatTUI(storage)
 
@@ -56,7 +56,7 @@ class TestSplitModeActivation:
 
     @pytest.mark.asyncio
     async def test_split_mode_inactive_at_default_size(self) -> None:
-        """Split mode should be inactive at default 80x24 size."""
+        """Split-pane mode should be inactive at default 80x24 size."""
         storage = _make_storage()
         app = DogcatTUI(storage)
 
@@ -65,7 +65,7 @@ class TestSplitModeActivation:
 
     @pytest.mark.asyncio
     async def test_split_mode_inactive_below_width_threshold(self) -> None:
-        """Split mode should be inactive when width < 200."""
+        """Split-pane mode should be inactive when width < 200."""
         storage = _make_storage()
         app = DogcatTUI(storage)
 
@@ -74,7 +74,7 @@ class TestSplitModeActivation:
 
     @pytest.mark.asyncio
     async def test_split_mode_inactive_below_height_threshold(self) -> None:
-        """Split mode should be inactive when height < 40."""
+        """Split-pane mode should be inactive when height < 40."""
         storage = _make_storage()
         app = DogcatTUI(storage)
 
@@ -103,11 +103,11 @@ class TestSplitModeActivation:
 
 
 class TestDetailPanelInSplitMode:
-    """Test that the detail panel populates on highlight in split mode."""
+    """Test that the detail panel populates on highlight in split-pane mode."""
 
     @pytest.mark.asyncio
     async def test_detail_panel_shows_on_highlight(self) -> None:
-        """Highlighting an issue in split mode shows the detail panel."""
+        """Highlighting an issue in split-pane mode shows the detail panel."""
         issue = _make_issue(id="abc1", title="Test issue")
         storage = _make_storage([issue])
         app = DogcatTUI(storage)
@@ -134,11 +134,11 @@ class TestDetailPanelInSplitMode:
 
 
 class TestInlineEditing:
-    """Test inline editing via 'e' key in split mode."""
+    """Test inline editing via 'e' key in split-pane mode."""
 
     @pytest.mark.asyncio
     async def test_edit_key_triggers_inline_editing(self) -> None:
-        """Pressing 'e' in split mode triggers inline editing."""
+        """Pressing 'e' in split-pane mode triggers inline editing."""
         issue = _make_issue(id="abc1", title="Editable")
         storage = _make_storage([issue])
         app = DogcatTUI(storage)
@@ -174,11 +174,11 @@ class TestInlineEditing:
 
 
 class TestEnterKeyBehavior:
-    """Test Enter key behavior in split vs narrow mode."""
+    """Test Enter key behavior in split-pane and single-pane mode."""
 
     @pytest.mark.asyncio
     async def test_enter_in_split_mode_no_modal(self) -> None:
-        """Enter in split mode should NOT push a modal editor."""
+        """Enter in split-pane mode should NOT push a modal editor."""
         issue = _make_issue(id="abc1", title="Test")
         storage = _make_storage([issue])
         app = DogcatTUI(storage)
@@ -197,7 +197,7 @@ class TestEnterKeyBehavior:
 
     @pytest.mark.asyncio
     async def test_enter_in_narrow_mode_pushes_modal(self) -> None:
-        """Enter in narrow mode should push a modal editor."""
+        """Enter in single-pane mode should push a modal editor."""
         issue = _make_issue(id="abc1", title="Test")
         storage = _make_storage([issue])
         app = DogcatTUI(storage)
@@ -250,11 +250,10 @@ class TestConcurrentPanelSwap:
     async def test_overlapping_shows_do_not_crash(self) -> None:
         """Concurrent _show_issue_in_panel calls leave one working panel.
 
-        Each swap removes the panel and mounts a replacement. Before the
-        swap lock, a second swap starting mid-mount removed widgets whose
-        Mount message was still queued, and Textual's Select answers Mount
-        by querying its own children — so it raised NoMatches into the app
-        (dogcat-xur2, seen as a Python 3.10 CI failure).
+        Each swap removes the panel and mounts a replacement. Before the swap lock, a
+        second swap starting mid-mount removed widgets whose Mount message was still
+        queued, and Textual's Select handles Mount by querying its own children — so it
+        raised NoMatches in the app (dogcat-xur2, seen as a Python 3.10 CI failure).
         """
         issue = _make_issue(id="abc1", title="Test")
         storage = _make_storage([issue])
@@ -303,7 +302,7 @@ class TestEscapeInEditMode:
 
     @pytest.mark.asyncio
     async def test_escape_blocked_during_inline_edit(self) -> None:
-        """Pressing escape while editing in split mode should not quit."""
+        """Pressing escape while editing in split-pane mode should not quit."""
         issue = _make_issue(id="abc1", title="Test")
         storage = _make_storage([issue])
         app = DogcatTUI(storage)
@@ -347,7 +346,7 @@ class TestSplitModeBeforeMount:
 
     @pytest.mark.asyncio
     async def test_split_mode_applied_without_pane_does_not_raise(self) -> None:
-        """The watcher returns quietly when #main-pane is not in the DOM.
+        """The watcher returns without raising when #main-pane is not in the DOM.
 
         on_resize assigns _split_mode, and Textual can deliver a resize
         before compose() has built the pane. The watcher used to query
@@ -367,7 +366,7 @@ class TestSplitModeBeforeMount:
 
     @pytest.mark.asyncio
     async def test_mount_replays_split_mode_set_before_compose(self) -> None:
-        """State set while the pane was missing lands once it exists.
+        """State set while the pane was missing is applied once it exists.
 
         set_reactive writes _split_mode without running the watcher, which
         is the state a dropped pre-mount toggle leaves behind.
@@ -388,12 +387,11 @@ class TestMountSafeSelect:
 
     @pytest.mark.asyncio
     async def test_value_set_with_label_removed_does_not_raise(self) -> None:
-        """A value applied to a torn-down select is absorbed.
+        """Applying a value to a torn-down select does not raise.
 
-        Textual's Select answers Mount by pushing the value through
-        SelectCurrent.update, which queries #label. A panel swap that
-        removes the subtree mid-mount made that raise into the app
-        (dogcat-5obm).
+        Textual's Select handles Mount by passing the value to SelectCurrent.update,
+        which queries #label. A panel swap that removes the subtree mid-mount made that
+        raise into the app (dogcat-5obm).
         """
         from textual.widgets import Select
         from textual.widgets._select import SelectCurrent
@@ -416,8 +414,11 @@ class TestMountSafeSelect:
             assert select.value == "closed"
 
     @pytest.mark.asyncio
-    async def test_value_reaches_label_that_comes_back(self) -> None:
-        """A swallowed update is re-applied once the child exists again."""
+    async def test_value_is_set_on_label_that_comes_back(self) -> None:
+        """An update skipped because the child was missing is re-applied later.
+
+        It is re-applied once the child exists again.
+        """
         from textual.widgets import Select, Static
         from textual.widgets._select import SelectCurrent
 

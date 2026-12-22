@@ -26,9 +26,9 @@ def register(app: typer.Typer) -> None:
         from dogcat.cli._json_state import echo_error
         from dogcat.tui.dashboard import DogcatTUI
 
-        # A missing or unreadable store used to surface as a raw ValueError
-        # traceback (dogcat-6912). Resolve it before Textual takes the
-        # terminal, so the error prints like every other command's.
+        # A missing or unreadable store used to be printed as a raw ValueError traceback
+        # (dogcat-6912). Resolve it before Textual starts, so the error prints like
+        # every other command's.
         try:
             storage = get_storage(dogcats_dir)
         except (ValueError, OSError) as e:

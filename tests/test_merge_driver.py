@@ -20,9 +20,9 @@ from dogcat.merge_driver import (
     _parse_jsonl,
     _tie_break_key,
     _TieBreakCache,
-    describe_parent_loop,
-    find_new_parent_loops,
-    find_parent_loops,
+    describe_parent_cycle,
+    find_new_parent_cycles,
+    find_parent_cycles_in_records,
     merge_jsonl,
 )
 from dogcat.models import DependencyType, Issue
@@ -78,7 +78,7 @@ def _proposal_record(**kwargs: Any) -> dict[str, Any]:
 
 
 def _unknown_record(**kwargs: Any) -> dict[str, Any]:
-    """Build a record of a kind this dcat does not know.
+    """Build a record whose type this dcat does not recognize.
 
     Models what a newer dcat writes into issues.jsonl: an explicit
     ``record_type`` outside ``_KNOWN_RECORD_TYPES``, which is the only input
@@ -124,7 +124,7 @@ class TestMergeJSONL:
         assert issue_ids == {"test-a1", "test-b1"}
 
     def test_same_issue_latest_wins(self) -> None:
-        """Same issue edited on both sides: later updated_at wins."""
+        """Same issue edited on both sides: the later updated_at is kept."""
         base = [_issue_record(id="s1", title="Original")]
         ours = [
             _issue_record(
@@ -147,7 +147,7 @@ class TestMergeJSONL:
         assert issues[0]["title"] == "Title from theirs"
 
     def test_unknown_enum_values_survive_merge(self) -> None:
-        """Enum values this dcat does not know are merged as raw strings.
+        """Enum values this dcat does not recognize are merged as raw strings.
 
         dogcat-60zr: the driver works on dicts, so a status, issue type,
         dependency type or proposal status written by a newer dcat must come
@@ -263,7 +263,7 @@ class TestMergeJSONL:
         assert len(proposals) == 2
 
     def test_same_proposal_more_final_status_wins(self) -> None:
-        """Same proposal: closed wins over open."""
+        """Same proposal: closed is kept over open."""
         base: list[dict[str, Any]] = []
         ours = [_proposal_record(id="p1", status="open")]
         theirs = [
@@ -280,7 +280,7 @@ class TestMergeJSONL:
         assert proposals[0]["status"] == "closed"
 
     def test_same_proposal_tombstone_wins_over_closed(self) -> None:
-        """Same proposal: tombstone wins over closed."""
+        """Same proposal: tombstone is kept over closed."""
         base: list[dict[str, Any]] = []
         ours = [_proposal_record(id="p1", status="closed")]
         theirs = [_proposal_record(id="p1", status="tombstone")]
@@ -290,12 +290,13 @@ class TestMergeJSONL:
         assert len(proposals) == 1
         assert proposals[0]["status"] == "tombstone"
 
-    def test_issue_tombstone_wins_over_later_open_edit(self) -> None:
+    def test_issue_tombstone_is_kept_over_later_open_edit(self) -> None:
         """Tombstone is not overwritten by a later open-status edit.
 
         Regression for dogcat-mro6: branch A deletes the issue, branch B
-        edits it (later updated_at) without seeing the delete; the merge
-        used to keep the open record and silently lose the tombstone.
+        edits it (later updated_at) without having merged the delete; the
+        merge used to keep the open record and drop the tombstone without a
+        warning.
         """
         base = [
             _issue_record(
@@ -332,8 +333,8 @@ class TestMergeJSONL:
             "Tombstone must not be reverted by a later open-status edit"
         )
 
-    def test_issue_closed_wins_over_later_open_edit(self) -> None:
-        """Issue: closed on one branch beats a later open edit on the other."""
+    def test_issue_closed_is_kept_over_later_open_edit(self) -> None:
+        """Issue: closed on one branch is kept over a later open edit on the other."""
         base: list[dict[str, Any]] = []
         ours = [
             _issue_record(
@@ -381,7 +382,7 @@ class TestMergeJSONL:
 
         assert len(forward) == 1
         assert forward == backward, (
-            "merge is not convergent: argument order changed the winner"
+            "merge is not convergent: argument order changed which record was kept"
         )
         # Stable across repeat calls too, not just symmetric.
         assert forward == [
@@ -389,7 +390,7 @@ class TestMergeJSONL:
         ]
 
     def test_equal_timestamp_proposals_converge_across_argument_order(self) -> None:
-        """Proposals carried the identical positional tie-break. (dogcat-1xgi)."""
+        """Proposals had the identical positional tie-break. (dogcat-1xgi)."""
         ts = "2026-03-01T00:00:00+00:00"
         base = [_proposal_record(id="p1", title="Original")]
         ours = [_proposal_record(id="p1", title="From ours", updated_at=ts)]
@@ -404,13 +405,13 @@ class TestMergeJSONL:
         assert len(forward) == 1
         assert forward == backward
 
-    def test_draft_loses_to_every_active_status(self) -> None:
+    def test_draft_is_replaced_by_every_active_status(self) -> None:
         """`draft` ranks below the five active statuses, even when newer.
 
         _ISSUE_STATUS_RANK (merge_driver.py) puts draft at 0 and the active
         statuses at 1, but `draft` appeared in no merge test.
-        The draft record carries the later timestamp, so only the rank can
-        decide it. (dogcat-1xgi)
+        The draft record has the later timestamp, so only the rank can decide it.
+        (dogcat-1xgi)
         """
         for active in ("open", "in_progress", "in_review", "blocked", "deferred"):
             base = [_issue_record(id="d1", status="draft")]
@@ -437,7 +438,7 @@ class TestMergeJSONL:
                 ]
                 assert len(issues) == 1
                 assert issues[0]["status"] == active, (
-                    f"draft beat {active} despite ranking below it"
+                    f"draft was kept over {active} despite ranking below it"
                 )
 
     def test_active_statuses_share_a_rank_and_fall_through_to_timestamp(self) -> None:
@@ -470,12 +471,12 @@ class TestMergeJSONL:
                 if r["record_type"] == "issue"
             ]
             assert issues[0]["status"] == later, (
-                f"{earlier} vs {later}: later timestamp did not win, so the "
-                f"two do not share a rank"
+                f"{earlier} vs {later}: later timestamp was not kept, "
+                f"so the two do not share a rank"
             )
 
     def test_issue_same_status_falls_back_to_updated_at(self) -> None:
-        """Same status: the record with the later updated_at still wins."""
+        """Same status: the record with the later updated_at is still kept."""
         base: list[dict[str, Any]] = []
         ours = [
             _issue_record(
@@ -528,7 +529,7 @@ class TestMergeJSONL:
         result = merge_jsonl(base, ours, theirs)
         issues = [r for r in result if r.get("record_type") == "issue"]
         assert len(issues) == 1
-        # The UTC record is one hour later in absolute time, so it wins.
+        # The UTC record is one hour later in absolute time, so it is kept.
         assert issues[0]["title"] == "UTC-later"
 
     def test_issue_z_vs_offset_zero_treated_equal(self) -> None:
@@ -556,10 +557,9 @@ class TestMergeJSONL:
         ]
         assert len(issues) == 1
         # The point of the test is that neither format reads as *later* than
-        # the other, so this is a tie. Which side a tie resolves to is the
-        # tie-break's business, and it must not depend on argument order
-        # (dogcat-1xgi) — so assert the two orders agree rather than naming
-        # a winner here.
+        # the other, so this is a tie. The tie-break decides which side is kept, and
+        # that must not depend on argument order (dogcat-1xgi) — so assert the two
+        # orders agree rather than naming the side that is kept.
         swapped = [
             r for r in merge_jsonl(base, theirs, ours) if r["record_type"] == "issue"
         ]
@@ -591,7 +591,7 @@ class TestMergeJSONL:
         assert issues[0]["title"] == "PDT-later"
 
     def test_same_proposal_same_status_later_created_at_wins(self) -> None:
-        """Same proposal, same status: later created_at wins."""
+        """Same proposal, same status: later created_at is kept."""
         base: list[dict[str, Any]] = []
         ours = [
             _proposal_record(
@@ -614,7 +614,7 @@ class TestMergeJSONL:
         assert proposals[0]["title"] == "Later"
 
     def test_proposals_not_dropped_during_merge(self) -> None:
-        """Proposals are preserved through merge (not silently dropped)."""
+        """Proposals are preserved through merge (none is dropped)."""
         base: list[dict[str, Any]] = []
         ours = [
             _issue_record(id="i1", title="Issue"),
@@ -637,7 +637,7 @@ class TestMergeJSONL:
 
         result = merge_jsonl(base, ours, theirs)
         deps = [r for r in result if r.get("record_type") == "dependency"]
-        assert len(deps) == 0, "Dep deleted by theirs should not be resurrected"
+        assert len(deps) == 0, "Dep deleted by theirs should not be restored"
 
     def test_dep_deleted_by_ours_stays_deleted(self) -> None:
         """Dep in base and theirs but removed by ours stays deleted."""
@@ -648,7 +648,7 @@ class TestMergeJSONL:
 
         result = merge_jsonl(base, ours, theirs)
         deps = [r for r in result if r.get("record_type") == "dependency"]
-        assert len(deps) == 0, "Dep deleted by ours should not be resurrected"
+        assert len(deps) == 0, "Dep deleted by ours should not be restored"
 
     def test_dep_deleted_by_both_stays_deleted(self) -> None:
         """Dep removed by both sides stays deleted."""
@@ -698,7 +698,7 @@ class TestMergeJSONL:
 
         result = merge_jsonl(base, ours, theirs)
         links = [r for r in result if r.get("record_type") == "link"]
-        assert len(links) == 0, "Link deleted by theirs should not be resurrected"
+        assert len(links) == 0, "Link deleted by theirs should not be restored"
 
     def test_link_added_by_theirs_not_in_base_kept(self) -> None:
         """New link added by theirs (not in base or ours) is kept."""
@@ -872,10 +872,9 @@ class TestMergeDriverCLI:
     def test_merge_driver_preserves_file_mode(self, tmp_path: Path) -> None:
         """A 0644-shared store keeps mode 0644 after the driver rewrites it.
 
-        The driver replaces the ours file via a tempfile rename, and a
-        tempfile is created 0600 — so without carrying the original mode
-        across, a merge leaves the store readable only by whoever merged.
-        (dogcat-64nd)
+        The driver replaces the ours file via a tempfile rename, and a tempfile is
+        created 0600 — so unless the original mode is copied to it, a merge leaves the
+        store readable only by whoever merged. (dogcat-64nd)
         """
         from typer.testing import CliRunner
 
@@ -910,13 +909,12 @@ def _install_merge_driver(repo: GitRepo) -> None:
 
     The narrow pre-widening pattern here is deliberate, and the same choice
     is made by the `_install_merge_driver` twins in the other git test
-    modules. Everything they merge lives in `.dogcats/issues.jsonl`, which
-    that pattern already covers, so keeping them on it is free coverage of
-    the configuration every user upgraded from an older dcat is still
-    running until they re-run `dcat git setup`. Do not "fix" them to
-    GITATTRIBUTES_ENTRY — the widened pattern is exercised where it
-    matters, by tests/test_git_commands.py::TestArchiveFileMerging, which
-    is the only place a file below `.dogcats/` is in play. (dogcat-5tc1)
+    modules. Everything they merge is in `.dogcats/issues.jsonl`, which that pattern
+    already covers, so keeping them on it also tests the configuration that every user
+    upgraded from an older dcat still has until they re-run `dcat git setup`. Do not
+    "fix" them to GITATTRIBUTES_ENTRY — the widened pattern is exercised where it
+    matters, by tests/test_git_commands.py::TestArchiveFileMerging, which is the only
+    place a file below `.dogcats/` is in play. (dogcat-5tc1)
     """
     repo.git("config", "merge.dcat-jsonl.driver", MERGE_DRIVER_CMD)
     attrs = repo.path / ".gitattributes"
@@ -1003,7 +1001,7 @@ class TestMergeDriverIntegration:
         storage = JSONLStorage(str(repo.storage_path))
         issue = storage.get("test-shared1")
         assert issue is not None
-        # The one with later updated_at wins (branch-b was created after A)
+        # The one with the later updated_at is kept (branch-b was created after A)
         assert issue.title == "Title from B"
 
     def test_concurrent_creates_resolve(self, git_repo: GitRepo) -> None:
@@ -1143,7 +1141,7 @@ class TestGitMergeWorkflowE2E:
         assert branch_a_id in all_ids
         assert branch_b_id in all_ids
 
-        # Seed issue should have branch-b's title (last-write-wins)
+        # Seed issue should have branch-b's title (last-writer-wins)
         seed = storage.get(seed_id)
         assert seed is not None
         assert seed.title == "Seed issue (modified on B)"
@@ -1281,22 +1279,22 @@ class TestEventDedupKey:
 
 
 def _unknowns(records: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Return the records of unrecognised kinds, in output order."""
+    """Return the records of unrecognised record types, in output order."""
     known = {"issue", "proposal", "dependency", "link", "event"}
     return [r for r in records if r.get("record_type") not in known]
 
 
 class TestUnknownRecordKinds:
-    """Records of kinds this dcat does not understand survive the merge.
+    """Records whose type this dcat does not recognize are kept by the merge.
 
-    The merger used to assemble its result from the five known kinds only,
+    The merger used to assemble its result from the five known record types only,
     and both callers overwrite the target file with that result — so a
     record written by a newer dcat was erased, not merely unmerged
     (dogcat-68ij).
     """
 
     def test_unknown_record_from_theirs_survives(self) -> None:
-        """A kind only theirs knows about is still in the merged output."""
+        """A record of an unknown record type that is only in theirs is still merged."""
         base: list[dict[str, Any]] = []
         ours = [_issue_record(id="a1")]
         theirs = [_issue_record(id="a1"), _unknown_record()]
@@ -1305,7 +1303,7 @@ class TestUnknownRecordKinds:
         assert _unknowns(result) == [_unknown_record()]
 
     def test_unknown_record_from_ours_survives(self) -> None:
-        """Side symmetry: an unknown kind only ours carries also survives."""
+        """Side symmetry: an unknown record type that is only in ours is also kept."""
         base: list[dict[str, Any]] = []
         ours = [_unknown_record()]
         theirs = [_issue_record(id="a1")]
@@ -1313,7 +1311,7 @@ class TestUnknownRecordKinds:
         assert _unknowns(merge_jsonl(base, ours, theirs)) == [_unknown_record()]
 
     def test_unknown_record_on_both_sides_appears_once(self) -> None:
-        """Both sides carrying the same unknown record collapse to one row."""
+        """The same unknown record on both sides is written as one record."""
         base: list[dict[str, Any]] = []
         ours = [_unknown_record()]
         theirs = [_unknown_record()]
@@ -1343,11 +1341,11 @@ class TestUnknownRecordKinds:
         assert {r["id"] for r in forward} == {"shared", "ours-only", "theirs-only"}
 
     def test_unknown_record_absent_from_one_side_is_not_deleted(self) -> None:
-        """Base is deliberately not consulted for unknown kinds.
+        """Base is deliberately not consulted for unknown record types.
 
         Deps and links treat "in base, absent from this side" as a deletion.
-        Unknown kinds do not: a tool that cannot parse the kind cannot tell
-        an edit from a delete, and keeping a stale copy is recoverable where
+        Unknown record types do not: a tool that cannot parse the record type cannot
+        tell an edit from a delete, and keeping a stale copy is recoverable where
         dropping the only copy is not.
         """
         base = [_unknown_record()]
@@ -1357,7 +1355,7 @@ class TestUnknownRecordKinds:
         assert _unknowns(merge_jsonl(base, ours, theirs)) == [_unknown_record()]
 
     def test_unknown_records_sort_last_after_events(self) -> None:
-        """Unknown records land after the events, keeping compaction order."""
+        """Unknown records are placed after the events, keeping compaction order."""
         base: list[dict[str, Any]] = []
         ours = [_unknown_record(), _issue_record(id="a1")]
         theirs = [_event_record(), _dep_record()]
@@ -1367,7 +1365,7 @@ class TestUnknownRecordKinds:
         assert kinds == ["issue", "dependency", "event", "attachment"]
 
     def test_unknown_records_do_not_perturb_known_kinds(self) -> None:
-        """Adding an unknown record changes nothing about the five known kinds."""
+        """An unknown record changes nothing about the five known record types."""
         base = [_issue_record(id="s1", title="Original")]
         ours = [_issue_record(id="s1", updated_at="2026-01-02T00:00:00+00:00")]
         theirs = [_issue_record(id="s1", updated_at="2026-01-03T00:00:00+00:00")]
@@ -1423,11 +1421,11 @@ class TestUnknownRecordKinds:
         ]
 
     def test_unknown_record_survives_a_real_git_merge(self, git_repo: GitRepo) -> None:
-        """End-to-end through git: an unknown record outlives a driver-run merge.
+        """Through git: an unknown record is still in the file after a driver-run merge.
 
-        The record is appended to the JSONL directly because no dcat command
-        writes a kind dcat does not know — that is the scenario. This is a
-        temp-store fixture, not the repo's own .dogcats/.
+        The record is appended to the JSONL directly because no dcat command writes a
+        record type dcat does not recognize — that is the scenario. This is a temp-store
+        fixture, not the repo's own .dogcats/.
         """
         repo = git_repo
         _install_merge_driver(repo)
@@ -1436,7 +1434,7 @@ class TestUnknownRecordKinds:
         s.create(Issue(id="seed", namespace="test", title="Seed"))
         repo.commit_all("Seed issue")
 
-        # Branch A: a newer dcat appends a kind this dcat cannot parse.
+        # Branch A: a newer dcat appends a record type this dcat cannot parse.
         repo.create_branch("branch-a")
         with repo.storage_path.open("a") as fh:
             fh.write('{"record_type":"attachment","id":"u1","payload":"future"}\n')
@@ -1459,7 +1457,7 @@ class TestUnknownRecordKinds:
         assert _unknowns(merged) == [
             {"record_type": "attachment", "id": "u1", "payload": "future"}
         ]
-        # The known kinds still load out of the same file.
+        # The known record types still load out of the same file.
         storage = JSONLStorage(str(repo.storage_path))
         assert {i.full_id for i in storage.list()} == {"test-seed", "test-b1"}
 
@@ -1471,7 +1469,7 @@ class TestUnknownRecordKinds:
         Surviving the merge is not enough. The next local write used to
         delete the record — the load routed it to the issue parser, flagged
         the store for compaction, and ``_append`` opened with a full rewrite
-        that emitted only the kinds this dcat models (dogcat-68ij).
+        that emitted only the record types this dcat models (dogcat-68ij).
         """
         repo = git_repo
         _install_merge_driver(repo)
@@ -1525,7 +1523,7 @@ def _link_record(**kwargs: Any) -> dict[str, Any]:
 
 
 def _kind(records: list[dict[str, Any]], record_type: str) -> list[dict[str, Any]]:
-    """Filter merged output down to one record kind, preserving order."""
+    """Filter merged output down to one record type, preserving order."""
     return [r for r in records if r.get("record_type") == record_type]
 
 
@@ -1626,7 +1624,7 @@ class TestDependencyLinkConvergence:
         }
 
     def test_dep_added_on_both_sides_keeps_the_same_record_either_way(self) -> None:
-        """Two branches running the same ``dcat dep add`` keep one audit trail.
+        """Two branches running the same ``dcat dep add`` keep one set of events.
 
         The records differ only in ``created_at``/``created_by``, which is what
         made resolving to ``theirs`` invisible in the graph and still divergent
@@ -1652,7 +1650,7 @@ class TestDependencyLinkConvergence:
         assert len(forward) == 1
         assert forward == backward
 
-    def test_deletion_still_wins_over_silence_both_directions(self) -> None:
+    def test_deletion_is_kept_over_no_change_both_directions(self) -> None:
         """Sorting and the tie-break leave the three-way deletion rule alone."""
         kept = _dep_record(issue_id="test-kept")
         dropped = _dep_record(issue_id="test-dropped")
@@ -1680,12 +1678,11 @@ class TestDependencyLinkConvergence:
 class TestTieBreakMemo:
     """The per-call tie-break cache is keyed by ``id(record)``.
 
-    Callers reach ``merge_jsonl`` both ways: ``dcat git merge-driver``
-    parses three files into three sets of distinct dicts, while
-    ``git_rebase`` and the storage tests hand the same list object to more
-    than one argument, so one dict can be reached as ours *and* theirs. An
-    identity-keyed cache is only correct if those two shapes resolve the
-    same way (dogcat-1sbd).
+    ``merge_jsonl`` is called both ways: ``dcat git merge-driver`` parses three files
+    into three sets of distinct dicts, while ``git_rebase`` and the storage tests pass
+    the same list object as more than one argument, so one dict can be in ours *and*
+    theirs. An identity-keyed cache is only correct if those two shapes resolve the same
+    way (dogcat-1sbd).
     """
 
     def test_aliased_records_merge_like_equal_copies(self) -> None:
@@ -1717,13 +1714,13 @@ class TestTieBreakMemo:
         assert cache(second) == _tie_break_key(second)
 
 
-def _two_branches_into_a_loop() -> tuple[
+def _two_branches_into_a_cycle() -> tuple[
     list[dict[str, Any]], list[dict[str, Any]], list[dict[str, Any]]
 ]:
     """Build base, ours and theirs where each side makes one valid parent change.
 
-    Ours moves A under B, theirs moves B under A. Neither branch holds a
-    loop on its own, and ``dcat update`` accepts both.
+    Ours moves A under B, theirs moves B under A. Neither branch contains a cycle on its
+    own, and ``dcat update`` accepts both.
     """
     early = "2026-01-01T00:00:00+00:00"
     base = [
@@ -1745,57 +1742,57 @@ def _two_branches_into_a_loop() -> tuple[
     return base, ours, theirs
 
 
-def _loop_already_on_ours() -> tuple[
+def _cycle_already_in_ours() -> tuple[
     list[dict[str, Any]], list[dict[str, Any]], list[dict[str, Any]]
 ]:
-    """Build a merge where ours carried the loop in, and theirs adds an issue."""
-    _, ours, theirs = _two_branches_into_a_loop()
+    """Build a merge where the cycle was already in ours, and theirs adds an issue."""
+    _, ours, theirs = _two_branches_into_a_cycle()
     looped = [ours[0], theirs[1]]
     newcomer = _issue_record(id="c", title="C")
     return looped, looped, [*looped, newcomer]
 
 
-class TestParentLoopFromMerge:
-    """Two valid parent changes merge into a loop, and the callers say so.
+class TestParentCycleFromMerge:
+    """Two valid parent changes merge into a cycle, and the callers report it.
 
     The merger keeps both changes; picking one would drop an edit nobody
     asked to lose. (dogcat-3v2f)
     """
 
-    def test_two_valid_branches_merge_into_a_loop(self) -> None:
-        """Neither side holds a loop, the merged result does, both edits kept."""
-        base, ours, theirs = _two_branches_into_a_loop()
+    def test_two_valid_branches_merge_into_a_cycle(self) -> None:
+        """Neither side contains a cycle, the merged result does, both edits kept."""
+        base, ours, theirs = _two_branches_into_a_cycle()
 
         merged = merge_jsonl(base, ours, theirs)
 
-        assert find_parent_loops(ours) == []
-        assert find_parent_loops(theirs) == []
-        (loop,) = find_new_parent_loops(merged, ours, theirs)
+        assert find_parent_cycles_in_records(ours) == []
+        assert find_parent_cycles_in_records(theirs) == []
+        (loop,) = find_new_parent_cycles(merged, ours, theirs)
         assert sorted(loop) == ["test-a", "test-b"]
         parents = {r["id"]: r.get("parent") for r in merged}
         assert parents == {"a": "test-b", "b": "test-a"}
 
-    def test_loop_one_side_already_held_is_not_new(self) -> None:
-        """A loop ours carried in is in the result, but this merge did not make it."""
-        base, ours, theirs = _loop_already_on_ours()
+    def test_cycle_one_side_already_had_is_not_new(self) -> None:
+        """A cycle that was already in ours is in the result, but is not new."""
+        base, ours, theirs = _cycle_already_in_ours()
 
         merged = merge_jsonl(base, ours, theirs)
 
-        assert len(find_parent_loops(merged)) == 1
-        assert find_new_parent_loops(merged, ours, theirs) == []
-        assert find_new_parent_loops(merged, theirs, ours) == []
+        assert len(find_parent_cycles_in_records(merged)) == 1
+        assert find_new_parent_cycles(merged, ours, theirs) == []
+        assert find_new_parent_cycles(merged, theirs, ours) == []
 
     def test_last_record_for_an_id_decides_a_sides_parent(self) -> None:
-        """A side is a log: a later record that clears the parent ends the loop."""
-        _, ours, theirs = _two_branches_into_a_loop()
+        """A side is a log: a later record that clears the parent ends the cycle."""
+        _, ours, theirs = _two_branches_into_a_cycle()
         looped = [ours[0], theirs[1]]
         cleared = _issue_record(id="a", title="A", parent=None)
 
-        assert len(find_parent_loops(looped)) == 1
-        assert find_parent_loops([*looped, cleared]) == []
+        assert len(find_parent_cycles_in_records(looped)) == 1
+        assert find_parent_cycles_in_records([*looped, cleared]) == []
 
-    def test_same_issues_looped_the_other_way_round_is_new(self) -> None:
-        """A loop is its links, not its members: reversed, it is another loop."""
+    def test_same_issues_in_a_reversed_cycle_is_new(self) -> None:
+        """A cycle is its links, not its members: reversed, it is another cycle."""
 
         def side(*links: tuple[str, str]) -> list[dict[str, Any]]:
             return [_issue_record(id=c, parent=f"test-{par}") for c, par in links]
@@ -1803,53 +1800,53 @@ class TestParentLoopFromMerge:
         ours = side(("a", "b"), ("b", "c"), ("c", "a"))
         merged = side(("a", "c"), ("c", "b"), ("b", "a"))
 
-        assert len(find_new_parent_loops(merged, ours, [])) == 1
-        assert find_new_parent_loops(ours, ours, []) == []
+        assert len(find_new_parent_cycles(merged, ours, [])) == 1
+        assert find_new_parent_cycles(ours, ours, []) == []
 
-    def test_no_loop_in_an_ordinary_merge(self) -> None:
-        """A parent chain and a parent outside the records are not loops."""
+    def test_no_cycle_in_an_ordinary_merge(self) -> None:
+        """A parent chain and a parent outside the records are not cycles."""
         records = [
             _issue_record(id="top"),
             _issue_record(id="mid", parent="test-top"),
             _issue_record(id="orphan", parent="test-gone"),
         ]
 
-        assert find_parent_loops(records) == []
+        assert find_parent_cycles_in_records(records) == []
 
     def test_only_issue_records_are_read(self) -> None:
-        """Other kinds are skipped, and a non-string parent is no parent."""
+        """Other record types are skipped, and a non-string parent is no parent."""
         records: list[dict[str, Any]] = [
             _issue_record(id="a", parent=["test-a"]),
             {"record_type": "event", "issue_id": "test-a", "parent": "test-a"},
             {"record_type": "from_a_newer_dcat", "id": "a", "parent": "test-a"},
         ]
 
-        assert find_parent_loops(records) == []
+        assert find_parent_cycles_in_records(records) == []
 
     def test_unknown_kind_is_not_warned_about_twice(
         self, caplog: pytest.LogCaptureFixture
     ) -> None:
-        """The loop check adds no second unknown-kind warning to a merge."""
+        """The cycle check adds no second unknown-record-type warning to a merge."""
         records = [{"record_type": "from_a_newer_dcat", "id": "a"}]
 
         with caplog.at_level(logging.WARNING):
-            find_parent_loops(records)
+            find_parent_cycles_in_records(records)
 
         assert caplog.messages == []
 
-    def test_description_names_the_loop_and_the_fix(self) -> None:
-        """The rendered line closes the loop and gives a runnable command."""
-        text = describe_parent_loop(["test-a", "test-b"])
+    def test_description_names_the_cycle_and_the_fix(self) -> None:
+        """The rendered line closes the cycle and gives a runnable command."""
+        text = describe_parent_cycle(["test-a", "test-b"])
 
         assert "test-a -> test-b -> test-a" in text
         assert 'dcat update test-a --parent ""' in text
 
     def _write_sides(self, tmp_path: Path, *, loop: str) -> tuple[Path, Path, Path]:
-        base_records, ours_records, theirs_records = _two_branches_into_a_loop()
+        base_records, ours_records, theirs_records = _two_branches_into_a_cycle()
         if loop == "none":
             theirs_records = base_records
         elif loop == "already on ours":
-            base_records, ours_records, theirs_records = _loop_already_on_ours()
+            base_records, ours_records, theirs_records = _cycle_already_in_ours()
         paths = (
             tmp_path / "base.jsonl",
             tmp_path / "ours.jsonl",
@@ -1864,7 +1861,7 @@ class TestParentLoopFromMerge:
     def test_merge_driver_warns_and_still_exits_zero(
         self, tmp_path: Path, caplog: pytest.LogCaptureFixture
     ) -> None:
-        """The driver writes the merge as it resolved and names the loop."""
+        """The driver writes the merge as it resolved and names the cycle."""
         from typer.testing import CliRunner
 
         from dogcat.cli import app
@@ -1882,12 +1879,12 @@ class TestParentLoopFromMerge:
             "a": "test-b",
             "b": "test-a",
         }
-        (warning,) = [m for m in caplog.messages if "parent loop" in m]
+        (warning,) = [m for m in caplog.messages if "parent cycle" in m]
         assert "test-a" in warning
         assert "test-b" in warning
         assert "--parent" in warning
 
-    def test_merge_driver_is_silent_without_a_loop(
+    def test_merge_driver_logs_no_warning_without_a_cycle(
         self, tmp_path: Path, caplog: pytest.LogCaptureFixture
     ) -> None:
         """An ordinary parent change merges with no warning."""
@@ -1905,10 +1902,10 @@ class TestParentLoopFromMerge:
         assert result.exit_code == 0
         assert caplog.messages == []
 
-    def test_merge_driver_is_silent_about_a_loop_it_did_not_make(
+    def test_merge_driver_logs_no_warning_about_a_cycle_it_did_not_make(
         self, tmp_path: Path, caplog: pytest.LogCaptureFixture
     ) -> None:
-        """A loop ours already held merges through without a warning."""
+        """A cycle that was already in ours is merged without a warning."""
         from typer.testing import CliRunner
 
         from dogcat.cli import app
@@ -1922,5 +1919,5 @@ class TestParentLoopFromMerge:
 
         assert result.exit_code == 0
         written = [orjson.loads(ln) for ln in ours.read_bytes().splitlines() if ln]
-        assert len(find_parent_loops(written)) == 1
+        assert len(find_parent_cycles_in_records(written)) == 1
         assert caplog.messages == []

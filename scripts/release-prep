@@ -114,9 +114,9 @@ else
 fi
 
 if [[ "$REUSING_BRANCH" == true ]]; then
-    # If main has new commits the release branch doesn't include, hard-reset
-    # the branch to main so any fixes that landed since the previous RC are
-    # picked up. The changelog stamp gets re-created below.
+    # If main has new commits the release branch doesn't include, hard-reset the branch
+    # to main so any fixes committed to main since the previous RC are included. The
+    # changelog stamp gets re-created below.
     NEW_ON_MAIN=$(git -C "$WORKTREE_DIR" rev-list --count "HEAD..main")
     if [[ "$NEW_ON_MAIN" -gt 0 ]]; then
         info "Syncing ${BRANCH} to main (${NEW_ON_MAIN} new commit(s) since previous RC)"
@@ -143,10 +143,10 @@ if [[ -n "$EXISTING_TAG" ]]; then
     warn "HEAD already tagged as ${EXISTING_TAG} — nothing changed, skipping tag."
     RC_TAG="$EXISTING_TAG"
 else
-    # Tag, then push the branch and the tag as separate commands. Sending
-    # both with `push --tags` publishes the tag even when the branch ref is
-    # rejected, which strands an RC tag on a commit no branch reaches and
-    # fires the RC release workflow against it.
+    # Tag, then push the branch and the tag as separate commands. Sending both with
+    # `push --tags` publishes the tag even when the branch ref is rejected, which leaves
+    # an RC tag on a commit that is not on any branch and starts the RC release workflow
+    # for it.
     git -C "$WORKTREE_DIR" tag -a "${RC_TAG}" -m "Release candidate ${RC_TAG}"
     PUSH_ARGS=(-u origin "${BRANCH}")
     [[ "$NEEDS_FORCE_PUSH" == true ]] && PUSH_ARGS=(--force-with-lease "${PUSH_ARGS[@]}")

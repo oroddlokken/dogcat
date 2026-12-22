@@ -1,4 +1,4 @@
-"""Tests for Dogcat CLI commands."""
+"""Tests for dcat CLI commands."""
 
 import json
 from pathlib import Path
@@ -187,8 +187,8 @@ class TestCLIShow:
         assert "Children:" in result.stdout
         assert "Child issue 1" in result.stdout
         assert "Child issue 2" in result.stdout
-        # Children should use rich formatting with status emoji and type
-        assert "●" in result.stdout  # open status emoji
+        # Children should use rich formatting with status symbol and type
+        assert "●" in result.stdout  # open status symbol
         assert "[task]" in result.stdout  # default type
 
     def test_show_multiple_ids_renders_each(self, tmp_path: Path) -> None:
@@ -216,7 +216,7 @@ class TestCLIShow:
         assert result.exit_code == 0
         assert "First issue" in result.stdout
         assert "Second issue" in result.stdout
-        # Separator carries the ID of the next issue
+        # Separator contains the ID of the next issue
         assert second_full in result.stdout
         assert "─" in result.stdout
         # First issue body comes before the second
@@ -687,7 +687,7 @@ class TestCLIShow:
         storage = get_storage(str(dogcats_dir))
         issue = storage.get(f"{created['namespace']}-{created['id']}")
         assert issue is not None
-        issue.id = "nosuch"  # point at an ID the event log has never seen
+        issue.id = "nosuch"  # point at an ID that has no records in the event log
 
         events = _read_events_by_issue(storage).get(issue.full_id, [])
         assert "No events recorded" in _render_issue_history(issue, events)
@@ -876,7 +876,7 @@ class TestShowSharedWork:
         self,
         tmp_path: Path,
     ) -> None:
-        """Grouping by issue must not leak one issue's events into another."""
+        """Grouping by issue must not list one issue's events under another."""
         dogcats_dir = tmp_path / ".dogcats"
         parent_ids = self._seed_parents(dogcats_dir, 2)
         runner.invoke(

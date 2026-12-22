@@ -20,13 +20,12 @@ from ._list_options import (
 
 
 def _warn_if_shadowing_global_store() -> None:
-    """Warn when creating a store here would shadow the global fallback.
+    """Warn when creating a store here would hide the global default store.
 
-    A directory with no walk-up store resolves to the global
-    ``default_storage``; its issues live there. A new local store takes
-    precedence for every dcat command in this subtree, so ``dcat list``
-    suddenly shows an empty database while the issues stay in the
-    shared store.
+    A directory with no walk-up store resolves to the global ``default_storage``; its
+    issues are stored there. A new local store takes precedence for every dcat command
+    in this subtree, so ``dcat list`` suddenly shows an empty store while the issues
+    stay in the shared store.
     """
     from dogcat.global_config import load_global_config
 
@@ -40,7 +39,7 @@ def _warn_if_shadowing_global_store() -> None:
     typer.echo(
         f"Warning: this directory currently resolves to the global "
         f"default_storage at {cfg.default_storage}. The new local store "
-        f"will take precedence here, and issues in the global store will "
+        f"will take precedence here, and issues in the global default store will "
         f"no longer be visible from this directory. To keep using the "
         f"shared store instead, run: "
         f"dcat init --use-existing-folder {cfg.default_storage}",
@@ -95,19 +94,19 @@ def register(app: typer.Typer) -> None:
         use_existing: str | None = typer.Option(
             None,
             "--use-existing-folder",
-            help="Link to an existing .dogcats directory (creates .dogcatrc)",
+            help="Use an existing .dogcats directory (writes its path to .dogcatrc)",
         ),
         no_git: bool = typer.Option(
             False,
             "--no-git",
             help=(
-                "Disable git tracking"
-                " (sets git_tracking=false, adds .dogcats/ to .gitignore)"
+                "Add .dogcats/ to .gitignore and disable dcat's git checks"
+                " (sets git_tracking=false)"
             ),
         ),
         json_output: JsonOpt = False,
     ) -> None:
-        """Initialize a new Dogcat repository.
+        """Create a dogcat store in the current directory.
 
         If --namespace is not specified, the namespace is auto-detected from
         the directory name (e.g., folder 'myproject' -> namespace 'myproject').
@@ -116,8 +115,8 @@ def register(app: typer.Typer) -> None:
         This creates a .dogcatrc file in the current directory pointing to the
         specified path.
 
-        Use --use-existing-folder to link to an existing .dogcats directory
-        without reinitializing it. Only creates the .dogcatrc file.
+        Use --use-existing-folder to use an existing .dogcats directory without
+        reinitializing it. Only creates the .dogcatrc file.
         """
         set_json(json_output)
         if use_existing is not None and external_dir is not None:
@@ -132,20 +131,20 @@ def register(app: typer.Typer) -> None:
             issues_file = existing_path / "issues.jsonl"
             if not issues_file.exists():
                 echo_error(
-                    f"not a valid dogcat directory "
-                    f"(missing issues.jsonl): {existing_path}"
+                    f"not a dogcat store (missing issues.jsonl): {existing_path}"
                 )
                 raise SystemExit(1)
             rc_path = Path.cwd() / DOGCATRC_FILENAME
             rc_path.write_text(f"{use_existing}\n")
             typer.echo(
-                f"\n✓ Linked to existing dogcat store at {use_existing} (via {rc_path})"
+                f"\n✓ Using existing dogcat store at {use_existing}"
+                f" (path written to {rc_path})"
             )
             return
 
-        # Both the default .dogcats and a --dir .dogcatrc land in cwd's
-        # resolution path; check before anything is written, while the
-        # walk-up still reflects the pre-init state.
+        # Both the default .dogcats and a --dir .dogcatrc are in cwd's resolution path;
+        # check before anything is written, while the walk-up still reflects the
+        # pre-init state.
         creates_store_here = (
             external_dir is not None or Path(dogcats_dir).resolve().parent == Path.cwd()
         )
@@ -177,7 +176,7 @@ def register(app: typer.Typer) -> None:
             # Auto-detect from directory name using the canonical slug
             # resolver, so init and the config / global-config fallback
             # resolvers never derive two different namespaces from the same
-            # directory (e.g. a non-ASCII name like "Aeroprosjekt"). The
+            # directory (e.g. a non-ASCII name like "Ærøprosjekt"). The
             # inline isalnum()/strip sanitizer skipped NFKD transliteration
             # and accepted non-ASCII letters.
             project_dir = dogcats_path.resolve().parent
@@ -190,7 +189,7 @@ def register(app: typer.Typer) -> None:
         set_namespace(dogcats_dir, namespace)
         typer.echo(f"✓ Set namespace: {namespace}")
 
-        # Always add config.local.toml to .gitignore (machine-specific settings)
+        # Always add config.local.toml to .gitignore (local config)
         _ensure_gitignore_entry(
             ".dogcats/config.local.toml",
             quiet=False,
@@ -206,7 +205,7 @@ def register(app: typer.Typer) -> None:
             config = load_shared_config(dogcats_dir)
             config.git_tracking = False
             save_config(dogcats_dir, config)
-            typer.echo("✓ Disabled git tracking (git_tracking = false)")
+            typer.echo("✓ Disabled git checks (git_tracking = false)")
 
             _ensure_gitignore_entry(".dogcats/", quiet=False)
 
@@ -220,5 +219,5 @@ def register(app: typer.Typer) -> None:
         else:
             typer.echo(f"\n✓ Dogcat store initialized in {dogcats_dir}")
             typer.echo(
-                f"  Issues will be named: {namespace}-<hash> (e.g., {namespace}-a3f2)"
+                f"  Issue IDs will be: {namespace}-<hash> (e.g., {namespace}-a3f2)"
             )

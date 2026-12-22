@@ -4,7 +4,7 @@ Both :class:`dogcat.storage.JSONLStorage` and :class:`dogcat.inbox.InboxStorage`
 need to map a partial id (e.g. ``"3hup"`` or ``"dogcat-inbox-4kzj"``) to a full
 id from a known set. The algorithm is identical:
 
-1. exact match wins,
+1. an exact match is returned,
 2. then any id whose suffix or hash-segment matches the input,
 3. >1 match raises with a unified ambiguity message.
 
@@ -26,8 +26,8 @@ if TYPE_CHECKING:
 TRAILING_PUNCTUATION = ":.,;!?)]}'\""
 """Characters stripped from the end of a partial id before matching.
 
-An id copied out of a terminal pane or a sentence picks up whatever followed
-it. Generated ids are base36 joined to a namespace by hyphens (see
+An id copied out of a terminal pane or a sentence can include the characters that
+followed it. Generated ids are base36 joined to a namespace by hyphens (see
 :func:`dogcat.idgen.generate_hash_id`), so none of these can end a real id and
 stripping them cannot shadow a match. Hyphen is deliberately absent — it
 separates namespace from hash.
@@ -43,7 +43,7 @@ def resolve_partial_id(
     """Resolve ``partial_id`` against ``ids``.
 
     Args:
-        partial_id: Full or partial id (suffix or short hash). Trailing
+        partial_id: Full or partial id (the hash or its last characters). Trailing
             punctuation is stripped — see :data:`TRAILING_PUNCTUATION`.
         ids: All candidate full ids.
         kind: Plural noun used in the ambiguity error (e.g. ``"issues"``,

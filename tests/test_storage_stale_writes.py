@@ -1,6 +1,6 @@
 """A long-lived JSONLStorage must not write back state other processes changed.
 
-The TUI and web UI hold one storage instance for their whole life. Before
+The TUI and web UI use one storage instance for as long as they run. Before
 dogcat-8cg1 every mutation computed its record from the memory loaded at
 start (or last refresh) and appended it, so a field another process had
 changed since was written back stale. Each test here opens two instances on
@@ -75,10 +75,10 @@ class TestStaleInstanceKeepsExternalChanges:
         assert [c.text for c in issue.comments] == ["hi"]
         assert issue.priority == 4
 
-    def test_update_does_not_revive_external_tombstone(
+    def test_update_keeps_external_tombstone(
         self, pair: tuple[JSONLStorage, JSONLStorage], temp_dogcats_dir: Path
     ) -> None:
-        """Update does not revive external tombstone."""
+        """Update does not undo an external deletion."""
         stale, other = pair
         other.delete("t-a", reason="dup")
 
@@ -114,22 +114,22 @@ class TestStaleInstanceKeepsExternalChanges:
 
         assert _open(temp_dogcats_dir).all_dependencies == []
 
-    def test_parent_loop_check_sees_external_parent(
+    def test_parent_cycle_check_reads_external_parent(
         self, pair: tuple[JSONLStorage, JSONLStorage], temp_dogcats_dir: Path
     ) -> None:
-        """Parent loop check sees external parent."""
+        """The parent-cycle check includes a parent set by another process."""
         stale, other = pair
         other.update("t-a", {"parent": "t-b"})
 
-        with pytest.raises(ValueError, match="parent loop"):
+        with pytest.raises(ValueError, match="parent cycle"):
             stale.update("t-b", {"parent": "t-a"})
 
         assert _on_disk(temp_dogcats_dir, "t-b").parent is None
 
-    def test_reopen_sees_external_close(
+    def test_reopen_reads_external_close(
         self, pair: tuple[JSONLStorage, JSONLStorage], temp_dogcats_dir: Path
     ) -> None:
-        """Reopen sees external close."""
+        """Reopen works on an issue closed by another process."""
         stale, other = pair
         other.close("t-a")
 
@@ -137,10 +137,10 @@ class TestStaleInstanceKeepsExternalChanges:
 
         assert _on_disk(temp_dogcats_dir, "t-a").status == Status.OPEN
 
-    def test_create_sees_externally_created_id(
+    def test_create_reads_externally_created_id(
         self, pair: tuple[JSONLStorage, JSONLStorage]
     ) -> None:
-        """Create sees externally created id."""
+        """Create rejects an id already created by another process."""
         stale, other = pair
         other.create(Issue(id="c", namespace="t", title="C"))
 
@@ -165,7 +165,7 @@ class TestStaleInstanceKeepsExternalChanges:
 
 
 class TestStaleCompaction:
-    """A corrupt-line rewrite works from the file, never from stale memory."""
+    """A rewrite after a malformed line works from the file, never from stale memory."""
 
     def test_malformed_line_rewrite_keeps_external_create(
         self, temp_dogcats_dir: Path
@@ -295,7 +295,7 @@ def storage(temp_dogcats_dir: Path) -> JSONLStorage:
 
 
 class TestUnknownStatusInEvents:
-    """Events keep the raw string of a status this dcat does not know."""
+    """Events keep the raw string of a status this dcat does not recognize."""
 
     def test_close_event_records_raw_old_status(self, temp_dogcats_dir: Path) -> None:
         """Close of a 'paused' issue records 'paused' as the old status."""
@@ -319,7 +319,7 @@ class TestUnknownStatusInEvents:
     def test_remove_dependencies_keeps_other_unknown_type(
         self, temp_dogcats_dir: Path
     ) -> None:
-        """Removing one unknown-typed edge leaves a different unknown type."""
+        """Removing a dependency of one unknown type leaves a different unknown type."""
         seed = _open(temp_dogcats_dir)
         seed.create(Issue(id="a", namespace="t", title="A"))
         seed.create(Issue(id="b", namespace="t", title="B"))

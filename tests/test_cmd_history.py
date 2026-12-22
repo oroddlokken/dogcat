@@ -146,7 +146,7 @@ class TestHistoryStorageLoad:
         tmp_path: Path,
         monkeypatch: pytest.MonkeyPatch,
     ) -> None:
-        """Every event carries a title, so the timeline needs no store.
+        """Every event has a title, so the history is printed without loading the store.
 
         Reading the log is the whole command here; parsing issues.jsonl a
         second time to fill in titles that are already there was the cost

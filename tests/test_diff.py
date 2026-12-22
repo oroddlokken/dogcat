@@ -1,9 +1,8 @@
 """Direct tests for ``dogcat._diff`` normalization and change-tracking.
 
 The functions in :mod:`dogcat._diff` are the canonical rule used by
-storage, inbox, validate, and the diff CLI. Regressions to the diff
-semantics could pass every end-to-end test while quietly corrupting the
-event log. (dogcat-4skc)
+storage, inbox, validate, and the diff CLI. Regressions to the diff semantics could pass
+every end-to-end test while writing wrong events to the event log. (dogcat-4skc)
 """
 
 from __future__ import annotations
@@ -67,7 +66,7 @@ class TestFieldValue:
         assert field_value(Status.OPEN) == field_value("open")
 
     def test_object_with_value_attribute_is_unwrapped(self) -> None:
-        """Any object exposing ``.value`` is treated as enum-like.
+        """Any object that has ``.value`` is treated as enum-like.
 
         Documents the duck-typing rule — a regression that adds an
         explicit ``isinstance(Enum)`` check would change semantics for
@@ -89,7 +88,7 @@ class TestTrackedChanges:
         assert tracked_changes({}, {}, ["title"]) == {}
 
     def test_returns_only_tracked_fields(self) -> None:
-        """Untracked fields are not surfaced even when they differ."""
+        """Untracked fields are not included in the diff even when they differ."""
         old = {"title": "old", "priority": 2, "ignored": "a"}
         new = {"title": "new", "priority": 2, "ignored": "b"}
         changes = tracked_changes(old, new, ["title", "priority"])

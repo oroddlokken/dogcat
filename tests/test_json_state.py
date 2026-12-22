@@ -1,10 +1,9 @@
 """Direct tests for the JSON-output flag and ``echo_error`` formatting.
 
-The module is a process-wide singleton: a missed reset between
-invocations leaks JSON mode into the next test (or worse, into a real
-CLI run that didn't pass ``--json``). The stickiness rule (subcommand
-``set_json(False)`` does NOT downgrade after a global ``True``) is
-subtle and shapes every command's --json behaviour. (dogcat-r58w)
+The module is a process-wide singleton: a missed reset between invocations leaves JSON
+mode on for the next test (or worse, for a real CLI run that didn't pass ``--json``).
+The stickiness rule (subcommand ``set_json(False)`` does NOT downgrade after a global
+``True``) is subtle and affects every command's --json behaviour. (dogcat-r58w)
 """
 
 from __future__ import annotations
@@ -25,9 +24,9 @@ if TYPE_CHECKING:
 def _isolate_json_state() -> Generator[None, None, None]:
     """Reset the module-global flag before AND after each test.
 
-    Without an explicit reset, leakage from another test would mask
-    set_json/reset_json bugs (a "passing" test could be reading state
-    set by an earlier test).
+    Without an explicit reset, a flag left set by another test would hide
+    set_json/reset_json bugs (a "passing" test could be reading state set by an earlier
+    test).
     """
     reset_json()
     yield
@@ -112,6 +111,6 @@ class TestStateIsolation:
         set_json(True)
         assert is_json() is True
 
-    def test_second_test_sees_clean_state(self) -> None:
+    def test_second_test_starts_with_clean_state(self) -> None:
         """If the fixture didn't reset, this would inherit ``True``."""
         assert is_json() is False

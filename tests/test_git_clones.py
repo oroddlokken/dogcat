@@ -160,10 +160,9 @@ class TestFreshCloneWithoutMergeDriver:
         """Without the merge driver, a concurrent-edit merge corrupts or conflicts.
 
         Documents the dogcat-453x failure mode: two branches both edit
-        .dogcats/issues.jsonl, merge with default text driver. Either git
-        flags a conflict (visible) or it auto-merges (silent). Either way,
-        `dcat git check` must still flag the missing driver as the root
-        cause so the user can recover.
+        .dogcats/issues.jsonl, merge with default text driver. Either git reports a
+        conflict or it auto-merges without reporting one. Either way, `dcat git check`
+        must still flag the missing driver as the root cause so the user can recover.
         """
         from typer.testing import CliRunner
 
@@ -193,8 +192,8 @@ class TestFreshCloneWithoutMergeDriver:
 
         # Failure mode is one of:
         # - merge reports conflict (returncode != 0, conflict markers in file)
-        # - merge auto-merged silently (returncode 0, file may have logical
-        #   inconsistency but no markers)
+        # - merge auto-merged without reporting a conflict (returncode 0, file
+        #   may have logical inconsistency but no markers)
         # The test of dogcat-453x is that the user can find the root cause.
         merged_jsonl = (repo.dogcats_dir / "issues.jsonl").read_text()
         if result_b.returncode != 0:
@@ -203,8 +202,8 @@ class TestFreshCloneWithoutMergeDriver:
             )
             repo.git("merge", "--abort", check=False)
 
-        # `dcat git check` must surface the missing driver regardless of
-        # which branch of the failure mode the user landed in.
+        # `dcat git check` must report the missing driver regardless of which of the two
+        # failures occurred.
         monkeypatch.chdir(repo.path)
         stdout = CliRunner().invoke(app, ["git", "check"]).stdout
         assert "merge driver is not configured" in stdout.lower(), (

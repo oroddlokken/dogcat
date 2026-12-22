@@ -1,12 +1,12 @@
-"""Optional user-global hook that vets records before dcat writes them.
+"""Optional hook, set in the global config, that validates records before a write.
 
 ``pre_write_hook`` in the global config (``~/.config/dogcat/config.toml``)
 names a shell command. Before any record is appended to ``issues.jsonl`` or
 ``inbox.jsonl`` the command runs with the JSONL lines about to be written on
-stdin. Exit 0 lets the write through; anything else aborts it and nothing
-reaches disk. The hook's stderr reaches the user so it can say why it
-refused; its stdout is discarded. This can enforce user-defined validation
-or policy, for example secret scanning::
+stdin. Exit 0 allows the write; anything else rejects it and nothing is written to disk.
+The hook's stderr is printed in the error message so it can say why it rejected the
+write; its stdout is discarded. This can run user-defined validation, for example
+secret scanning::
 
     pre_write_hook = "gitleaks stdin --no-banner --redact"
 
@@ -14,8 +14,8 @@ The hook is read from the global config only, never from a store's
 ``config.toml``: a store is often a checked-out repo, and a command in a
 file someone else committed would run on every ``dcat create``.
 
-The hook fails closed. A command that cannot start, times out or crashes
-rejects the write, so configured validation cannot silently stop running.
+The hook fails closed. A command that cannot start, times out or crashes rejects the
+write, so configured validation cannot stop running without an error.
 """
 
 from __future__ import annotations
@@ -35,7 +35,7 @@ from dogcat.models import strip_control_bytes
 if TYPE_CHECKING:
     from pathlib import Path
 
-# Bound a hung hook so it cannot wedge every write.
+# Bound a hung hook so it cannot block every write.
 HOOK_TIMEOUT_SECS = 30.0
 HOOK_STDERR_LIMIT = 4096
 
@@ -54,7 +54,7 @@ HOOK_TARGET_ENV_VAR = "DCAT_WRITE_TARGET"
 
 
 class WriteHookRejectedError(ValueError):
-    """The ``pre_write_hook`` refused the write, or could not be run.
+    """The ``pre_write_hook`` rejected the write, or could not be run.
 
     A ``ValueError`` so the CLI commands' existing ``except ValueError``
     branches print it as an ordinary error and exit 1.
@@ -64,7 +64,7 @@ class WriteHookRejectedError(ValueError):
 def _exchange(
     process: subprocess.Popen[bytes], payload: bytes, stderr: bytearray
 ) -> None:
-    """Feed stdin and drain stderr, keeping one extra byte to detect truncation."""
+    """Write stdin and read stderr, keeping one extra byte to detect truncation."""
     assert process.stdin is not None  # noqa: S101  # Popen uses PIPE below
     assert process.stderr is not None  # noqa: S101  # Popen uses PIPE below
     deadline = time.monotonic() + HOOK_TIMEOUT_SECS

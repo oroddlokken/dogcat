@@ -41,53 +41,53 @@ _RETRY_ATTEMPTS = 3
 _RETRY_DELAY_MS = 50  # milliseconds between retries
 
 # Recent-event window kept by StreamWatcher. `dcat stream` runs for days in an
-# agent-heavy setup and every event carries a full per-field changes dict, so an
-# unbounded list retains the whole session's payloads for a reader that does not
-# exist — the streaming path prints each event as it arrives (dogcat-44ry).
+# agent-heavy setup and every event contains a full per-field changes dict, so an
+# unbounded list retains the whole session's payloads for a reader that does not exist —
+# the streaming path prints each event as it arrives (dogcat-44ry).
 _RECENT_EVENTS_MAXLEN = 100
 
 
 # FieldChange is the canonical dataclass for per-field change records.
-# Defined in event_log.py so non-streaming callers (storage, inbox) can use
-# it without dragging in watchdog. Re-exported here to keep existing imports
-# (`from dogcat.stream import FieldChange`) working.
+# Defined in event_log.py so non-streaming callers (storage, inbox) can use it without
+# importing watchdog. Re-exported here to keep existing imports (`from dogcat.stream
+# import FieldChange`) working.
 from dogcat.event_log import FieldChange  # noqa: E402
 
 
-def _order_touched(
-    touched: dict[str, Any],
+def _order_changed(
+    changed_records: dict[str, Any],
     state: dict[str, Any],
     rank: dict[str, int],
 ) -> dict[str, Any]:
-    """Re-key `touched` into the order a whole-state diff would emit.
+    """Re-key `changed_records` into the order a whole-state diff would emit.
 
     Before dogcat-3h90 the diff ran over `dict(current_state)` merged with
     the appended records, so events came out in the state's first-insertion
-    order, with records new in this batch last. Consumers read `dcat stream`
-    as a feed, so that order is part of the output contract even though the
-    payloads carry the same fields either way.
+    order, with records new in this batch last. Consumers read `dcat stream` as a feed,
+    so that order is part of the output contract even though the payloads contain the
+    same fields either way.
 
-    `rank` holds each known id's position in that first-insertion order, which
-    keeps this O(changed log changed) — reading the order back off `state`
-    would put store-sized work back on every filesystem event.
+    `rank` contains each known id's position in that first-insertion order, which keeps
+    this O(changed log changed) — reading the order back off `state` would make every
+    filesystem event cost work proportional to the store.
 
     Args:
-        touched: Records the appended bytes rewrote, in file order
+        changed_records: Records the appended bytes rewrote, in file order
         state: Current state, keyed by full id
         rank: First-insertion position of every id in `state`
 
     Returns:
         The same mapping, re-keyed into emission order
     """
-    known = [record_id for record_id in touched if record_id in state]
-    fresh = [record_id for record_id in touched if record_id not in state]
+    known = [record_id for record_id in changed_records if record_id in state]
+    fresh = [record_id for record_id in changed_records if record_id not in state]
     known.sort(key=rank.__getitem__)
-    return {record_id: touched[record_id] for record_id in (*known, *fresh)}
+    return {record_id: changed_records[record_id] for record_id in (*known, *fresh)}
 
 
 @dataclass
 class StreamEvent:
-    """An event representing a change to an issue."""
+    """A change to an issue."""
 
     # Issue events use bare names: "created", "updated", "closed", "deleted",
     # "reopened". Proposal events use "proposal_" prefix: "proposal_created",
@@ -156,7 +156,7 @@ class StreamEmitter(FileSystemEventHandler):
         """Re-record the first-insertion order of `current_state`.
 
         Runs wherever `current_state` is replaced wholesale rather than
-        updated in place; `_order_touched` reads the result.
+        updated in place; `_order_changed` reads the result.
         """
         self._rank = {
             record_id: position for position, record_id in enumerate(self.current_state)
@@ -174,7 +174,7 @@ class StreamEmitter(FileSystemEventHandler):
             new_state: Current state (issue_id -> issue_dict)
 
         Returns:
-            List of events representing the changes
+            List of events, one per change
         """
         events: list[StreamEvent] = []
         now = datetime.now().astimezone()
@@ -291,11 +291,11 @@ class StreamEmitter(FileSystemEventHandler):
         if current_size == self._file_position:
             return
 
-        # Try incremental parse of only the new bytes. `touched` holds just the
-        # issues the appended lines rewrote, so the diff below costs one
+        # Try incremental parse of only the new bytes. `changed_records` contains just
+        # the issues the appended lines rewrote, so the diff below costs one
         # comparison per changed record instead of one per record in the store
         # (dogcat-3h90).
-        touched: dict[str, Any] = {}
+        changed_records: dict[str, Any] = {}
         last_error = None
 
         for attempt in range(_RETRY_ATTEMPTS):
@@ -304,7 +304,7 @@ class StreamEmitter(FileSystemEventHandler):
                     f.seek(self._file_position)
                     new_bytes = f.read()
 
-                touched = {}
+                changed_records = {}
                 for raw_line in new_bytes.splitlines():
                     line = raw_line.strip()
                     if not line:
@@ -314,7 +314,7 @@ class StreamEmitter(FileSystemEventHandler):
                     rtype = classify_record(data)
                     if rtype == "issue":
                         issue = dict_to_issue(data)
-                        touched[issue.full_id] = issue_to_dict(issue)
+                        changed_records[issue.full_id] = issue_to_dict(issue)
 
                 self._file_position = current_size
                 last_error = None
@@ -333,7 +333,7 @@ class StreamEmitter(FileSystemEventHandler):
         # this path: the old side is the touched IDs already known, and the
         # delete branch of _compute_diff never fires. Removals arrive as a
         # shrunken file and go through _full_reload.
-        ordered = _order_touched(touched, self.current_state, self._rank)
+        ordered = _order_changed(changed_records, self.current_state, self._rank)
         old_subset = {
             issue_id: self.current_state[issue_id]
             for issue_id in ordered
@@ -557,7 +557,7 @@ class InboxStreamEmitter(FileSystemEventHandler):
             self._full_reload()
             return
 
-        ordered = _order_touched(touched, self.current_state, self._rank)
+        ordered = _order_changed(touched, self.current_state, self._rank)
         old_subset = {
             prop_id: self.current_state[prop_id]
             for prop_id in ordered

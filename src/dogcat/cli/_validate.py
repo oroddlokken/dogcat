@@ -42,7 +42,7 @@ class ValidationError:
 class ConcurrentFieldDiff:
     """A field-level diff across the two sides of a merge.
 
-    ``base`` is the field's value at the merge base; ``branch_1`` and
+    ``base`` is the field's value in the common ancestor; ``branch_1`` and
     ``branch_2`` are the conflicting parent-side values.
     """
 
@@ -256,7 +256,7 @@ def validate_references(
     """Validate referential integrity of the resolved store state.
 
     The log is append-only: issue records supersede earlier ones
-    (last-write-wins by full id) and dependency records replay
+    (the last record for a full id is used) and dependency records replay
     ``add``/``remove`` ops. Reference checks therefore run on the
     *resolved* state only — a superseded record's parent legitimately goes
     stale when the referenced issue is later pruned or renamed, and the
@@ -266,7 +266,7 @@ def validate_references(
     """
     errors: list[ValidationError] = []
 
-    # Resolve issue records last-write-wins, mirroring JSONLStorage._load
+    # Keep the last record for each issue id, mirroring JSONLStorage._load
     resolved_issues: dict[str, dict[str, Any]] = {}
     for record in records:
         if classify_record(record) == "issue":
@@ -288,9 +288,9 @@ def validate_references(
                 ),
             )
 
-    # Parent loops: nothing in the store format prevents one (a merge, a
-    # hand edit, a store from before ``update`` refused them), and every
-    # walk up the parent chain must then stop on it, so report each loop.
+    # Parent cycles: nothing in the store format prevents one (a merge, a hand edit, a
+    # store from before ``update`` refused them), and every walk up the parent chain
+    # must then stop on it, so report each cycle.
     parent_of = {
         full_id: record.get("parent") for full_id, record in resolved_issues.items()
     }
@@ -298,7 +298,7 @@ def validate_references(
         ValidationError(
             level="error",
             message=(
-                "Parent loop: "
+                "Parent cycle: "
                 + " -> ".join([*cycle, cycle[0]])
                 + f" (fix with 'dcat update {cycle[0]} --parent \"\"')"
             ),
@@ -345,7 +345,7 @@ def validate_references(
         if issue_id and depends_on:
             dep_graph.setdefault(issue_id, set()).add(depends_on)
 
-    # Check for circular dependencies (DFS)
+    # Check for dependency cycles (DFS)
     errors.extend(_detect_cycles(dep_graph))
 
     # Check event references
@@ -442,10 +442,10 @@ def validate_inbox_jsonl(path: Path) -> list[ValidationError]:
 def _detect_cycles(
     graph: dict[str, set[str]],
 ) -> list[ValidationError]:
-    """Detect circular dependencies using iterative DFS.
+    """Detect dependency cycles using iterative DFS.
 
-    Iterative — recursive form blew Python's frame limit on a 1001-deep
-    chain. Uses explicit ``(node, neighbor_iter)`` frames.
+    Iterative — a recursive version exceeded Python's frame limit on a 1001-deep chain.
+    Uses explicit ``(node, neighbor_iter)`` frames.
     """
     errors: list[ValidationError] = []
     visited: set[str] = set()
@@ -474,7 +474,7 @@ def _detect_cycles(
                 errors.append(
                     ValidationError(
                         level="error",
-                        message=f"Circular dependency detected: {' -> '.join(cycle)}",
+                        message=f"Dependency cycle detected: {' -> '.join(cycle)}",
                     ),
                 )
             elif neighbor not in visited:
@@ -536,12 +536,11 @@ def detect_concurrent_edits(
     Returns a list of warning dicts. Every warning has ``level`` and
     ``message``; beyond that there are two shapes:
 
-    - Concurrent-edit warnings also carry ``issue_id`` and ``fields`` (a
-      field-name → per-side diff mapping).
-    - The single ref-load-failure warning carries ``failed_refs`` (a list
-      of ``{role, ref}``) instead of ``fields`` — emitted when the storage
-      file could not be read at base/parent_1/parent_2, meaning detection
-      was skipped rather than clean.
+    - Concurrent-edit warnings also have ``issue_id`` and ``fields`` (a field-name →
+      per-side diff mapping).
+    - The single ref-load-failure warning has ``failed_refs`` (a list of ``{role,
+      ref}``) instead of ``fields`` — emitted when the store file could not be read at
+      base/parent_1/parent_2, meaning detection was skipped rather than clean.
     """
     import dogcat.git as git_helpers
 
@@ -563,9 +562,9 @@ def detect_concurrent_edits(
 
     # Load issue states at each ref. ``None`` means the ref itself loaded
     # but the storage file couldn't be read (missing path at that ref, git
-    # error, permission denied). Returning [] in that case used to look
-    # like ``no concurrent edits`` while actually meaning ``we have no
-    # idea`` — surface the integrity gap as a warning instead.
+    # error, permission denied). Returning [] in that case used to look like ``no
+    # concurrent edits`` while actually meaning ``we have no idea`` — return a warning
+    # that names the unread refs instead.
     base_issues = _load_issues_at_ref(base, storage_rel, work_dir)
     p1_issues = _load_issues_at_ref(parent1, storage_rel, work_dir)
     p2_issues = _load_issues_at_ref(parent2, storage_rel, work_dir)

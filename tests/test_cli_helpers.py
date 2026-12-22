@@ -1,10 +1,9 @@
 """Direct tests for ``dogcat.cli._helpers``.
 
-``apply_to_each`` powers every multi-id CLI op
-(``dcat close A B C``, ``dcat reopen``, ``dcat inbox close/delete/reject``).
-The error-aggregation contract — *continue on error, return True iff
-any op raised, format messages as ``verb id: exc``* — is core behaviour
-that previously had no regression test. (dogcat-4uez)
+``apply_to_each`` runs the per-id loop of every multi-id CLI op (``dcat close A B C``,
+``dcat reopen``, ``dcat inbox close/delete/reject``). The error-aggregation contract —
+*continue on error, return True iff any op raised, format messages as ``verb id: exc``*
+— is core behaviour that previously had no regression test. (dogcat-4uez)
 
 The remaining classes cover the cross-cutting helpers
 (``apply_common_filters``, ``with_ns_shim``, ``require_resolved_id``,
@@ -33,9 +32,9 @@ def _reset_json_state() -> Generator[None, None, None]:
     """Keep the global JSON flag isolated across tests.
 
     ``apply_to_each`` calls ``echo_error``, which checks the module-wide
-    JSON flag. A leaked ``True`` from another test would change the
-    error format (``{"error": ...}`` instead of ``Error: ...``) and
-    make assertions on stderr brittle.
+    JSON flag. A ``True`` that another test set and did not reset would change the error
+    format (``{"error": ...}`` instead of ``Error: ...``) and make assertions on stderr
+    brittle.
     """
     reset_json()
     yield
@@ -59,7 +58,7 @@ class TestApplyToEach:
         captured = capsys.readouterr()
         assert captured.err == ""
 
-    def test_empty_id_list_returns_false_silently(
+    def test_empty_id_list_returns_false_and_prints_nothing(
         self, capsys: pytest.CaptureFixture[str]
     ) -> None:
         """An empty ids list is a no-op: False, nothing printed."""
@@ -76,8 +75,8 @@ class TestApplyToEach:
         """A mid-list raise must not abort iteration.
 
         The whole point of ``apply_to_each`` is that closing 5 issues
-        where #3 is broken still closes the other 4. Aborting on the
-        first error would silently leave #4 and #5 untouched.
+        where #3 is broken still closes the other 4. Aborting on the first error would
+        leave #4 and #5 unprocessed and print nothing about them.
         """
         seen: list[str] = []
 
@@ -114,7 +113,7 @@ class TestApplyToEach:
                 msg = "nope"
                 raise RuntimeError(msg)
 
-        # Single failure in a long list still flips the return.
+        # A single failure in a long list still makes the return value True.
         assert apply_to_each(["ok1", "ok2", "bad", "ok3"], op, verb="x") is True
 
         capsys.readouterr()  # flush
@@ -222,8 +221,8 @@ class TestApplyCommonFilters:
     def test_filter_by_priority_zero_is_not_skipped(self) -> None:
         """``priority is not None`` — falsy 0 must still filter.
 
-        Regression: ``if priority:`` would have silently treated p=0
-        (Critical) as "no filter".
+        Regression: ``if priority:`` would have treated p=0 (Critical) as "no filter"
+        with no error.
         """
         from dogcat.cli._helpers import apply_common_filters
 
@@ -474,12 +473,15 @@ class TestRequireResolvedId:
         with pytest.raises(typer.Exit) as exc:
             require_resolved_id(storage, "missing-id", label="Parent")
         assert exc.value.exit_code == 1
-        # Label propagates into the error message.
+        # The label is included in the error message.
         assert "Parent 'missing-id' matched no issue" in capsys.readouterr().err
 
 
 class TestWithNsShim:
-    """The decorator that lets per-command CLIs accept --namespace silently."""
+    """The decorator that lets per-command CLIs accept --namespace.
+
+    The value is dropped without printing anything.
+    """
 
     def test_adds_shim_params_to_signature(self) -> None:
         """Adds shim params to signature."""

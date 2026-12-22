@@ -109,7 +109,7 @@ def register(app: typer.Typer) -> None:
         agent_only: bool = typer.Option(
             False,
             "--agent-only",
-            help="Only show issues available for agents",
+            help="Exclude manual issues",
         ),
         manual: bool = typer.Option(
             False,

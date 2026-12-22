@@ -37,9 +37,9 @@ def _global_options(
 
     1. ``-C/--repo`` resolves strictly and ``os.chdir()``s the *process*
        before the subcommand runs, exiting 1 when the path is missing or is
-       not a directory. Every later cwd-relative lookup — store walk-up,
-       git toplevel, ``.dogcatrc`` — sees the new directory, so a test that
-       invokes the CLI with ``-C`` moves its own cwd unless it restores it.
+       not a directory. Every later cwd-relative lookup — store walk-up, git toplevel,
+       ``.dogcatrc`` — uses the new directory, so a test that invokes the CLI with
+       ``-C`` changes its own cwd unless it restores it.
     2. ``--json`` resets and then sets the module-global state in
        ``._json_state`` that every command reads back through ``is_json()``.
        It is global, not per-invocation: in-process runners (CliRunner, the
@@ -67,12 +67,11 @@ def _global_options(
         raise typer.Exit(0)
 
 
-# Register each ``_cmd_*`` module independently so a single broken
-# transitive (rich/textual ABI mismatch, watchdog wheel for the wrong
-# Python ABI, etc.) doesn't collapse the whole CLI — including the
-# diagnostic commands like ``dcat doctor`` users would reach for to
-# investigate. Failures are logged with the module name and the rest
-# of the CLI continues to work.
+# Register each ``_cmd_*`` module independently so a single broken transitive
+# (rich/textual ABI mismatch, watchdog wheel for the wrong Python ABI, etc.) does not
+# prevent every other command from loading — including the diagnostic commands like
+# ``dcat doctor`` users would reach for to investigate. Failures are logged with the
+# module name and the rest of the CLI continues to work.
 import importlib  # noqa: E402
 import logging  # noqa: E402
 
@@ -120,8 +119,8 @@ def _register_command_module(name: str) -> None:
         mod.register(app)
     except Exception as exc:
         _logger.warning(
-            # No global -v exists (the root callback defines only --json and
-            # -C/--repo), and %s above already carries the exception.
+            # No global -v exists (the root callback defines only --json and -C/--repo),
+            # and %s above already contains the exception.
             "Failed to load CLI command module %r: %s. "
             "The rest of dcat still works; that module's commands are "
             "unavailable.",

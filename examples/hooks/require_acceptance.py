@@ -9,7 +9,7 @@ from typing import cast
 def main() -> int:
     """Validate each JSONL record and name the rule that failed.
 
-    dcat shows this hook's stderr to the user, so each refusal says which
+    dcat shows this hook's stderr to the user, so each rejection says which
     rule failed and which issue broke it, without echoing the record.
     """
     try:

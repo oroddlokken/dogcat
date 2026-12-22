@@ -246,7 +246,7 @@ class TestStaleCommand:
         assert "Recent issue" in result.stdout
 
     def test_stale_with_duration_shorthand(self, tmp_path: Path) -> None:
-        """Test stale with positional duration shorthand."""
+        """Test stale with a positional duration."""
         dogcats_dir = tmp_path / ".dogcats"
         runner.invoke(app, ["init", "--dogcats-dir", str(dogcats_dir)])
 

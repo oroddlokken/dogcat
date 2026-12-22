@@ -1,4 +1,4 @@
-"""Shared advisory file lock used across storage, inbox, and event log."""
+"""Shared advisory lock used across storage, inbox, and event log."""
 
 from __future__ import annotations
 
@@ -13,8 +13,8 @@ if TYPE_CHECKING:
     from pathlib import Path
 
 # Default time we are willing to wait for the lock before giving up.
-# A stale dcat process holding the lock would otherwise block every future
-# write forever; bounding the wait turns the silent hang into a clear error.
+# A stale dcat process holding the lock would otherwise block every future write
+# forever; bounding the wait replaces a hang that prints nothing with a clear error.
 DEFAULT_LOCK_TIMEOUT_SECS: float = 30.0
 LOCK_TIMEOUT_ENV_VAR = "DCAT_LOCK_TIMEOUT_SECS"
 
@@ -28,9 +28,9 @@ def _resolve_timeout() -> float:
     """Pick the lock timeout, honoring an env override when set.
 
     Non-finite values (``inf``, ``-inf``, ``nan``) and non-positive
-    values fall back to :data:`DEFAULT_LOCK_TIMEOUT_SECS`. Without the
-    isfinite guard, ``inf`` slipped past the ``> 0`` check and the
-    stale-lock-holder remediation was silently disabled.
+    values fall back to :data:`DEFAULT_LOCK_TIMEOUT_SECS`. Without the isfinite guard,
+    ``inf`` passed the ``> 0`` check and the wait for a stale lock holder never timed
+    out.
     """
     import math
 
@@ -79,10 +79,10 @@ def advisory_file_lock(lock_path: Path) -> Generator[None, None, None]:
             except BlockingIOError:
                 if time.monotonic() >= deadline:
                     msg = (
-                        f"Timed out after {timeout:.1f}s waiting for advisory "
-                        f"lock at '{lock_path}'. Another dcat process may be "
-                        f"holding it; investigate and remove the lock file if "
-                        f"the holder is gone."
+                        f"Timed out after {timeout:.1f}s waiting for the "
+                        f"advisory lock at '{lock_path}'. Another process, usually "
+                        f"dcat, holds it: wait for it to finish, or stop it. "
+                        f"Do not remove the lock file."
                     )
                     raise RuntimeError(msg) from None
                 time.sleep(_RETRY_INTERVAL_SECS)

@@ -1,9 +1,9 @@
 """The ``--branch`` option: run a mutating command against another branch's store.
 
-``with_branch`` adds ``--branch <name>`` to a command. When given, the command
-body runs inside :func:`dogcat.branch_store.branch_store`, so ``get_storage``
-hands it a scratch copy of the target branch's issues, and whatever it writes
-is committed onto that branch afterwards (dogcat-1fvb).
+``with_branch`` adds ``--branch <name>`` to a command. When given, the command body runs
+inside :func:`dogcat.branch_store.branch_store`, so ``get_storage`` returns a scratch
+copy of the target branch's issues, and whatever it writes is committed onto that branch
+afterwards (dogcat-1fvb).
 """
 
 from __future__ import annotations
@@ -46,9 +46,9 @@ def with_branch(func: Callable[..., Any]) -> Callable[..., Any]:
         ),
         annotation="str | None",
     )
-    # Typer fills a typer.Context parameter itself; it carries the invoked
-    # name (create / c / add) for the commit subject. click's own
-    # get_current_context can't see it: Typer runs on a vendored click.
+    # Typer fills a typer.Context parameter itself; it contains the invoked
+    # name (create / c / add) for the commit subject. click's own get_current_context
+    # does not return it: Typer runs on a vendored click.
     ctx_param = inspect.Parameter(
         "branch_ctx", inspect.Parameter.KEYWORD_ONLY, annotation=typer.Context
     )
@@ -72,9 +72,8 @@ def with_branch(func: Callable[..., Any]) -> Callable[..., Any]:
         command = (ctx.info_name if ctx is not None else None) or func.__name__
         try:
             with branch_store(resolved, branch, command=command) as write:
-                # Config reads (namespace, for one) follow dogcats_dir, so
-                # point it at the scratch copy: the issue is minted as the
-                # target branch would mint it.
+                # Config reads (namespace, for one) use dogcats_dir, so point it at the
+                # scratch copy: the issue gets the ID the target branch would generate.
                 if "dogcats_dir" in kwargs:
                     kwargs["dogcats_dir"] = str(write.storage.dogcats_dir)
                 result = func(**kwargs)

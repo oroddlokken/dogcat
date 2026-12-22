@@ -136,9 +136,9 @@ class TestLoadSaveConfig:
     def test_string_in_list_typed_key_is_dropped(self, tmp_path: Path) -> None:
         """A scalar string where a list-of-strings is required is dropped.
 
-        Regression for dogcat-4o1p: TOML scalar-where-list values used
-        to silently iterate per-character downstream, breaking
-        visibility filters and crashing rename-namespace.
+        Regression for dogcat-4o1p: TOML scalar-where-list values used to be accepted
+        without a warning and iterated per character by later code, breaking visibility
+        filters and crashing rename-namespace.
         """
         dogcats_dir = tmp_path / ".dogcats"
         dogcats_dir.mkdir()
@@ -175,8 +175,8 @@ class TestLoadSaveConfig:
         """``allow_creating_namespaces = "false"`` is dropped (must be bool).
 
         Regression for dogcat-22t5: a string here was truthy under the
-        old ``bool(config.get(...))`` and silently flipped a security-
-        sensitive toggle to True.
+        old ``bool(config.get(...))`` and set a security-
+        sensitive toggle to True without a warning.
         """
         dogcats_dir = tmp_path / ".dogcats"
         dogcats_dir.mkdir()
@@ -188,7 +188,7 @@ class TestLoadSaveConfig:
         assert "allow_creating_namespaces" not in config
 
     def test_real_bool_in_bool_typed_key_kept(self, tmp_path: Path) -> None:
-        """Genuine ``true`` / ``false`` survive the validator."""
+        """Genuine ``true`` / ``false`` are kept by the validator."""
         dogcats_dir = tmp_path / ".dogcats"
         dogcats_dir.mkdir()
         (dogcats_dir / "config.toml").write_text(
@@ -201,10 +201,10 @@ class TestLoadSaveConfig:
     def test_save_config_is_atomic(self, tmp_path: Path) -> None:
         """A failed write does not truncate or corrupt the existing config.
 
-        Regression for dogcat-1s7e: ``save_config`` used to truncate
-        the file then write, so a kill / ENOSPC / power-loss mid-write
-        left an empty TOML — which ``_load_toml`` silently accepted as
-        ``{}``, dropping every previously-set value.
+        Regression for dogcat-1s7e: ``save_config`` used to truncate the file then
+        write, so a kill / ENOSPC / power-loss mid-write left an empty TOML — which
+        ``_load_toml`` parsed as ``{}`` without a warning, dropping every previously-set
+        value.
         """
         from unittest.mock import patch
 
@@ -249,10 +249,10 @@ class TestLoadSaveConfig:
     ) -> None:
         """Loading invalid TOML returns empty dict and warns.
 
-        Regression for dogcat-5ctk: a typo in config.toml previously
-        degraded to "all defaults" silently — the user had no signal that
-        their settings weren't being honored. Now logs a warning at
-        WARNING level so LOGLEVEL=WARNING surfaces it.
+        Regression for dogcat-5ctk: a typo in config.toml previously made load_config
+        return "all defaults" and log nothing — the user was not told that their
+        settings were ignored. Now logs a warning at WARNING level so it is printed with
+        LOGLEVEL=WARNING.
         """
         dogcats_dir = tmp_path / ".dogcats"
         dogcats_dir.mkdir()
@@ -402,7 +402,7 @@ class TestSetGetIssuePrefix:
         assert prefix == DEFAULT_PREFIX
 
     def test_get_prefix_config_takes_precedence(self, tmp_path: Path) -> None:
-        """Config prefix takes precedence over auto-detection."""
+        """Config namespace takes precedence over auto-detection."""
         dogcats_dir = tmp_path / "myproject" / ".dogcats"
         dogcats_dir.mkdir(parents=True)
 
@@ -466,7 +466,7 @@ class TestDetectPrefixFromDirectory:
         assert prefix is None
 
     def test_detect_transliterates_non_ascii(self, tmp_path: Path) -> None:
-        """Non-ASCII names use the same slug policy as the global fallback."""
+        """Non-ASCII names use the same slug policy as the global default store."""
         dogcats_dir = tmp_path / "læring" / ".dogcats"
         dogcats_dir.mkdir(parents=True)
 
@@ -576,7 +576,7 @@ class TestPrefixPrecedence:
     """Tests for prefix resolution precedence."""
 
     def test_config_over_issues(self, tmp_path: Path) -> None:
-        """Config prefix takes precedence over issues detection."""
+        """Config namespace takes precedence over issues detection."""
         dogcats_dir = tmp_path / ".dogcats"
         dogcats_dir.mkdir()
 
@@ -591,7 +591,7 @@ class TestPrefixPrecedence:
         assert prefix == "config-prefix"
 
     def test_issues_over_directory(self, tmp_path: Path) -> None:
-        """Issues prefix takes precedence over directory name."""
+        """The namespace of existing issues takes precedence over directory name."""
         dogcats_dir = tmp_path / "directory-name" / ".dogcats"
         dogcats_dir.mkdir(parents=True)
 
@@ -646,7 +646,7 @@ class TestMigrateConfigKeys:
         assert changed is False
         assert config.to_dict() == {"namespace": "myapp"}
 
-    def test_namespace_wins_over_issue_prefix(self) -> None:
+    def test_namespace_is_kept_over_issue_prefix(self) -> None:
         """When both keys exist, namespace is kept and issue_prefix is removed."""
         config = DogcatConfig.from_dict({"namespace": "new", "issue_prefix": "old"})
         changed = migrate_config_keys(config)
@@ -843,12 +843,12 @@ class TestParseDogcatrc:
 
 
 class TestRepoLocalConfig:
-    """Tests for repo-local config.local.toml when using .dogcatrc."""
+    """Tests for the repo's config.local.toml when using .dogcatrc."""
 
     def test_load_config_merges_repo_local(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        """Repo-local config.local.toml overrides shared config."""
+        """The repo's config.local.toml overrides shared config."""
         # Set up shared .dogcats dir
         shared_dir = tmp_path / "shared" / ".dogcats"
         shared_dir.mkdir(parents=True)
@@ -862,7 +862,7 @@ class TestRepoLocalConfig:
         repo_dir.mkdir()
         (repo_dir / DOGCATRC_FILENAME).write_text(str(shared_dir) + "\n")
 
-        # Set up repo-local config
+        # Set up the repo's local config
         repo_dogcats = repo_dir / ".dogcats"
         repo_dogcats.mkdir()
         (repo_dogcats / "config.local.toml").write_text(
@@ -877,7 +877,7 @@ class TestRepoLocalConfig:
     def test_load_config_without_dogcatrc_ignores_repo_local(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        """Without .dogcatrc, repo-local config is not loaded."""
+        """Without .dogcatrc, the repo's local config is not loaded."""
         dogcats_dir = tmp_path / ".dogcats"
         dogcats_dir.mkdir()
         (dogcats_dir / "config.toml").write_text('namespace = "myproject"\n')
@@ -889,7 +889,7 @@ class TestRepoLocalConfig:
     def test_save_local_config_to_repo_local(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        """save_local_config writes to repo-local dir when .dogcatrc exists."""
+        """save_local_config writes to the repo's .dogcats when .dogcatrc exists."""
         shared_dir = tmp_path / "shared" / ".dogcats"
         shared_dir.mkdir(parents=True)
         (shared_dir / "config.toml").write_text('namespace = "shared"\n')
@@ -903,7 +903,7 @@ class TestRepoLocalConfig:
             str(shared_dir), DogcatConfig.from_dict({"namespace": "backend"})
         )
 
-        # Should save to repo-local, not shared
+        # Should save to the repo's local config, not the shared one
         repo_local = repo_dir / ".dogcats" / "config.local.toml"
         assert repo_local.exists()
         shared_local = shared_dir / "config.local.toml"
@@ -912,7 +912,7 @@ class TestRepoLocalConfig:
     def test_load_local_config_from_repo_local(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        """load_local_config reads from repo-local dir when .dogcatrc exists."""
+        """load_local_config reads from the repo's .dogcats when .dogcatrc exists."""
         shared_dir = tmp_path / "shared" / ".dogcats"
         shared_dir.mkdir(parents=True)
         (shared_dir / "config.local.toml").write_text('namespace = "shared-local"\n')
@@ -1324,7 +1324,7 @@ class TestDogcatConfig:
     """Tests for the typed DogcatConfig wrapper (dogcat-4qyv)."""
 
     def test_from_dict_routes_known_and_unknown_keys(self) -> None:
-        """Known keys land on attributes; unknown keys land in extra."""
+        """Known keys are stored as attributes; unknown keys are stored in extra."""
         cfg = DogcatConfig.from_dict(
             {"namespace": "proj", "git_tracking": True, "future_key": "keep"}
         )
@@ -1395,7 +1395,7 @@ class TestDogcatConfig:
         assert cfg.get("namespace") is None
 
     def test_keys_and_items_and_unpacking(self) -> None:
-        """keys()/items()/`**cfg` expose only the set values."""
+        """keys()/items()/`**cfg` contain only the set values."""
         cfg = DogcatConfig.from_dict({"namespace": "proj", "custom": "x"})
         assert set(cfg.keys()) == {"namespace", "custom"}
         assert dict(cfg.items()) == {"namespace": "proj", "custom": "x"}
@@ -1405,8 +1405,8 @@ class TestDogcatConfig:
 class TestConfigCaching:
     """Per-process memos in config.py (dogcat-2s9r, dogcat-48ti).
 
-    Each test relies on the autouse ``_clear_config_caches`` fixture in
-    conftest, so a memo never crosses a test boundary.
+    Each test relies on the autouse ``_clear_config_caches`` fixture in conftest, so a
+    memo from one test is never read by the next.
     """
 
     def test_repeated_loads_parse_each_file_once(
@@ -1432,7 +1432,7 @@ class TestConfigCaching:
         assert parsed.count(str(dogcats_dir / CONFIG_FILENAME)) == 1
 
     def test_save_config_then_load_returns_new_value(self, tmp_path: Path) -> None:
-        """A write followed by a read in the same process sees the new value."""
+        """A read that follows a write in the same process returns the new value."""
         dogcats_dir = tmp_path / ".dogcats"
         dogcats_dir.mkdir()
 
@@ -1467,7 +1467,7 @@ class TestConfigCaching:
         assert get_namespace(str(dogcats_dir)) == "second"
 
     def test_external_edit_is_picked_up(self, tmp_path: Path) -> None:
-        """An edit by another process lands on the next read (TUI/web case).
+        """An edit by another process is returned by the next read (TUI/web case).
 
         ``os.utime`` moves the mtime forward explicitly so the assertion does
         not depend on the filesystem's timestamp granularity.

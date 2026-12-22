@@ -33,7 +33,8 @@ stale status misreports the session.
 
 To commit an issue's tracker changes without other issues' uncommitted \
 writes, run `dcat stage <id>` and then `git commit` with no pathspec. \
-`git add .dogcats` and `git commit -- <path>` both undo it.
+`git add .dogcats` and `git commit -- <path>` both commit the \
+whole file, including other issues' records.
 
 It is okay to work on multiple related issues at the same time. If there is a \
 priority conflict, ask the user which to focus on first.

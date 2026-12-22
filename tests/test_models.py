@@ -230,7 +230,7 @@ class TestForwardCompatEnumCoercion:
 
 
 def _future_issue_record(**overrides: Any) -> dict[str, Any]:
-    """Build an issue record carrying enum values a newer dcat might write."""
+    """Build an issue record with enum values a newer dcat might write."""
     record: dict[str, Any] = {
         "record_type": "issue",
         "namespace": "t",
@@ -273,7 +273,7 @@ class TestUnknownEnumRoundTrip:
         assert out["original_type"] == "checkpoint"
 
     def test_known_values_record_nothing(self) -> None:
-        """A record with only known values carries no raw values."""
+        """A record with only known values has no raw values."""
         issue = dict_to_issue(_future_issue_record(status="open", issue_type="bug"))
         assert issue.unknown_values == {}
         assert issue_to_dict(issue)["status"] == "open"
@@ -291,8 +291,8 @@ class TestUnknownEnumRoundTrip:
         assert issue_to_dict(issue)["status"] == "open"
         assert issue_to_dict(issue)["issue_type"] == "checkpoint"
 
-    def test_display_and_filters_still_see_unknown(self) -> None:
-        """Display uses the UNKNOWN glyph and filters see ``unknown``."""
+    def test_display_and_filters_still_receive_unknown(self) -> None:
+        """Display uses the UNKNOWN symbol and filters receive ``unknown``."""
         from dogcat.models import _UNKNOWN_STATUS_EMOJI
 
         issue = dict_to_issue(_future_issue_record())
@@ -632,12 +632,12 @@ class TestIssueModel:
             owner="user@example.com",
             parent="issue-0",
             labels=["bug", "urgent"],
-            external_ref="https://github.com/project/issues/123",
-            design="https://figma.com/file/...",
+            external_ref="https://example.com/project/issues/123",
+            design="https://example.com/design",
             acceptance="Should display correctly on mobile",
             notes="Testing in progress",
             created_by="user@example.com",
-            updated_by="agent@bot.com",
+            updated_by="agent@example.com",
         )
         assert issue.description == "A detailed description"
         assert issue.status == Status.IN_PROGRESS
@@ -884,7 +884,7 @@ class TestSerialization:
             owner="user@example.com",
             labels=["urgent", "bug"],
             acceptance="Should work on mobile",
-            updated_by="agent@bot.com",
+            updated_by="agent@example.com",
         )
 
         # Roundtrip
@@ -1076,7 +1076,7 @@ class TestDraftTypeMigration:
         assert issue.original_type == IssueType.TASK
 
     def test_draft_status_emoji(self) -> None:
-        """Draft status has pencil emoji."""
+        """Draft status has symbol ✎."""
         issue = Issue(id="test", title="Test", status=Status.DRAFT)
         assert issue.get_status_emoji() == "\u270e"
 
@@ -1192,9 +1192,9 @@ class TestClassifyRecord:
     ) -> None:
         """Unknown record_type values return 'unknown' and log a warning.
 
-        Field-sniffing is bypassed when ``record_type`` is set explicitly —
-        otherwise a future new record kind could be silently merged with
-        the wrong semantics (e.g. 'link' field shape misread as 'issue').
+        Field-sniffing is bypassed when ``record_type`` is set explicitly — otherwise a
+        future new record type could be merged with the wrong semantics without a
+        warning (e.g. 'link' field shape misread as 'issue').
         """
         import logging
 
@@ -1218,11 +1218,10 @@ class TestClassifyRecord:
 class TestValidateIssueRecordConsistency:
     """precheck_issue_record must fail exactly when dict_to_issue fails.
 
-    The lazy issue map (dogcat-4g8d) relies on this: records that pass
-    validation at load time must materialize without raising later, and
-    records that would crash materialization must be rejected at load time
-    (so they land in ``_bad_lines``). Any drift between the two functions
-    breaks one of those guarantees.
+    The lazy issue map (dogcat-4g8d) relies on this: records that pass validation at
+    load time must materialize without raising later, and records that would crash
+    materialization must be rejected at load time (so they are recorded in
+    ``_bad_lines``). Any drift between the two functions breaks one of those guarantees.
     """
 
     _EXCEPTIONS = (KeyError, ValueError, TypeError, AttributeError)
@@ -1303,7 +1302,7 @@ class TestValidateIssueRecordConsistency:
             f"{label}: precheck_issue_record and dict_to_issue disagree"
         )
 
-    def test_bad_field_type_lands_in_bad_lines(self, tmp_path: Any) -> None:
+    def test_bad_field_type_is_recorded_in_bad_lines(self, tmp_path: Any) -> None:
         """A wrong-typed field rejects the record at load, not at first use."""
         import orjson
 
@@ -1414,11 +1413,11 @@ class TestSanitizeForTerminal:
         assert sanitize_for_terminal(text) is text
 
     def test_no_control_byte_survives_a_dirty_render(self) -> None:
-        """No corpus case leaks a raw byte the terminal would interpret."""
+        """No corpus case's output contains a raw byte the terminal would interpret."""
         for label, text in _SANITIZE_CORPUS:
             out = sanitize_for_terminal(text)
             leaked = [ch for ch in out if ch not in {"\t", "\n"} and _is_control(ch)]
-            assert not leaked, f"{label}: leaked {leaked!r}"
+            assert not leaked, f"{label}: output contains raw {leaked!r}"
 
 
 def _is_control(ch: str) -> bool:

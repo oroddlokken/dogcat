@@ -83,7 +83,7 @@ class TestConfig:
         assert load_global_config().pre_write_hook == "true"
 
     def test_config_set_without_global_is_refused(self, temp_dogcats_dir: Path) -> None:
-        """A store's config.toml is often committed, so it can't carry a hook."""
+        """A store's config.toml is often committed, so a hook set in it is not used."""
         runner.invoke(app, ["init", "--dogcats-dir", str(temp_dogcats_dir)])
         result = runner.invoke(app, ["config", "set", "pre_write_hook", "true"])
         assert result.exit_code == 2
@@ -101,7 +101,7 @@ class TestConfig:
 class TestIssueStore:
     """The hook in front of issues.jsonl."""
 
-    def test_allowed_write_lands_and_hook_sees_the_records(
+    def test_allowed_write_is_written_and_hook_receives_the_records(
         self, storage: JSONLStorage, hook_log: Path
     ) -> None:
         """Exit 0 lets the write through; the hook got the JSONL and target."""
@@ -118,7 +118,7 @@ class TestIssueStore:
     def test_rejected_create_writes_nothing(
         self, storage: JSONLStorage, hook_log: Path
     ) -> None:
-        """A refused create leaves the file and the in-memory store untouched."""
+        """A rejected create leaves the file and the in-memory store untouched."""
         storage.create_issue(namespace="test", title="first")
         before = storage.path.read_bytes()
 
@@ -134,7 +134,7 @@ class TestIssueStore:
     def test_rejected_update_rolls_back_memory(
         self, storage: JSONLStorage, hook_log: Path
     ) -> None:
-        """A long-lived process must not keep showing the refused value."""
+        """A long-lived process must not keep showing the rejected value."""
         issue = storage.create_issue(namespace="test", title="t", description="clean")
         assert hook_log.exists()
 
@@ -148,7 +148,7 @@ class TestIssueStore:
     def test_rejected_batch_writes_nothing(
         self, storage: JSONLStorage, hook_log: Path
     ) -> None:
-        """The buffered batch is vetted as one payload at flush."""
+        """The buffered batch is validated as one payload at flush."""
         before = storage.path.read_bytes() if storage.path.exists() else b""
         with pytest.raises(WriteHookRejectedError), storage.batch():  # noqa: PT012
             storage.create_issue(namespace="test", title="a")
@@ -162,10 +162,10 @@ class TestIssueStore:
     def test_refused_record_survives_no_corrupt_tail_rewrite(
         self, storage: JSONLStorage, hook_log: Path
     ) -> None:
-        """The corrupt-tail compaction runs after the hook, not before it.
+        """Compaction of a malformed last line runs after the hook, not before it.
 
-        That rewrite is made from memory, where the refused record already
-        sits, so running it first would write the secret to disk.
+        That rewrite is made from memory, which already contains the rejected record, so
+        running it first would write the secret to disk.
         """
         storage.create_issue(namespace="test", title="first")
         with storage.path.open("ab") as f:
@@ -185,7 +185,7 @@ class TestFailsClosed:
     """A hook that can't do its job blocks the write."""
 
     def test_missing_command_rejects(self, storage: JSONLStorage) -> None:
-        """A typo in the command must not quietly disable scanning."""
+        """A typo in the command must not disable scanning without an error."""
         _set_hook("dcat-no-such-scanner-xyz")
         with pytest.raises(WriteHookRejectedError, match="exit 127"):
             storage.create_issue(namespace="test", title="t")
@@ -194,7 +194,7 @@ class TestFailsClosed:
     def test_timeout_rejects(
         self, storage: JSONLStorage, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        """A hung hook is cut off and the write refused."""
+        """A hung hook is cut off and the write rejected."""
         monkeypatch.setattr(write_hook, "HOOK_TIMEOUT_SECS", 0.2)
         _set_hook(shlex.join([sys.executable, "-c", "import time; time.sleep(5)"]))
         with pytest.raises(WriteHookRejectedError, match="timed out"):
@@ -222,7 +222,7 @@ class TestInboxStore:
 
 
 class TestCli:
-    """What a refused write looks like from the command line."""
+    """What a rejected write looks like from the command line."""
 
     @pytest.mark.parametrize("json_mode", [False, True])
     def test_create_shows_hook_stderr_and_exits_1(
@@ -271,7 +271,7 @@ class TestCli:
         verb: str,
         json_flag: list[str],
     ) -> None:
-        """A refused multi-id command prints only the error, no success lines.
+        """A rejected multi-id command prints only the error, no success lines.
 
         Every id is mutated in memory before the batch flushes and the hook
         runs, so a success line printed per id would claim writes that the
@@ -297,7 +297,7 @@ class TestCli:
         assert store.path.read_bytes() == before
 
     def test_rejected_reopen_prints_no_success(self, temp_dogcats_dir: Path) -> None:
-        """`dcat reopen` holds its success lines until the flush too."""
+        """`dcat reopen` also prints its success lines only after the flush."""
         store = JSONLStorage(str(temp_dogcats_dir / "issues.jsonl"), create_dir=True)
         ids = [
             store.close(store.create_issue(namespace="test", title=t).full_id).full_id
@@ -333,7 +333,7 @@ class TestCli:
     def test_rejected_inbox_batch_prints_no_success(
         self, temp_dogcats_dir: Path, command: list[str], verb: str
     ) -> None:
-        """The inbox commands that batch hold their success lines as well."""
+        """The inbox commands that batch also print success lines after the write."""
         inbox = InboxStorage(dogcats_dir=str(temp_dogcats_dir), create_dir=True)
         ids = [
             inbox.create_proposal(title=t, namespace="test").full_id
@@ -353,7 +353,7 @@ class TestCli:
         assert inbox.path.read_bytes() == before
 
     def test_accepted_batch_prints_every_success(self, temp_dogcats_dir: Path) -> None:
-        """The held success lines are printed once the flush succeeds."""
+        """The success lines are printed once the flush succeeds."""
         store = JSONLStorage(str(temp_dogcats_dir / "issues.jsonl"), create_dir=True)
         ids = [
             store.create_issue(namespace="test", title=t).full_id
@@ -404,7 +404,7 @@ class TestRuntime:
     def test_invalid_config_rejects_but_read_config_is_forgiving(
         self, contents: bytes, tmp_path: Path
     ) -> None:
-        """Broken TOML, a non-string hook or bad bytes refuse the write.
+        """Broken TOML, a non-string hook or bad bytes reject the write.
 
         ``load_global_config`` stays forgiving for the other keys, but the
         hook path fails closed and names the file to fix.
@@ -418,7 +418,10 @@ class TestRuntime:
         assert str(path) in str(e.value)
 
     def test_unreadable_config_rejects(self, tmp_path: Path) -> None:
-        """A config path that exists but can't be read refuses and is named."""
+        """A config path that exists but can't be read rejects the write.
+
+        The error names the path.
+        """
         path = get_global_config_path()
         path.parent.mkdir(parents=True, exist_ok=True)
         path.mkdir()
@@ -443,7 +446,10 @@ class TestRuntime:
     def test_start_failure_and_invalid_command_reject(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        """A command that can't be spawned refuses without leaking the OS error."""
+        """A command that can't be spawned rejects the write.
+
+        The message does not include the OS error.
+        """
         target = tmp_path / "issues.jsonl"
         _set_hook("bad\x00command")
         with pytest.raises(WriteHookRejectedError, match="could not start"):
@@ -495,7 +501,7 @@ class TestRuntime:
     ) -> None:
         """The hook gets the payload byte for byte and the target path.
 
-        Neither output stream reaches the terminal on success.
+        Neither output stream is printed to the terminal on success.
         """
         script = tmp_path / "record.py"
         payload_file = tmp_path / "payload"
@@ -549,7 +555,7 @@ class TestRuntime:
 def test_rejected_first_writes_then_clean(
     temp_dogcats_dir: Path, hook_log: Path
 ) -> None:
-    """A refused first write creates no file, and a later clean write works."""
+    """A rejected first write creates no file, and a later clean write works."""
     store = JSONLStorage(str(temp_dogcats_dir / "issues.jsonl"), create_dir=True)
     inbox = InboxStorage(dogcats_dir=str(temp_dogcats_dir))
     with pytest.raises(WriteHookRejectedError):
@@ -568,7 +574,10 @@ def test_rejected_first_writes_then_clean(
 def test_namespace_preflight_rolls_back_and_checks_once(
     storage: JSONLStorage, hook_log: Path
 ) -> None:
-    """`change_namespace` vets once, rolls back on refusal, and keeps its event."""
+    """`change_namespace` validates once and rolls back on rejection.
+
+    An accepted rename keeps its event.
+    """
     issue = storage.create_issue(namespace="test", title="clean")
     before = storage.path.read_bytes()
     with pytest.raises(WriteHookRejectedError):
@@ -603,7 +612,7 @@ def test_inbox_namespace_rejection_restores_memory(
 
 
 def test_bulk_namespace_preflight(storage: JSONLStorage, hook_log: Path) -> None:
-    """`rename_namespace` vets every changed record and event in one run."""
+    """`rename_namespace` validates every changed record and event in one run."""
     first = storage.create_issue(namespace="test", title="first")
     storage.create_issue(namespace="test", title="second")
     before = storage.path.read_bytes()
@@ -671,7 +680,7 @@ def test_web_proposal_rejection(temp_dogcats_dir: Path, hook_log: Path) -> None:
 
 
 def test_acceptance_policy_example(storage: JSONLStorage) -> None:
-    """The shipped example refuses in_progress without acceptance, end to end."""
+    """The shipped example rejects in_progress without acceptance, end to end."""
     from pathlib import Path
 
     script = (

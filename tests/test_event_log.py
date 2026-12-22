@@ -23,7 +23,7 @@ if TYPE_CHECKING:
 
 @pytest.fixture
 def event_log(temp_dogcats_dir: Path) -> EventLog:
-    """Provide event log fixture."""
+    """Return an EventLog in the temporary .dogcats directory."""
     return EventLog(temp_dogcats_dir)
 
 
@@ -64,7 +64,7 @@ class TestSerialization:
             event_type="updated",
             issue_id="dc-1234",
             timestamp="2026-02-10T15:00:00+01:00",
-            by="agent@test.com",
+            by="agent@example.com",
             changes={
                 "status": {"old": "open", "new": "in_progress"},
                 "priority": {"old": 2, "new": 1},
@@ -140,7 +140,7 @@ class TestEventLogAppendAndRead:
         A prior truncated write can leave issues.jsonl / inbox.jsonl
         without a trailing newline. ``append`` routes through
         ``append_jsonl_payload`` so the new event starts on its own line
-        instead of concatenating onto the corrupt tail as one unparseable
+        instead of concatenating onto the malformed last line as one malformed
         line. (dogcat-61rd)
         """
         # Simulate a truncated prior write: no trailing newline.
@@ -156,10 +156,10 @@ class TestEventLogAppendAndRead:
         )
 
         lines = event_log.path.read_bytes().split(b"\n")
-        # The corrupt tail and the new record land on separate lines.
+        # The malformed last line and the new record are on separate lines.
         assert lines[0] == corrupt_tail
         assert orjson.loads(lines[1])["issue_id"] == "dc-abcd"
-        # read() tolerates the corrupt first line and yields the new event.
+        # read() tolerates the malformed first line and yields the new event.
         assert [e.issue_id for e in event_log.read()] == ["dc-abcd"]
 
     def test_read_empty(self, event_log: EventLog) -> None:
@@ -240,9 +240,9 @@ class TestEventLogAppendAndRead:
     def test_read_limit_negative_rejected(self, event_log: EventLog) -> None:
         """Negative limits are rejected with ``ValueError``.
 
-        Prior to dogcat-3r0s the API silently accepted ``limit=-1`` and
-        sliced off the last event (``events[:-1]``), an off-by-one bug
-        observable to any caller passing through user input.
+        Prior to dogcat-3r0s the API accepted ``limit=-1`` without an error and sliced
+        off the last event (``events[:-1]``), an off-by-one bug observable to any caller
+        passing through user input.
         """
         with pytest.raises(ValueError, match="limit must be"):
             event_log.read(limit=-1)
@@ -296,8 +296,8 @@ class TestEventLogAppendAndRead:
     def test_read_skips_invalid_json_line(self, event_log: EventLog) -> None:
         """An invalid-JSON line in the middle is logged and skipped, not raised.
 
-        Regression for dogcat-4s8b: read() used to bubble JSONDecodeError
-        out to ``dcat history`` etc.
+        Regression for dogcat-4s8b: read() used to let JSONDecodeError propagate to
+        ``dcat history`` etc.
         """
         valid_record = EventRecord(
             event_type="created",
@@ -375,7 +375,7 @@ class TestReadScan:
             )
 
     def test_limit_returns_newest_events_not_oldest(self, event_log: EventLog) -> None:
-        """With more events than the limit, the newest survive the cut.
+        """With more events than the limit, the newest are returned.
 
         The scan applies the limit at the tail. A head-limited scan would
         return the five OLDEST events here and still pass a length check.

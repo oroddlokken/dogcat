@@ -98,7 +98,8 @@ class TestMultiDevWorkflows:
         Alice creates issue A on a branch, labels it.
         Bob creates issue B on main, also labels A.
         Alice's branch is merged in by Bob.
-        Final: LWW semantics apply - later timestamp wins for issue A.
+        Final: LWW semantics apply - the version of issue A with the later timestamp is
+        kept.
         """
         repo = git_repo
         _install_merge_driver(repo)
@@ -137,8 +138,8 @@ class TestMultiDevWorkflows:
         # Both issues should exist
         assert issue_a.title == "Alice's Issue A"
         assert issue_b.title == "Bob's Issue B"
-        # LWW semantics: whichever edit is more recent should be present
-        # (in this case, Bob's later edit wins, so his label should be there)
+        # LWW semantics: whichever edit is more recent should be present (in this case,
+        # Bob's later edit is kept, so his label should be there)
         assert "bob-label" in issue_a.labels
 
     def test_triangle_three_developers(self, git_repo: GitRepo) -> None:
@@ -215,7 +216,7 @@ class TestMultiDevWorkflows:
         assert dev3b is not None
 
         # Verify edits were applied (LWW semantics)
-        # Both Dev2 and Dev3 edited Dev1's issues; later one should win
+        # Both Dev2 and Dev3 edited Dev1's issues; the later edit should be kept
         # Dev3's edits are newer so should be present
         assert dev1a.status == "in_review"
         assert dev1a.priority == 0
@@ -330,8 +331,8 @@ class TestMultiDevWorkflows:
         main_records = sorted((i.full_id, i.title) for i in storage.list())
         assert main_records == alice_records
 
-        # Each issue carries the title set by its author — the merge
-        # must not have shuffled titles between records.
+        # Each issue has the title set by its author — the merge must not have shuffled
+        # titles between records.
         assert storage.get("test-alice1") is not None
         assert storage.get("test-alice1").title == "Alice Issue 1"  # type: ignore[union-attr]
         assert storage.get("test-alice2") is not None

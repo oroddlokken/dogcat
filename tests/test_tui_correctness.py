@@ -1,9 +1,8 @@
-"""TUI correctness: crashes, refresh reach, unsaved edits, list drift.
+"""TUI correctness: crashes, which views a refresh updates, unsaved edits, list drift.
 
 Covers dogcat-6912, dogcat-4r6t, dogcat-28kk and the TUI half of
-dogcat-2ag1. Every test drives the real app over a real ``JSONLStorage`` in a
-temp store, because the bugs live in how the dashboard, the panel and the
-store interact.
+dogcat-2ag1. Every test drives the real app over a real ``JSONLStorage`` in a temp
+store, because the bugs are in how the dashboard, the panel and the store interact.
 """
 
 from __future__ import annotations
@@ -117,7 +116,7 @@ def _hold_store_lock(storage: JSONLStorage) -> Generator[None]:
 
 
 class TestParentPickerStaysInPicker:
-    """Picker OptionList/Input messages must not reach the dashboard."""
+    """Picker OptionList/Input messages must not be handled by the dashboard."""
 
     @pytest.mark.asyncio
     async def test_split_pick_sets_field_and_keeps_edit(self, tmp_path: Path) -> None:
@@ -140,7 +139,7 @@ class TestParentPickerStaysInPicker:
             panel.action_pick_parent()
             await _settle(app, pilot)
             assert isinstance(app.screen, ParentPickerScreen)
-            # Moving the picker highlight used to swap the split panel.
+            # Moving the picker highlight used to swap the split-pane panel.
             await pilot.press("down")
             await pilot.press("down")
             await _settle(app, pilot)
@@ -374,8 +373,8 @@ class TestMissingStore:
 # ---------------------------------------------------------------- dogcat-4r6t
 
 
-class TestRefreshReachesUser:
-    """Refresh reaches whatever the user is looking at (dogcat-4r6t)."""
+class TestRefreshUpdatesScreen:
+    """Refresh updates whatever the user is looking at (dogcat-4r6t)."""
 
     @pytest.mark.asyncio
     async def test_r_in_search_types_and_ctrl_r_refreshes(self, tmp_path: Path) -> None:
@@ -533,8 +532,8 @@ class TestRefreshReachesUser:
             assert any(
                 mid.full_id in m and "no longer listed" in m for m in _messages(app)
             )
-            # The cursor lands on the row that took its place, and the panel
-            # follows it.
+            # The cursor moves to the row that took its place, and the panel shows that
+            # row's issue.
             assert app._get_selected_issue_id() == "dc-ccc3"  # pyright: ignore[reportPrivateUsage]
             assert _panel(app).issue.full_id == "dc-ccc3"
 
@@ -636,10 +635,10 @@ class TestUnsavedEditsAreGuarded:
         assert fresh is None or fresh.is_tombstone()
 
     @pytest.mark.asyncio
-    async def test_save_landing_after_panel_swap_updates_list(
+    async def test_save_finishing_after_panel_swap_updates_list(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        """Save landing after panel swap updates list."""
+        """A save that completes after a panel swap updates the list."""
         monkeypatch.setenv(LOCK_TIMEOUT_ENV_VAR, "5")
         storage = _store(tmp_path)
         first = storage.create(Issue(id="aaa1", title="First"))
@@ -666,10 +665,10 @@ class TestUnsavedEditsAreGuarded:
             assert any(m == f"Saved {first.full_id}" for m in _messages(app))
 
     @pytest.mark.asyncio
-    async def test_save_landing_after_panel_removed_updates_list(
+    async def test_save_finishing_after_panel_removed_updates_list(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        """Save landing after panel removed updates list."""
+        """A save that completes after the panel is removed updates the list."""
         monkeypatch.setenv(LOCK_TIMEOUT_ENV_VAR, "5")
         storage = _store(tmp_path)
         first = storage.create(Issue(id="aaa1", title="First"))
@@ -850,7 +849,7 @@ class TestDependencySaves:
 
     @pytest.mark.asyncio
     async def test_retyping_blocker_by_short_id_keeps_it(self, tmp_path: Path) -> None:
-        """Retyping blocker by short id keeps it."""
+        """Retyping blocker by partial id keeps it."""
         storage = _store(tmp_path)
         issue = storage.create(Issue(id="aaa1", title="Blocked"))
         blocker = storage.create(Issue(id="bbb2", title="Blocker"))

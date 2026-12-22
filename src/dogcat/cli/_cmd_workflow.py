@@ -97,7 +97,7 @@ def register(app: typer.Typer) -> None:
         json_output: JsonOpt = False,
         dogcats_dir: DogcatsDirOpt = ".dogcats",
     ) -> None:
-        """Show issues ready to work (no blocking dependencies)."""
+        """Show issues ready to work (not blocked by a dependency)."""
         set_json(json_output)
         try:
             from dogcat.deps import get_ready_work
@@ -197,12 +197,11 @@ def register(app: typer.Typer) -> None:
         json_output: JsonOpt = False,
         dogcats_dir: DogcatsDirOpt = ".dogcats",
     ) -> None:
-        """Show issues blocked by an unfinished dependency.
+        """Show issues blocked by a dependency that is open, in_progress or blocked.
 
-        Not the same set as ``--status blocked``: this lists issues whose
-        dependencies are unfinished, whatever their own status, while an
-        issue set to the ``blocked`` status with no dependencies appears
-        here only if it has one.
+        Not the same set as ``--status blocked``: this lists issues that a dependency
+        blocks, whatever their own status. An issue whose status is ``blocked`` is
+        listed only if a dependency also blocks it.
         """
         set_json(json_output)
         try:
@@ -362,7 +361,7 @@ def register(app: typer.Typer) -> None:
         json_output: JsonOpt = False,
         dogcats_dir: DogcatsDirOpt = ".dogcats",
     ) -> None:
-        """Show all open issues."""
+        """Show issues with status open."""
         set_json(json_output)
         _list_by_status(
             status="open",
@@ -829,7 +828,7 @@ def register(app: typer.Typer) -> None:
         operator: ByOpt = None,
         dogcats_dir: DogcatsDirOpt = ".dogcats",
     ) -> None:
-        """Mark an issue as manual (not for agents)."""
+        """Mark an issue as manual (needs a person for at least one step)."""
         try:
             set_json(json_output)
             storage = get_storage(dogcats_dir)
@@ -984,7 +983,7 @@ def register(app: typer.Typer) -> None:
         json_output: JsonOpt = False,
         dogcats_dir: DogcatsDirOpt = ".dogcats",
     ) -> None:
-        """Show recently created issues in chronological order (oldest first).
+        """Show recently added issues in chronological order (oldest first).
 
         Displays the last N issues sorted by created_at date,
         with the oldest of the recent issues at the top.

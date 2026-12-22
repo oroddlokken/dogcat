@@ -51,7 +51,7 @@ def register(app: typer.Typer) -> None:
             storage = get_storage(dogcats_dir)
             actual_dir = str(storage.dogcats_dir)
 
-            # In global-fallback mode the "current" namespace is derived
+            # When the global default store is used, the "current" namespace is derived
             # from the project root, not the store's config: a rename here
             # would rewrite the shared store's primary namespace and orphan
             # the renamed issues from this project's derived view.
@@ -59,9 +59,9 @@ def register(app: typer.Typer) -> None:
 
             if was_resolved_via_global(actual_dir):
                 echo_error(
-                    "rename-namespace is not supported when storage is "
-                    "resolved via the global default_storage fallback. "
-                    "Run it from the repository that owns the store, or "
+                    "rename-namespace is not supported when dcat uses the "
+                    "global default store (default_storage). "
+                    "Run it from the repository that contains the store, or "
                     "from a checkout with a .dogcatrc pointing at it."
                 )
                 raise typer.Exit(1)

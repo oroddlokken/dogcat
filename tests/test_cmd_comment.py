@@ -1,4 +1,4 @@
-"""Tests for Dogcat CLI commands."""
+"""Tests for dcat CLI commands."""
 
 from __future__ import annotations
 
@@ -54,8 +54,9 @@ class TestCLIComments:
     def test_comment_add_accepts_m_flag(self, tmp_path: Path) -> None:
         """`-m` works as an alias for --text on comment add.
 
-        git/gh/hg all use -m for messages, so callers reach for it by reflex;
-        rejecting it silently lost comments before (dogcat-3qt2).
+        git/gh/hg all use -m for messages, so callers type it by reflex; before the
+        alias, `-m` exited 2 with "No such option" and callers that did not check the
+        exit code lost the comment (dogcat-3qt2).
         """
         dogcats_dir = tmp_path / ".dogcats"
         runner.invoke(app, ["init", "--dogcats-dir", str(dogcats_dir)])
@@ -313,7 +314,7 @@ def _comment_count(dogcats_dir: Path, issue_id: str) -> int:
 
 
 class TestCommentLifecycleFlow:
-    """Comments must survive close/reopen/archive/rename-namespace.
+    """Comments must be kept through close/reopen/archive/rename-namespace.
 
     A regression that wiped comments on a status transition or a
     namespace rename would only show up across this whole flow — each
@@ -321,7 +322,7 @@ class TestCommentLifecycleFlow:
     """
 
     def test_comments_survive_full_lifecycle(self, tmp_path: Path) -> None:
-        """Three comments added across status transitions all survive."""
+        """Three comments added across status transitions are all kept."""
         dogcats_dir = tmp_path / ".dogcats"
         runner.invoke(app, ["init", "--dogcats-dir", str(dogcats_dir)])
         create_result = runner.invoke(
@@ -487,12 +488,12 @@ class TestCommentIdsAfterDelete:
 
         after = _comment_ids(dogcats_dir, issue_id)
         assert len(after) == len(set(after)) == 2
-        # The surviving comment keeps its id; the new one takes c3.
+        # The remaining comment keeps its id; the new one is numbered c3.
         assert after[0] == before[1]
         assert after[1].endswith("-c3")
 
     def test_delete_latest_then_add_does_not_reuse(self, tmp_path: Path) -> None:
-        """Deleting a middle comment still numbers past the highest survivor."""
+        """After a middle delete, the next id is above the highest remaining one."""
         dogcats_dir, issue_id = self._issue(tmp_path)
         for text in ("a", "b", "c"):
             _add_comment(dogcats_dir, issue_id, text)

@@ -69,7 +69,7 @@ def register(app: typer.Typer) -> None:
             typer.echo("  - 4 epics (Platform, UX, Performance, Analytics)")
             typer.echo("  - Features, stories, tasks, bugs, chores, and questions")
             typer.echo("  - With parent-child relationships and dependencies")
-            typer.echo("  - Labels, external refs (Jira-style), and comments")
+            typer.echo("  - Labels, external references (Jira-style), and comments")
             typer.echo(
                 "  - Full metadata: created_by, updated_by, closed_by, deleted_by",
             )

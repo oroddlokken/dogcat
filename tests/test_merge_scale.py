@@ -13,10 +13,10 @@ from typing import Any
 from dogcat.merge_driver import merge_jsonl
 
 # Hard wall-clock budgets are fragile under ``pytest -n 8`` worksteal where
-# tests compete for CPU; slow CI (esp. macOS arm64) regularly exhibits
-# 2-3x variance. Gate the budget assertions behind ``DCAT_RUN_PERF_TESTS``
-# so they only run when explicitly requested. The merge correctness
-# (issue counts) still runs in every test run. (dogcat-6c00)
+# tests compete for CPU; slow CI (esp. macOS arm64) regularly has 2-3x variance. Gate
+# the budget assertions behind ``DCAT_RUN_PERF_TESTS`` so they only run when explicitly
+# requested. The merge correctness (issue counts) still runs in every test run.
+# (dogcat-6c00)
 _PERF_BUDGET_ENABLED = os.environ.get("DCAT_RUN_PERF_TESTS") == "1"
 # Even when enabled, the budget is generous enough to absorb -n 8 jitter
 # while still flagging genuine 10x regressions.

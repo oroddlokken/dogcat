@@ -1,4 +1,4 @@
-"""Data models for Dogcat issues using dataclasses."""
+"""Data models for dogcat issues using dataclasses."""
 
 import logging
 import re as _re
@@ -14,10 +14,10 @@ class IssueMetadata(TypedDict, total=False):
     """Documented shape of :attr:`Issue.metadata`.
 
     Known keys are ``manual`` and ``no_agent`` (both treated as boolean flags
-    that exclude an issue from automated workflows). The dict permits other
-    arbitrary keys for forward compatibility — TypedDict cannot enforce
-    "extra keys allowed", so the field annotation stays ``dict[str, Any]``
-    and this TypedDict serves as a documented schema reference.
+    that exclude an issue from automated workflows). The dict permits other arbitrary
+    keys for forward compatibility — TypedDict cannot enforce "extra keys allowed", so
+    the field annotation stays ``dict[str, Any]`` and this TypedDict is the documented
+    schema.
     """
 
     manual: bool
@@ -119,11 +119,10 @@ def _safe_enum(
 ) -> _E:
     """Coerce ``raw_value`` to a member of ``enum_cls``, falling back to UNKNOWN.
 
-    Forward-compatibility hook: a record from a newer dcat version may carry
-    an enum value this reader does not recognize. Rather than aborting the
-    entire load (the JSONL is written only through the CLI, never hand-edited),
-    log a warning and return the ``UNKNOWN`` sentinel so the rest of the file
-    parses.
+    Forward-compatibility hook: a record from a newer dcat version may have an enum
+    value this reader does not recognize. Rather than aborting the entire load (the
+    JSONL is written only through the CLI, never hand-edited), log a warning and return
+    the ``UNKNOWN`` sentinel so the rest of the file parses.
 
     The sentinel is a read-side view only. When ``unknown_values`` is given,
     the original value is stored there under ``field_name`` so the serializer
@@ -161,11 +160,11 @@ def enum_wire_value(
 ) -> Any:
     """Return the value to serialize for an enum field loaded by :func:`_safe_enum`.
 
-    An ``UNKNOWN`` member with a stored raw value writes that raw value back,
-    so a status, type or kind this dcat does not know survives load and
-    rewrite unchanged. Any other member writes its own value: once a command
-    sets the field to a known member, the stale raw value is ignored without
-    any caller having to clear it.
+    An ``UNKNOWN`` member with a stored raw value writes that raw value back, so a
+    status, issue type, dependency type or link type this dcat does not recognize
+    survives load and rewrite unchanged. Any other member writes its own value: once a
+    command sets the field to a known member, the stale raw value is ignored without any
+    caller having to clear it.
     """
     if member.name == "UNKNOWN" and field_name in unknown_values:
         return unknown_values[field_name]
@@ -176,8 +175,8 @@ class LinkType(str, Enum):
     """Built-in link types between issues.
 
     The :class:`Link` ``link_type`` field accepts either a :class:`LinkType`
-    member (recommended for known relations) or a free-form string for custom,
-    user-defined relations. Use :func:`link_type_value` to convert either form
+    member (recommended for known link types) or a free-form string for custom,
+    user-defined link types. Use :func:`link_type_value` to convert either form
     to a string for serialization.
     """
 
@@ -225,16 +224,16 @@ class Dependency:
     created_at: datetime = field(default_factory=lambda: datetime.now().astimezone())
     created_by: str | None = None
     # Raw values of enum fields this dcat did not recognize, keyed by field
-    # name (see ``_safe_enum`` / ``enum_wire_value``). The field itself holds
-    # the UNKNOWN sentinel; this keeps the original so a rewrite preserves it.
+    # name (see ``_safe_enum`` / ``enum_wire_value``). The field itself is the UNKNOWN
+    # sentinel; this keeps the original so a rewrite preserves it.
     unknown_values: dict[str, Any] = field(default_factory=dict[str, Any], repr=False)
 
     def to_export_dict(self) -> dict[str, Any]:
         """Serialize to the ``dcat export`` shape.
 
-        Same field set as the JSONL record but without the storage-only
-        ``record_type`` / ``dcat_version`` envelope, so the export path and
-        the store never drift on which fields a dependency carries.
+        Same field set as the JSONL record but without the storage-only ``record_type``
+        / ``dcat_version`` envelope, so the export path and the store never drift on
+        which fields a dependency has.
         """
         return {
             "issue_id": self.issue_id,
@@ -247,12 +246,12 @@ class Dependency:
 
 @dataclass
 class Link:
-    """A general link/relation between issues."""
+    """A link between two issues."""
 
     from_id: str
     to_id: str
-    # Accept either the LinkType enum (preferred for built-in relations) or a
-    # plain string (custom user-defined relations). Serialization uses the
+    # Accept either the LinkType enum (preferred for built-in link types) or a
+    # plain string (custom user-defined link types). Serialization uses the
     # string form via ``link_type_value()``.
     link_type: "LinkType | str" = LinkType.RELATES_TO
     created_at: datetime = field(default_factory=lambda: datetime.now().astimezone())
@@ -308,8 +307,8 @@ class Issue:
     )
     metadata: dict[str, Any] = field(default_factory=dict[str, Any])
     # Raw values of enum fields this dcat did not recognize, keyed by field
-    # name (see ``_safe_enum`` / ``enum_wire_value``). The field itself holds
-    # the UNKNOWN sentinel; this keeps the original so a rewrite preserves it.
+    # name (see ``_safe_enum`` / ``enum_wire_value``). The field itself is the UNKNOWN
+    # sentinel; this keeps the original so a rewrite preserves it.
     unknown_values: dict[str, Any] = field(default_factory=dict[str, Any], repr=False)
 
     def is_closed(self) -> bool:
@@ -317,7 +316,7 @@ class Issue:
         return self.status == Status.CLOSED
 
     def is_tombstone(self) -> bool:
-        """Check if the issue is a tombstone (soft deleted)."""
+        """Check if the issue is a tombstone (deleted)."""
         return self.status == Status.TOMBSTONE
 
     def is_duplicate(self) -> bool:
@@ -334,7 +333,7 @@ class Issue:
         return f"{self.namespace}-{self.id}"
 
     def get_status_emoji(self) -> str:
-        """Get an emoji representation of the status."""
+        """Return the symbol for the status."""
         return ISSUE_STATUS_EMOJIS.get(self.status, _UNKNOWN_STATUS_EMOJI)
 
 
@@ -374,7 +373,7 @@ class Proposal:
     deleted_at: datetime | None = None
     deleted_by: str | None = None
     # Raw values of enum fields this dcat did not recognize, keyed by field
-    # name (see ``_safe_enum`` / ``enum_wire_value``). The field itself holds
+    # name (see ``_safe_enum`` / ``enum_wire_value``). The field itself is
     # the UNKNOWN sentinel; this keeps the original so a rewrite preserves it.
     unknown_values: dict[str, Any] = field(default_factory=dict[str, Any], repr=False)
 
@@ -496,8 +495,8 @@ class UpdateRequest:
 
         Mirrors :meth:`FilterSpec.from_dict`: lets callers that assemble a
         dynamic dict of changes (e.g. the TUI detail panel) route through the
-        typed boundary so a mistyped field name fails loudly here instead of
-        being silently ignored by :meth:`JSONLStorage.update`.
+        typed boundary so a mistyped field name raises here instead of
+        being ignored without an error by :meth:`JSONLStorage.update`.
         """
         from dataclasses import fields as _fields
 
@@ -528,11 +527,11 @@ class UpdateRequest:
 
 def validate_priority(priority: Any) -> None:
     """Validate that priority is in valid range (0-4)."""
-    # bool is an int subclass — exclude it explicitly so True/False can't
-    # slip through and persist (e.g. via storage.create() / validate_issue).
-    # storage._coerce_update_value also guards this on the update path.
-    # ValueError (not TypeError) keeps the public contract stable for
-    # callers that already catch ValueError on out-of-range values.
+    # bool is an int subclass — exclude it explicitly so True/False cannot be accepted
+    # and written (e.g. via storage.create() / validate_issue).
+    # storage._coerce_update_value also guards this on the update path. ValueError (not
+    # TypeError) keeps the public contract stable for callers that already catch
+    # ValueError on out-of-range values.
     if isinstance(priority, bool) or not isinstance(priority, int):
         msg = "Priority must be an integer between 0 and 4"
         raise ValueError(msg)  # noqa: TRY004
@@ -562,13 +561,13 @@ _control_char_pattern = _re.compile(r"[\x00-\x08\x0b-\x1f\x7f-\x9f]")
 def strip_control_bytes(text: str | None) -> str | None:
     r"""Strip C0/C1 control bytes from ``text`` (keep ``\\t`` and ``\\n``).
 
-    Defense against terminal-escape injection via title/description/etc.
-    Reaches the store through ``validate_issue`` / ``validate_proposal``,
-    which run on the create and update paths only. Three routes bypass it:
+    Defense against terminal-escape injection via title/description/etc. Called from
+    ``validate_issue`` / ``validate_proposal``, which run on the create and update paths
+    only. Three routes bypass it:
     :meth:`JSONLStorage.close` and :meth:`JSONLStorage.delete` set
     ``closed_reason`` / ``deleted_reason`` and append without validating, and
     records arriving by merge or compaction are never re-validated. So a
-    stored record can still carry ``\\x1b[2J``; render every field through
+    stored record can still contain ``\\x1b[2J``; render every field through
     :func:`sanitize_for_terminal` rather than trusting this strip.
     """
     if text is None:
@@ -577,7 +576,7 @@ def strip_control_bytes(text: str | None) -> str | None:
 
 
 def sanitize_for_terminal(text: str | None) -> str:
-    r"""Render-time escape: visualize control bytes that slipped through.
+    r"""Render-time escape: visualize control bytes still in the text.
 
     Defense-in-depth — even if a record predates the validate-time strip,
     rendering it via this helper produces ``\\xNN`` placeholders instead of

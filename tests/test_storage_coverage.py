@@ -253,8 +253,8 @@ class TestCompaction:
             storage.create(Issue(id=f"issue-{i}", title=f"Issue {i}"))
 
         # Force a full save to set the on-disk base so compaction can
-        # decide based on a real ratio. ``_save`` is a known public-ish
-        # seam used elsewhere in the suite (see also TestAtomicRewrite).
+        # decide based on a real ratio. ``_save`` is a private method that other tests
+        # in the suite also call (see also TestAtomicRewrite).
         storage._save()
         base_lines = sum(
             1 for line in storage_path.read_text().splitlines() if line.strip()
@@ -285,9 +285,9 @@ class TestCompaction:
 
         Originally probed by monkeypatching ``storage._save_locked`` —
         a private method whose name and signature are implementation
-        details. The probe is now hung on the public _file_lock
-        boundary instead: from a sibling lock-holder's perspective, the
-        lock is held iff a non-blocking acquire fails. (dogcat-308p)
+        details. The probe now wraps _file_lock instead: when tested through a second
+        file descriptor, the lock is held iff a non-blocking acquire fails.
+        (dogcat-308p)
         """
         import fcntl as _fcntl
 
@@ -299,9 +299,9 @@ class TestCompaction:
 
         observed: dict[str, bool] = {"locked": False}
 
-        # Wrap _file_lock so we can witness the lock state from a second
-        # file descriptor while the locked region runs. The wrapper does
-        # not change behaviour — it only observes from a sibling fd.
+        # Wrap _file_lock so we can check the lock state from a second file descriptor
+        # while the locked region runs. The wrapper does not change behaviour — it only
+        # observes from a sibling fd.
         original_file_lock = storage._file_lock
 
         def probing_file_lock():  # type: ignore[no-untyped-def]

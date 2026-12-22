@@ -71,7 +71,7 @@ class _DepPlan:
 
 @dataclass
 class _SaveResult:
-    """Outcome of one storage write, carried back from the worker thread.
+    """Outcome of one storage write, returned from the worker thread.
 
     ``warning`` is the create-mode half-success: the issue exists but its
     dependencies did not commit, so the caller both reports the failure and
@@ -95,10 +95,10 @@ class _PartialDepCommitError(Exception):
 
     def describe(self) -> str:
         """Say what was written and what was not, for a notification."""
-        landed = ", ".join(self.applied) if self.applied else "none"
+        written = ", ".join(self.applied) if self.applied else "none"
         return (
             f"dependency change {self.failed} failed: {self.cause}. "
-            f"Dependency changes written: {landed}"
+            f"Dependency changes written: {written}"
         )
 
 
@@ -107,8 +107,8 @@ class ParentPickerScreen(ModalScreen[str | None]):
 
     BINDINGS: ClassVar = [
         Binding("escape", "dismiss_picker", "Cancel"),
-        # The search Input has no down binding, so this only fires there:
-        # once the list has focus its own cursor binding wins.
+        # The search Input has no down binding, so this only fires there: once the list
+        # has focus its own cursor binding is used.
         Binding("down", "focus_list", "List", show=False),
     ]
 
@@ -196,7 +196,7 @@ class ParentPickerScreen(ModalScreen[str | None]):
 
     # Every handler below stops its event. The picker is pushed on the app,
     # so an unstopped OptionList or Input message bubbles to the dashboard's
-    # own handlers, which then swap the split panel or push a second editor
+    # own handlers, which then swap the split-pane panel or push a second editor
     # for the picked issue (dogcat-6912).
 
     def on_input_changed(self, event: Input.Changed) -> None:
@@ -257,10 +257,9 @@ class IssueDetailPanel(Widget, can_focus=True, can_focus_children=True):
     class Saved(Message):
         """Posted when an issue is saved.
 
-        ``stale`` is True when the write landed after the panel moved on to
-        another issue (or was removed): the host should refresh its list and
-        report the save, but must not swap the panel back to the old issue
-        (dogcat-28kk).
+        ``stale`` is True when the write was committed after the panel had loaded
+        another issue (or was removed): the host should refresh its list and report the
+        save, but must not swap the panel back to the old issue (dogcat-28kk).
         """
 
         def __init__(self, issue: Issue, *, stale: bool = False) -> None:
@@ -362,9 +361,9 @@ class IssueDetailPanel(Widget, can_focus=True, can_focus_children=True):
         # removed widget cannot resolve ``self.app`` from the worker thread,
         # and that is exactly when the outcome has to be routed to the app.
         self._host_app: App[Any] | None = None
-        # Bumped on every dispatch and by load_issue(). A result carrying a
-        # stale token belongs to an issue the panel no longer shows, so
-        # applying it would put older state back on screen.
+        # Bumped on every dispatch and by load_issue(). A result with a stale token
+        # belongs to an issue the panel no longer shows, so applying it would put older
+        # state back on screen.
         self._save_token = 0
 
     @property
@@ -667,10 +666,10 @@ class IssueDetailPanel(Widget, can_focus=True, can_focus_children=True):
         parent = self._storage.get(self._issue.parent)
         if parent is not None and not parent.is_tombstone():
             return
-        # Visual-only signal: red color + "(deleted)" text suffix. We used
-        # to also notify here, but the panel re-mounts on every selection
-        # change in split mode, so navigating past a broken-parent child
-        # would burst N toasts. The visual is sufficient.
+        # Visual-only signal: red color + "(deleted)" text suffix. We used to also
+        # notify here, but the panel re-mounts on every selection change in split-pane
+        # mode, so navigating past a broken-parent child would show N toasts. The visual
+        # is sufficient.
         with contextlib.suppress(Exception):
             btn = self.query_one("#parent-input", Button)
             btn.add_class("parent-broken")
@@ -799,9 +798,9 @@ class IssueDetailPanel(Widget, can_focus=True, can_focus_children=True):
     def _busy_saving(self) -> bool:
         """Report whether a save worker is running, notifying if one is.
 
-        A dispatched write cannot be recalled — the worker either holds the
-        advisory lock or is queued for it — so save and cancel both wait for
-        the outcome rather than racing a second write against it.
+        A dispatched write cannot be recalled — the worker either holds the advisory
+        lock or is queued for it — so save and cancel both wait for the outcome rather
+        than starting a second write at the same time.
         """
         if not self._save_in_flight:
             return False
@@ -825,8 +824,8 @@ class IssueDetailPanel(Widget, can_focus=True, can_focus_children=True):
     def _read_dep_inputs(self) -> tuple[list[str], list[str]]:
         """Read the two dependency fields as ``(depends_on, blocks)`` id lists.
 
-        Widget reads have to happen on the event loop, so create-mode saves
-        take this snapshot before handing the ids to the worker thread.
+        Widget reads have to happen on the event loop, so create-mode saves take this
+        snapshot before passing the ids to the worker thread.
         """
         return (
             self._parse_dep_ids(self.query_one("#depends-on-input", Input).value),
@@ -849,9 +848,9 @@ class IssueDetailPanel(Widget, can_focus=True, can_focus_children=True):
     ) -> tuple[list[str], _DepPlan]:
         """Diff form deps against storage and pre-validate the change set.
 
-        Returns ``(errors, plan)``. If ``errors`` is non-empty, the caller
-        should surface them and abort the save before touching storage.
-        Otherwise ``plan`` is safe to pass to :meth:`_apply_dep_plan`.
+        Returns ``(errors, plan)``. If ``errors`` is non-empty, the caller should report
+        them and abort the save before touching storage. Otherwise ``plan`` is safe to
+        pass to :meth:`_apply_dep_plan`.
 
         Resolves partial IDs up front so cycle checks and the commit phase
         agree on full IDs. Pre-validating the entire diff here lets the
@@ -867,10 +866,9 @@ class IssueDetailPanel(Widget, can_focus=True, can_focus_children=True):
         old_blocks = self._get_blocks_ids()
 
         errors: list[str] = []
-        # Resolve every typed id before diffing. Comparing the raw input
-        # against stored full ids read a retyped short id ("ab12" for
-        # "dc-ab12") as a removal plus an add, and the removal won
-        # (dogcat-2ag1).
+        # Resolve every typed id before diffing. Comparing the raw input against stored
+        # full ids read a retyped partial id ("ab12" for "dc-ab12") as a removal plus an
+        # add, and the removal was applied (dogcat-2ag1).
         wanted_deps = self._resolve_dep_inputs(new_depends_on, errors)
         wanted_blks = self._resolve_dep_inputs(new_blocks, errors)
 
@@ -916,8 +914,8 @@ class IssueDetailPanel(Widget, can_focus=True, can_focus_children=True):
         """Commit a validated dep plan.
 
         Each step is its own storage write, so a failure part-way leaves the
-        earlier steps on disk. Raises :class:`_PartialDepCommitError` naming
-        what landed, so the caller can report it instead of "Save failed".
+        earlier steps on disk. Raises :class:`_PartialDepCommitError` naming the steps
+        that were written, so the caller can report it instead of "Save failed".
         """
         # (description, add?, issue_id, depends_on_id) per storage write.
         steps: list[tuple[str, bool, str, str]] = [
@@ -938,7 +936,7 @@ class IssueDetailPanel(Widget, can_focus=True, can_focus_children=True):
             applied.append(desc)
 
     def do_save(self) -> None:
-        """Validate the form and hand the write to a worker thread."""
+        """Validate the form and pass the write to a worker thread."""
         if self._busy_saving():
             return
         title = self.query_one("#title-input", Input).value.strip()
@@ -1067,8 +1065,8 @@ class IssueDetailPanel(Widget, can_focus=True, can_focus_children=True):
         """Return the changed fields. Reads widgets, so it stays on the loop."""
         updates: dict[str, Any] = {}
 
-        # Enum/typed fields keep their isinstance guards (a Select can hold a
-        # non-str sentinel while the picker is blank).
+        # Enum/typed fields keep their isinstance guards (a Select can have a non-str
+        # sentinel as its value while the picker is blank).
         if title != self._issue.title:
             updates["title"] = title
         if isinstance(type_val, str) and type_val != field_text(self._issue.issue_type):
@@ -1165,11 +1163,11 @@ class IssueDetailPanel(Widget, can_focus=True, can_focus_children=True):
         token: int,
         commit: Callable[[], _SaveResult],
     ) -> None:
-        """Run *commit* on the worker thread and hand its outcome back.
+        """Run *commit* on the worker thread and return its outcome to the panel.
 
-        The blanket except is the backstop for anything the commit helpers
-        do not name: without it a bug would strand ``_save_in_flight`` and
-        lock the panel out of saving for the rest of the session.
+        The blanket except is the backstop for anything the commit helpers do not name:
+        without it a bug would leave ``_save_in_flight`` set and prevent the panel from
+        saving for the rest of the session.
         """
         try:
             # Serialise with the dashboard's delete and reload workers, which
@@ -1187,12 +1185,12 @@ class IssueDetailPanel(Widget, can_focus=True, can_focus_children=True):
         if delivered:
             return
         # The panel was removed while the write ran (a split-pane swap), so
-        # its queue is closed. The write is on disk either way: hand the
-        # outcome to the app so the list refreshes and the user hears of it.
-        self._report_orphaned_outcome(result)
+        # its queue is closed. The write is on disk either way: pass the outcome to the
+        # app so the list refreshes and the user is notified.
+        self._report_outcome_to_app(result)
 
-    def _report_orphaned_outcome(self, result: _SaveResult) -> None:
-        """Route a save outcome to the app when the panel can no longer take it."""
+    def _report_outcome_to_app(self, result: _SaveResult) -> None:
+        """Route a save outcome to the app when the panel can no longer receive it."""
         app = self._host_app
         if app is None:
             return
@@ -1239,9 +1237,9 @@ class IssueDetailPanel(Widget, can_focus=True, can_focus_children=True):
         """Write changed fields and dependencies. Runs on a worker thread.
 
         The field update is one write and each dependency change another, so
-        a failure after the first write is a partial save. That is reported
-        as a warning naming what landed, with the saved issue, rather than
-        as "Save failed" over changes that are on disk (dogcat-2ag1).
+        a failure after the first write is a partial save. That is reported as a warning
+        naming what was written, with the saved issue, rather than as "Save failed" over
+        changes that are on disk (dogcat-2ag1).
         """
         try:
             if updates:
@@ -1275,7 +1273,7 @@ class IssueDetailPanel(Widget, can_focus=True, can_focus_children=True):
             return
 
         if result.token != self._save_token:
-            # The panel loaded another issue while the write was in flight.
+            # The panel loaded another issue while the write was running.
             # The write is committed either way: post a stale Saved so the
             # host refreshes its list and reports it, without swapping the
             # newer issue off screen (dogcat-28kk).

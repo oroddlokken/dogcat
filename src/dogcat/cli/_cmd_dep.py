@@ -106,7 +106,7 @@ def register(app: typer.Typer) -> None:
                 else:
                     typer.echo("No dependencies")
             else:
-                echo_error(f"Unknown subcommand: {subcommand}")
+                echo_error(f"Unknown action: {subcommand}")
                 raise typer.Exit(1)
 
         except ValueError as e:
@@ -150,7 +150,7 @@ def register(app: typer.Typer) -> None:
         by: ByOpt = None,
         dogcats_dir: DogcatsDirOpt = ".dogcats",
     ) -> None:
-        """Manage issue links (general relationships)."""
+        """Manage links between issues. A link does not block either issue."""
         set_json(json_output)
         try:
             storage = get_storage(dogcats_dir)
@@ -214,7 +214,7 @@ def register(app: typer.Typer) -> None:
                 else:
                     typer.echo("No links")
             else:
-                echo_error(f"Unknown subcommand: {subcommand}")
+                echo_error(f"Unknown action: {subcommand}")
                 raise typer.Exit(1)
 
         except ValueError as e:

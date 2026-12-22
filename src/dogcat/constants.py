@@ -25,8 +25,8 @@ DEFAULT_PRIORITY = 2
 # this everywhere instead of re-typing the "dc" literal as a default.
 DEFAULT_NAMESPACE = "dc"
 
-# Maximum number of preview subtasks shown under deferred parents in list view
-MAX_PREVIEW_SUBTASKS = 3
+# Maximum number of preview child issues shown under deferred parents in list view
+MAX_PREVIEW_CHILDREN = 3
 
 # Split-pane TUI thresholds: below these terminal dimensions the two panes
 # get too cramped to read (each side would fall under ~100 cols / a usable
@@ -152,12 +152,12 @@ SELECTABLE_STATUSES: frozenset[str] = frozenset(
 def parse_status_value(value: str) -> str:
     """Return ``value`` if a user may select it as a status, else raise ValueError.
 
-    Narrower than ``Status(value)``: the enum also carries ``tombstone`` and
-    ``unknown``, and neither may be reached from ``--status``. ``tombstone``
-    there sets the absorbing status without the ``deleted_*`` fields and
-    without the confirmation ``dcat delete`` asks for, leaving an issue no
-    command can move again; ``unknown`` is the forward-compat sentinel for a
-    status a newer dcat wrote, so writing it is never meaningful. (dogcat-vsp8)
+    Narrower than ``Status(value)``: the enum also has ``tombstone`` and ``unknown``,
+    and neither may be set from ``--status``. ``tombstone`` there sets the absorbing
+    status without the ``deleted_*`` fields and without the confirmation ``dcat delete``
+    asks for, leaving an issue no command can move again; ``unknown`` is the
+    forward-compat sentinel for a status a newer dcat wrote, so writing it is never
+    meaningful. (dogcat-vsp8)
     """
     if value not in SELECTABLE_STATUSES:
         msg = f"Invalid status '{value}'. Valid values: {STATUS_VALUES_HELP}."
@@ -185,7 +185,7 @@ ID_LENGTH_MAX = 7
 # Config file for external .dogcats directory
 DOGCATRC_FILENAME = ".dogcatrc"
 
-# User-global config: $XDG_CONFIG_HOME/dogcat/config.toml
+# Global config: $XDG_CONFIG_HOME/dogcat/config.toml
 GLOBAL_CONFIG_DIRNAME = "dogcat"
 GLOBAL_CONFIG_FILENAME = "config.toml"
 
@@ -194,9 +194,9 @@ MERGE_DRIVER_CMD = "dcat git merge-driver %O %A %B"
 MERGE_DRIVER_NAME = "dogcat JSONL merge driver"
 MERGE_DRIVER_GIT_KEY = "merge.dcat-jsonl.driver"
 MERGE_DRIVER_GIT_NAME_KEY = "merge.dcat-jsonl.name"
-# The driver's name as it appears on the right of a .gitattributes entry and
-# in `git check-attr merge` output — the same "dcat-jsonl" that sits in the
-# middle of the two git config keys above.
+# The driver's name as it appears on the right of a .gitattributes entry and in `git
+# check-attr merge` output — the same "dcat-jsonl" that is in the middle of the two git
+# config keys above.
 MERGE_DRIVER_ATTR = "dcat-jsonl"
 # ``**`` is required: a gitattributes glob without it does not cross a
 # directory separator, so ".dogcats/*.jsonl" left the tracked
@@ -210,11 +210,11 @@ GITATTRIBUTES_ENTRY = ".dogcats/**/*.jsonl merge=dcat-jsonl"
 # spellings belong here — a hand-written pattern is the user's, and setup
 # leaves it alone.
 GITATTRIBUTES_LEGACY_ENTRIES = (".dogcats/*.jsonl merge=dcat-jsonl",)
-# Paths `dcat git check` hands to `git check-attr merge`. Neither has to exist;
-# check-attr applies the pattern rules to any name. The archive probe is the
-# whole point of the pair: it is what a narrow pre-widening entry misses, and
-# asking git beats reading the file because it also accepts an equivalent
-# pattern the user wrote by hand (dogcat-3lnu).
+# Paths `dcat git check` passes to `git check-attr merge`. Neither has to exist;
+# check-attr applies the pattern rules to any name. The archive probe is the whole point
+# of the pair: it is what a narrow pre-widening entry misses, and asking git is
+# preferred over reading the file because it also accepts an equivalent pattern the user
+# wrote by hand (dogcat-3lnu).
 GITATTRIBUTES_PROBE_PATHS = (
     ".dogcats/issues.jsonl",
     ".dogcats/archive/closed.jsonl",
@@ -264,7 +264,7 @@ EVENT_SYMBOLS: dict[str, str] = {
 # that filter out closed/tombstoned issues from "active" views.
 TERMINAL_STATUSES: frozenset[str] = frozenset({"closed", "tombstone"})
 
-# Statuses where a dependency-blocked issue keeps its natural status glyph
+# Statuses where a dependency-blocked issue keeps its natural status symbol
 # instead of the blocked "■" — each already says what the override would hide:
 # work underway, under review, parked, or done. Shared by every issue renderer
 # (dcat list, the Rich table, the TUI) so they never disagree.
@@ -307,9 +307,9 @@ LOCK_FILENAME = ".issues.lock"
 # Default branch names for compaction safety
 # Storage avoids compacting on feature branches because that would create
 # noisy diffs. The hardcoded fallback covers the conventional defaults; the
-# `_is_default_branch` reader also unions in the user's
-# ``init.defaultBranch`` git config, so projects on `develop`/`trunk`/etc.
-# don't silently lose auto-compaction.
+# `_is_default_branch` reader also unions in the user's ``init.defaultBranch`` git
+# config, so projects on `develop`/`trunk`/etc. do not lose auto-compaction without a
+# message.
 DEFAULT_BRANCH_NAMES: frozenset[str] = frozenset({"main", "master"})
 
 
@@ -336,7 +336,7 @@ NAMESPACE_PATTERN = re.compile(r"^[A-Za-z0-9_-]+$")
 def is_valid_namespace(value: str) -> bool:
     """Return True if ``value`` is a well-formed namespace identifier.
 
-    Whitelist: ASCII letters, digits, underscore, hyphen, 1-64 chars. The
+    Allowed: ASCII letters, digits, underscore, hyphen, 1-64 chars. The
     web propose form NFKC-normalizes input before calling this; CLI / API
     callers should do the same when accepting user input.
     """
@@ -356,11 +356,10 @@ WEB_CSP_HEADER = "default-src 'none'; style-src 'self'; script-src 'self'"
 
 
 # Claude Code PreCompact hook
-# The hook command and its surrounding settings.json shape live here so the
-# doctor's install + upgrade paths and any future ``dcat hook ...`` command
-# all read from one place. The previous string-replace in
-# ``_upgrade_precompact_hook`` was fragile if "dcat prime" ever appeared as
-# a substring elsewhere in a user's settings.
+# The hook command and its surrounding settings.json shape are defined here so the
+# doctor's install + upgrade paths and any future ``dcat hook ...`` command all read
+# from one place. The previous string-replace in ``_upgrade_precompact_hook`` was
+# fragile if "dcat prime" ever appeared as a substring elsewhere in a user's settings.
 PRECOMPACT_HOOK_COMMAND = "dcat prime --replay"
 PRECOMPACT_HOOK_RECORD: dict[str, object] = {
     "matcher": "",

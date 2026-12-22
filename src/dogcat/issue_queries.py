@@ -2,10 +2,9 @@
 
 The default-visibility rule (hide closed/tombstoned and snoozed issues),
 namespace filtering, and orphan reparenting were implemented once for
-``dcat list`` and then re-implemented inline in the TUI dashboard. When one
-copy changed, the two surfaces could silently show different issue sets.
-This module is the single source of truth consumed by both (and, later, the
-web UI).
+``dcat list`` and then re-implemented inline in the TUI dashboard. When one copy
+changed, the two surfaces could show different issue sets without an error. This module
+is the single source of truth consumed by both (and, later, the web UI).
 """
 
 from __future__ import annotations
@@ -22,12 +21,12 @@ if TYPE_CHECKING:
     from dogcat.storage import JSONLStorage
 
 
-def hide_terminal(issues: list[Issue]) -> list[Issue]:
+def exclude_closed_and_tombstoned(issues: list[Issue]) -> list[Issue]:
     """Drop closed / tombstoned issues (the terminal statuses)."""
     return [i for i in issues if i.status.value not in TERMINAL_STATUSES]
 
 
-def hide_snoozed(
+def exclude_snoozed(
     issues: list[Issue],
     *,
     now: datetime | None = None,
@@ -59,26 +58,25 @@ def default_visible_issues(
     ``include_snoozed`` — not currently snoozed. This is the baseline both
     the TUI dashboard and ``dcat list`` (with no opt-in filters) show.
     """
-    issues = hide_terminal(storage.list())
+    issues = exclude_closed_and_tombstoned(storage.list())
     issues = apply_namespace_filter(issues, ns_filter)
     if not include_snoozed:
-        issues = hide_snoozed(issues)
+        issues = exclude_snoozed(issues)
     return issues
 
 
 def find_parent_cycles(parent_of: Mapping[str, str | None]) -> list[list[str]]:
-    """Return every loop in a ``full_id -> parent full_id`` map.
+    """Return every cycle in a ``full_id -> parent full_id`` map.
 
     Each issue has at most one parent, so the map is a functional graph and
     every walk up the parent chain either leaves the map or ends in exactly
-    one loop. Each loop is returned once, as the ids in the order the walk
-    met them. A parent missing from the map ends the walk; it is not a loop.
+    one cycle. Each cycle is returned once, as the ids in the order the walk
+    met them. A parent missing from the map ends the walk; it is not a cycle.
 
-    Nothing stops a loop from reaching the store: a merge of two branches
-    whose parent changes are each valid, a hand edit of ``issues.jsonl``, or
-    a store written before ``update`` refused them. So every reader that
-    walks parent links must stop on one, and ``dcat doctor`` reports them.
-    Iterative and linear in the number of issues.
+    Nothing stops a cycle from being written to the store: a merge of two branches whose
+    parent changes are each valid, a hand edit of ``issues.jsonl``, or a store written
+    before ``update`` refused them. So every reader that walks parent links must stop on
+    one, and ``dcat doctor`` reports them. Iterative and linear in the number of issues.
     """
     on_walk: dict[str, int] = {}
     done: set[str] = set()
@@ -101,7 +99,7 @@ def find_parent_cycles(parent_of: Mapping[str, str | None]) -> list[list[str]]:
 
 
 def parent_cycle_ids(issues: Iterable[Issue]) -> set[str]:
-    """Return the ids of issues that sit on a parent loop within ``issues``.
+    """Return the ids of issues that are in a parent cycle within ``issues``.
 
     Parent links that point outside ``issues`` are ignored, matching how the
     tree views root an issue whose parent is hidden.
@@ -115,18 +113,17 @@ def reparent_orphans(issues: list[Issue]) -> dict[str | None, list[Issue]]:
 
     A child whose parent is not in the visible set (tombstoned, closed, or
     namespace-filtered away) is placed under the root key ``None`` so a tree
-    walk starting at ``parent_id=None`` still reaches it. An issue on a
-    parent loop is rooted the same way: no walk from ``None`` would reach it
-    otherwise, and following its parent link would never end. Insertion
-    order is preserved within each bucket.
+    walk starting at ``parent_id=None`` still reaches it. An issue in a parent cycle is
+    rooted the same way: no walk from ``None`` would reach it otherwise, and following
+    its parent link would never end. Insertion order is preserved within each bucket.
     """
     visible_ids = {i.full_id for i in issues}
-    looped = parent_cycle_ids(issues)
+    in_cycle = parent_cycle_ids(issues)
     hierarchy: dict[str | None, list[Issue]] = {}
     for issue in issues:
         parent_key = (
             issue.parent
-            if issue.parent in visible_ids and issue.full_id not in looped
+            if issue.parent in visible_ids and issue.full_id not in in_cycle
             else None
         )
         hierarchy.setdefault(parent_key, []).append(issue)

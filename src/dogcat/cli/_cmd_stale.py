@@ -33,7 +33,7 @@ def _parse_duration_arg(value: str) -> timedelta:
     """Parse a shorthand duration string like '7d', '3h', or '1d12h'.
 
     Returns:
-        timedelta representing the duration.
+        The duration as a timedelta.
 
     Raises:
         ValueError: If the format is invalid.
@@ -54,7 +54,7 @@ def register(app: typer.Typer) -> None:
     def stale(
         duration_arg: str | None = typer.Argument(
             None,
-            help="Duration shorthand (e.g. 7d, 3h, 1d12h)",
+            help="Duration without activity (e.g. 7d, 3h, 1d12h)",
             autocompletion=complete_durations,
         ),
         days: int | None = typer.Option(
@@ -114,7 +114,7 @@ def register(app: typer.Typer) -> None:
         agent_only: bool = typer.Option(
             False,
             "--agent-only",
-            help="Only show issues available for agents",
+            help="Exclude manual issues",
         ),
         manual: bool = typer.Option(
             False,
@@ -139,15 +139,15 @@ def register(app: typer.Typer) -> None:
         """Show issues with no recent activity.
 
         Lists issues that have had no updates within a given time period.
-        Default threshold is 7 days. Only considers active issues (not
-        closed or deleted).
+        Default threshold is 7 days. Only considers issues that are not closed or
+        deleted.
 
         Examples:
             dcat stale              # issues with no activity in 7 days
             dcat stale --days 14    # issues with no activity in 14 days
             dcat stale --hours 48   # issues with no activity in 48 hours
-            dcat stale 7d           # shorthand for --days 7
-            dcat stale 3h           # shorthand for --hours 3
+            dcat stale 7d           # same as --days 7
+            dcat stale 3h           # same as --hours 3
             dcat stale 1d12h        # 1 day and 12 hours
         """
         set_json(json_output)
@@ -177,7 +177,7 @@ def register(app: typer.Typer) -> None:
             storage = get_storage(dogcats_dir)
             issues = storage.list()
 
-            # Only consider active issues
+            # Only consider issues that are not closed or deleted
             active_statuses = {
                 "draft",
                 "open",

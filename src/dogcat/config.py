@@ -1,4 +1,4 @@
-"""Configuration file handling for Dogcat."""
+"""Configuration file handling for dogcat."""
 
 from __future__ import annotations
 
@@ -26,28 +26,27 @@ from dogcat.models import classify_record
 
 _logger = logging.getLogger(__name__)
 
-# Default prefix for issue IDs. Canonical value lives in constants as
-# DEFAULT_NAMESPACE; this module-level name is kept as a back-compat alias.
+# Default prefix for issue IDs. Canonical value is in constants as DEFAULT_NAMESPACE;
+# this module-level name is kept as a back-compat alias.
 DEFAULT_PREFIX = DEFAULT_NAMESPACE
 
 CONFIG_FILENAME = "config.toml"
 LOCAL_CONFIG_FILENAME = "config.local.toml"
 
-# Directory name for repo-local config (next to .dogcatrc)
+# Directory name for the repo's local config (next to .dogcatrc)
 DOGCATS_DIR_NAME = ".dogcats"
 
 
 # --- Per-process memos -------------------------------------------------
 #
-# One `dcat list` reaches get_rc_walkup_boundary and load_config 4-5 times
-# each, and a Tab press pays the same again; the boundary forks git and each
-# load re-parses 2-3 TOML files (dogcat-2s9r). The memos below are keyed on a
-# stat signature rather than on the path alone, so a config edit made by
-# another process is picked up by the next read — that matters for `dcat tui`
-# and `dcat web`, which live long enough to outlast an edit.
+# One `dcat list` calls get_rc_walkup_boundary and load_config 4-5 times each, and a Tab
+# press calls them as often again; the boundary forks git and each load re-parses 2-3
+# TOML files (dogcat-2s9r). The memos below are keyed on a stat signature rather than on
+# the path alone, so a config edit made by another process is returned by the next read
+# — that matters for `dcat tui` and `dcat web`, which are still running after an edit.
 #
-# Path -> (stat signature, value). One entry per path, so a long-running
-# process holds a bounded number of them.
+# Path -> (stat signature, value). One entry per path, so a long-running process has a
+# bounded number of them.
 _toml_cache: dict[str, tuple[tuple[int, int, int] | None, dict[str, Any]]] = {}
 _detected_namespace_cache: dict[
     str, tuple[tuple[int, int, int] | None, str | None]
@@ -96,10 +95,9 @@ def parse_dogcatrc(rc_path: str | Path) -> Path:
     Raises:
         ValueError: If the file is empty / unreadable / contains a
             control byte or embedded newline.
-            ``OSError`` from ``read_text`` is wrapped here so callers
-            don't need to catch both exception types — the rc file
-            being unreadable should surface as a clear "cannot read
-            .dogcatrc" message, not a raw PermissionError traceback.
+            ``OSError`` from ``read_text`` is wrapped here so callers don't need to
+            catch both exception types — the rc file being unreadable should produce a
+            clear "cannot read .dogcatrc" message, not a raw PermissionError traceback.
     """
     rc_path = Path(rc_path)
     try:
@@ -108,9 +106,9 @@ def parse_dogcatrc(rc_path: str | Path) -> Path:
         msg = f"Failed to read {DOGCATRC_FILENAME} at {rc_path}: {e}"
         raise ValueError(msg) from e
     # Take the first physical line, ignoring blank trailing lines.
-    # ``splitlines()`` handles \n, \r, \r\n uniformly. ``\x00`` (NUL)
-    # is rejected explicitly because it can't appear in a valid path
-    # and would silently confuse the resolver.
+    # ``splitlines()`` handles \n, \r, \r\n uniformly. ``\x00`` (NUL) is rejected
+    # explicitly because it can't appear in a valid path: ``target.resolve()`` below
+    # would raise a ``ValueError`` that does not name this file.
     if "\x00" in text:
         msg = f"{DOGCATRC_FILENAME} at {rc_path} contains a NUL byte"
         raise ValueError(msg)
@@ -135,11 +133,10 @@ def parse_dogcatrc(rc_path: str | Path) -> Path:
 def get_rc_walkup_boundary(start: Path | None = None) -> Path | None:
     """Return the directory above which .dogcatrc walk-up should stop.
 
-    On a multi-tenant or shared host, an attacker who can write
-    ``/tmp/.dogcatrc`` (or a sibling ancestor) could silently re-root
-    every dcat command running in that subtree. We bound the upward
-    walk to the current git toplevel by default. ``$HOME`` is the
-    fallback so a user outside any repo still keeps their writes within
+    On a multi-tenant or shared host, an attacker who can write ``/tmp/.dogcatrc`` (or a
+    sibling ancestor) could, without a message, re-root every dcat command running in
+    that subtree. We bound the upward walk to the current git toplevel by default.
+    ``$HOME`` is the fallback so a user outside any repo still keeps their writes within
     their own home directory.
 
     Set ``DCAT_RC_WALKUP_UNRESTRICTED=1`` to opt back into the legacy
@@ -195,15 +192,14 @@ def _compute_rc_walkup_boundary(cwd: Path, home: str | None) -> Path | None:
 def refuse_if_rc_target_cross_user(rc_path: Path, target: Path) -> None:
     """Refuse the rc when its target is owned by a different user.
 
-    Raises ``ValueError`` when the rc file's owner uid and the target's
-    owner uid differ (a cross-user re-root, e.g. a ``.dogcatrc`` planted by
-    another account silently redirecting reads and writes). Set
-    ``DCAT_UNSAFE_CROSS_USER=1`` to override (e.g. shared CI).
+    Raises ``ValueError`` when the rc file's owner uid and the target's owner uid differ
+    (a cross-user re-root, e.g. a ``.dogcatrc`` planted by another account redirecting
+    reads and writes without a message). Set ``DCAT_UNSAFE_CROSS_USER=1`` to override
+    (e.g. shared CI).
 
-    A same-user target outside the rc's own directory is allowed silently:
-    it is the documented shared-store setup (see docs/sharing-a-database.md).
-    The walk-up boundary (``get_rc_walkup_boundary``) still bounds which
-    ancestors are trusted.
+    A same-user target outside the rc's own directory is allowed without a message: it
+    is the documented shared-store setup (see docs/sharing-a-database.md). The walk-up
+    boundary (``get_rc_walkup_boundary``) still bounds which ancestors are trusted.
     """
     import os
 
@@ -257,10 +253,10 @@ def get_local_config_path(dogcats_dir: str) -> Path:
     return Path(dogcats_dir) / LOCAL_CONFIG_FILENAME
 
 
-# Keys whose value MUST be a list of strings. A scalar string here
-# would silently iterate per-character ("frontend" → {'f','r','o','n',
-# 't','e','d'}), which the rename-namespace path turns into a hard
-# crash and the visibility filter into a stealthy bug.
+# Keys whose value MUST be a list of strings. A scalar string here would, without an
+# error, iterate per-character ("frontend" → {'f','r','o','n', 't','e','d'}), which
+# makes the rename-namespace path crash and makes the visibility filter match the wrong
+# namespaces with no error.
 _LIST_OF_STR_CONFIG_KEYS = (
     "visible_namespaces",
     "hidden_namespaces",
@@ -268,9 +264,8 @@ _LIST_OF_STR_CONFIG_KEYS = (
 )
 # Keys whose value MUST be a string.
 _STR_CONFIG_KEYS = ("namespace", "issue_prefix", "inbox_remote")
-# Keys whose value MUST be a bool. A string here ("false" / "no" /
-# "0") would be truthy under ``bool(...)`` and silently flip a
-# security-sensitive toggle.
+# Keys whose value MUST be a bool. A string here ("false" / "no" / "0") would be truthy
+# under ``bool(...)`` and turn on a security-sensitive toggle without an error.
 _BOOL_CONFIG_KEYS = ("allow_creating_namespaces", "git_tracking")
 
 # Every config key the runtime reads, in a stable order. Drives the typed
@@ -388,8 +383,8 @@ def _validate_config_shape(payload: dict[str, Any], source: str) -> dict[str, An
     """Drop shape-violating values from a config dict, logging each drop.
 
     Coercing here keeps callers (which previously did
-    ``list(config.get('pinned_namespaces', []))`` etc.) from silently
-    iterating a wrongly-typed scalar.
+    ``list(config.get('pinned_namespaces', []))`` etc.) from iterating a wrongly-typed
+    scalar without an error.
     """
     cleaned: dict[str, Any] = dict(payload)
     for key in _LIST_OF_STR_CONFIG_KEYS:
@@ -427,9 +422,9 @@ def _validate_config_shape(payload: dict[str, Any], source: str) -> dict[str, An
         if key not in cleaned:
             continue
         raw_bool: Any = cleaned[key]
-        # ``bool`` is a subclass of int, so we accept both. Reject
-        # strings here so ``"false"`` / ``"no"`` / ``"0"`` cannot
-        # silently flip the toggle to True via ``bool(...)``.
+        # ``bool`` is a subclass of int, so we accept both. Reject strings here so
+        # ``"false"`` / ``"no"`` / ``"0"`` cannot turn the toggle on via ``bool(...)``
+        # without a warning.
         if not isinstance(raw_bool, bool):
             repr_value = repr(cast("object", raw_bool))
             _logger.warning(
@@ -446,10 +441,10 @@ def _load_toml(path: Path) -> dict[str, Any]:
     """Load a single TOML file, returning empty dict on missing/invalid.
 
     Memoized on the file's (mtime_ns, size, inode), so repeated reads within
-    one command parse once while an edit from another process still lands on
-    the next call. The result is deep-copied out: callers merge into it and
-    hand its lists to :class:`DogcatConfig`, and a mutation reaching the
-    stored dict would poison every later read.
+    one command parse once while an edit from another process is still read by
+    the next call. The result is deep-copied out: callers merge into it and pass its
+    lists to :class:`DogcatConfig`, and a mutation of the stored dict would change the
+    result of every later read.
     """
     key = str(path)
     signature = _stat_signature(path)
@@ -464,8 +459,8 @@ def _load_toml(path: Path) -> dict[str, Any]:
 def _parse_toml(path: Path) -> dict[str, Any]:
     """Read and validate one TOML file, uncached.
 
-    Parse errors are surfaced as a logger warning so that a typo in
-    config.toml doesn't silently degrade to "all defaults" — the user
+    Parse errors are logged as a warning so that a typo in config.toml
+    does not produce "all defaults" without a message — the user
     needs a signal that their settings aren't being honored. ``dcat
     doctor`` also re-runs this via :func:`check_toml_parseable` and
     reports parse failure as a separate check.
@@ -533,14 +528,14 @@ def _find_rc_parent() -> Path | None:
 
 
 def _get_repo_local_config_path() -> Path | None:
-    """Get the repo-local config.local.toml path when using .dogcatrc.
+    """Get the repo's config.local.toml path when using .dogcatrc.
 
     When a repo uses .dogcatrc to point to a shared .dogcats directory,
     the repo can have its own .dogcats/config.local.toml for per-repo
     settings like namespace and visible_namespaces.
 
     Returns:
-        Path to repo-local config.local.toml, or None if not in a .dogcatrc context.
+        Path to the repo's config.local.toml, or None if not in a .dogcatrc context.
     """
     rc_parent = _find_rc_parent()
     if rc_parent is None:
@@ -552,7 +547,7 @@ def load_config(dogcats_dir: str) -> DogcatConfig:
     """Load configuration from .dogcats/config.toml, merged with config.local.toml.
 
     Values in config.local.toml override those in config.toml (shallow merge).
-    When using .dogcatrc, a repo-local config.local.toml (in .dogcats/ next to
+    When using .dogcatrc, the repo's config.local.toml (in .dogcats/ next to
     the .dogcatrc) takes highest precedence.
 
     Args:
@@ -566,7 +561,7 @@ def load_config(dogcats_dir: str) -> DogcatConfig:
     if local:
         config.update(local)
 
-    # Repo-local config takes highest precedence
+    # The repo's local config takes highest precedence
     repo_local_path = _get_repo_local_config_path()
     if repo_local_path is not None:
         repo_local = _load_toml(repo_local_path)
@@ -594,7 +589,7 @@ def load_shared_config(dogcats_dir: str) -> DogcatConfig:
 def load_local_config(dogcats_dir: str) -> DogcatConfig:
     """Load the local config.local.toml.
 
-    When using .dogcatrc, reads from the repo-local .dogcats/config.local.toml
+    When using .dogcatrc, reads from the repo's .dogcats/config.local.toml
     (next to the .dogcatrc) instead of the shared directory.
 
     Args:
@@ -613,11 +608,11 @@ def atomic_write_toml(path: Path, payload: dict[str, Any]) -> None:
     """Write TOML to ``path`` atomically (write-tmp + fsync + replace).
 
     Without this, a kill / power-loss / ENOSPC mid-write leaves a
-    truncated config that ``_load_toml`` silently treats as ``{}`` —
-    every configured setting (namespace, visible_namespaces, etc.)
-    is lost without a signal. The pattern mirrors
+    truncated config that ``_load_toml`` treats as ``{}``, logging
+    only a parse warning — every configured setting (namespace,
+    visible_namespaces, etc.) is lost. The pattern mirrors
     ``_atomic_write_json`` in :mod:`dogcat.cli._cmd_doctor`.
-    Also used by :mod:`dogcat.global_config` for the user-global file.
+    Also used by :mod:`dogcat.global_config` for the global config file.
     """
     import os
     import tempfile
@@ -639,10 +634,10 @@ def atomic_write_toml(path: Path, payload: dict[str, Any]) -> None:
         # ``os.replace`` is the atomic primitive on POSIX; the tests
         # patch it directly, so we keep the call site intentional.
         os.replace(tmp_name, path)  # noqa: PTH105
-        # Drop the memo here rather than in save_config / save_local_config:
-        # this is the single choke point every config write passes through,
-        # and a rewrite landing inside one mtime tick would otherwise leave
-        # the caller reading its own pre-write value (dogcat-2s9r).
+        # Drop the memo here rather than in save_config / save_local_config: this is the
+        # one function every config write calls, and a rewrite made within one mtime
+        # tick would otherwise leave the caller reading its own pre-write value
+        # (dogcat-2s9r).
         _toml_cache.pop(str(path), None)
     except BaseException:
         with contextlib.suppress(OSError):
@@ -653,7 +648,7 @@ def atomic_write_toml(path: Path, payload: dict[str, Any]) -> None:
 def save_local_config(dogcats_dir: str, config: DogcatConfig) -> None:
     """Save configuration to config.local.toml.
 
-    When using .dogcatrc, saves to the repo-local .dogcats/config.local.toml
+    When using .dogcatrc, saves to the repo's .dogcats/config.local.toml
     (next to the .dogcatrc) instead of the shared directory.
 
     Args:
@@ -688,13 +683,12 @@ def _resolve_dogcats_path(dogcats_dir: str) -> str:
     This is the *unhardened* walk. It is not a copy of
     ``cli._helpers.walkup_find_store`` or of :func:`_find_rc_parent`, both of
     which stop at :func:`get_rc_walkup_boundary` and run
-    :func:`refuse_if_rc_target_cross_user`. This one climbs to the
-    filesystem root, applies no cross-user refusal, and swallows a malformed
-    ``.dogcatrc`` instead of exiting. A planted ``/tmp/.dogcatrc`` can
-    therefore steer resolution here where it could not there. Why the guards
-    were left off is not recorded — treat the gap as unexplained rather than
-    as a reviewed exemption, and prefer the hardened walk-ups when a caller
-    can reach them.
+    :func:`refuse_if_rc_target_cross_user`. This one walks up to the filesystem root,
+    applies no cross-user refusal, and skips a malformed ``.dogcatrc`` without a message
+    instead of exiting. A planted ``/tmp/.dogcatrc`` can therefore change which store
+    this walk resolves, which it cannot do in the other two. Why the guards were left
+    off is not recorded — treat the gap as unexplained rather than as a reviewed
+    exemption, and prefer the hardened walk-ups when a caller can import them.
 
     Args:
         dogcats_dir: Path to .dogcats directory (may be relative/unresolved)
@@ -732,23 +726,23 @@ def _resolve_dogcats_path(dogcats_dir: str) -> str:
 
 
 def get_namespace(dogcats_dir: str) -> str:
-    """Get the issue prefix from config or return default.
+    """Get the namespace from config or return the default.
 
     Precedence:
-    1. When storage was resolved via the global fallback: slug of the
+    1. When the global default store is used: slug of the
        project root name — git toplevel when inside a repo, else cwd
        (a .dogcatrc or local .dogcats would have resolved first, so
        repo-level config cannot apply here)
-    2. Namespace from local/shared config.toml in the storage dir
-    3. Auto-detect from existing issues (most common prefix)
+    2. Namespace from local/shared config.toml in the store
+    3. Auto-detect from existing issues (most common namespace)
     4. Auto-detect from directory name
-    5. Default prefix ("dc")
+    5. Default namespace ("dc")
 
     Args:
         dogcats_dir: Path to .dogcats directory
 
     Returns:
-        Issue prefix string
+        The namespace
     """
     from dogcat.global_config import (
         derive_fallback_namespace,
@@ -758,8 +752,8 @@ def get_namespace(dogcats_dir: str) -> str:
     # Resolve the actual .dogcats path (handles subdirectory invocations)
     dogcats_dir = _resolve_dogcats_path(dogcats_dir)
 
-    # When the store was reached via the global fallback, prefer the
-    # project-root-derived namespace over the shared store's primary prefix.
+    # When the global default store is used, prefer the project-root-derived namespace
+    # over the shared store's primary namespace.
     if was_resolved_via_global(dogcats_dir):
         slug = derive_fallback_namespace()
         if slug:
@@ -800,7 +794,7 @@ def set_namespace(dogcats_dir: str, namespace: str) -> None:
 
 
 def _detect_namespace_from_issues(dogcats_dir: str) -> str | None:
-    """Detect prefix from existing issues in storage.
+    """Detect the namespace from the issues in the store.
 
     Runs on every ``get_namespace`` call for a store whose config sets no
     namespace, and reads every line of issues.jsonl to do it — a second full
@@ -812,7 +806,7 @@ def _detect_namespace_from_issues(dogcats_dir: str) -> str | None:
         dogcats_dir: Path to .dogcats directory
 
     Returns:
-        Most common prefix, or None if no issues exist
+        Most common namespace, or None if no issues exist
     """
     issues_path = Path(dogcats_dir) / "issues.jsonl"
     key = str(issues_path)
@@ -826,7 +820,7 @@ def _detect_namespace_from_issues(dogcats_dir: str) -> str | None:
 
 
 def _scan_namespace_from_issues(issues_path: Path) -> str | None:
-    """Count id prefixes across issues.jsonl and return the most common."""
+    """Count namespaces across issues.jsonl and return the most common."""
     if not issues_path.exists():
         return None
 
@@ -852,7 +846,7 @@ def _scan_namespace_from_issues(issues_path: Path) -> str | None:
         if not prefix_counts:
             return None
 
-        # Return most common prefix
+        # Return most common namespace
         return max(prefix_counts, key=prefix_counts.get)  # type: ignore[arg-type]
 
     except OSError:
@@ -860,13 +854,13 @@ def _scan_namespace_from_issues(issues_path: Path) -> str | None:
 
 
 def _detect_namespace_from_directory(dogcats_dir: str) -> str | None:
-    """Detect prefix from directory name.
+    """Detect the namespace from the directory name.
 
     Args:
         dogcats_dir: Path to .dogcats directory
 
     Returns:
-        Directory name as prefix, or None
+        Directory name as namespace, or None
     """
     from dogcat.namespace_slug import slug_from_dir
 
@@ -875,7 +869,7 @@ def _detect_namespace_from_directory(dogcats_dir: str) -> str | None:
     # Get the parent directory (the project directory)
     project_dir = dogcats_path.parent
 
-    # Same slug policy as the global-fallback namespace derivation, so
+    # Same slug policy as the namespace derivation for the global default store, so
     # one folder name never yields two different namespaces.
     return slug_from_dir(project_dir.name)
 
@@ -932,7 +926,7 @@ def get_namespace_filter(
 
     primary = get_namespace(dogcats_dir)
 
-    # If we resolved via the global fallback, layer global
+    # If the global default store is used, layer global
     # visible_namespaces under local config. When cwd has a slug (so
     # namespace was cwd-derived), filter to that namespace alone.
     if was_resolved_via_global(dogcats_dir) and not visible and not hidden:
@@ -944,7 +938,7 @@ def get_namespace_filter(
         return lambda ns: ns == primary
 
     if not visible and not hidden:
-        # In .dogcatrc context (shared database), default to primary namespace
+        # In .dogcatrc context (shared store), default to primary namespace
         if _find_rc_parent() is not None:
             return lambda ns: ns == primary
         return None

@@ -181,7 +181,7 @@ LABELS = [
 COMMENT_TEMPLATES = [
     "I've started looking into this. Initial findings suggest we need to {action}.",
     "Blocked on {blocker}. Will resume once that's resolved.",
-    "PR ready for review: https://github.com/example/repo/pull/{pr_num}",
+    "PR ready for review: https://example.com/repo/pull/{pr_num}",
     "Tested locally, works as expected. Moving to QA.",
     "Found a related issue while working on this. Created {related_id} to track it.",
     "@{mention} can you review the approach here?",
@@ -194,14 +194,14 @@ COMMENT_TEMPLATES = [
 ]
 
 EXTERNAL_REF_TEMPLATES = [
-    "https://github.com/example/repo/issues/{num}",
-    "https://github.com/example/repo/pull/{num}",
+    "https://example.com/repo/issues/{num}",
+    "https://example.com/repo/pull/{num}",
     "JIRA-{num}",
-    "https://linear.app/team/issue/TEAM-{num}",
-    "https://trello.com/c/{card_id}",
+    "https://example.com/team/issue/TEAM-{num}",
+    "https://example.com/c/{card_id}",
     None,
     None,
-    None,  # Many issues have no external ref
+    None,  # Many issues have no external reference
 ]
 
 METADATA_KEYS = [
@@ -680,13 +680,13 @@ class DeterministicIssueGenerator:
         }
 
     def generate_events(self, issues: list[Issue]) -> list[dict[str, Any]]:
-        """Generate raw audit-log event records for the given issues.
+        """Generate raw event log records for the given issues.
 
         Real stores append one event per mutation, so event lines routinely
         match or outnumber issue records — a benchmark without them
         understates load time. Key order matches
         :func:`dogcat.event_log._serialize` (``record_type`` first) so the
-        storage load fast path sees realistic bytes.
+        storage load fast path parses realistic bytes.
 
         Returns:
             List of raw event dicts (one "created" per issue plus 0-3
@@ -771,14 +771,14 @@ def generate_test_data(
     *,
     include_events: bool = True,
 ) -> tuple[list[Issue], list[Dependency], list[Link], list[dict[str, Any]]]:
-    """Generate test issues, dependencies, links, and audit-log events.
+    """Generate test issues, dependencies, links, and event log records.
 
     Args:
         count: Number of issues to generate
         seed: Random seed for determinism
         prefix: ID prefix to use
-        include_events: Also generate raw event records (realistic stores
-            carry roughly as many event lines as issue lines)
+        include_events: Also generate raw event records (realistic stores contain
+            roughly as many event lines as issue lines)
 
     Returns:
         Tuple of (issues, dependencies, links, events)
@@ -840,7 +840,7 @@ def write_test_jsonl(
             f.write(orjson.dumps(link_data))
             f.write(b"\n")
 
-        # Write audit-log events
+        # Write event log records
         for event in events or []:
             f.write(orjson.dumps(event))
             f.write(b"\n")
@@ -852,10 +852,10 @@ def benchmark_load(
 ) -> dict[str, float]:
     """Benchmark loading issues from storage.
 
-    Measures two phases per iteration: *startup* (the JSONLStorage
-    constructor — what every dcat command pays; with lazy materialization
-    this is raw parse + validation) and *list* (``storage.list()`` — full
-    Issue materialization, what full-scan commands additionally pay).
+    Measures two phases per iteration: *startup* (the JSONLStorage constructor, which
+    every dcat command runs; with lazy materialization this is raw parse + validation)
+    and *list* (``storage.list()`` — full Issue materialization, which full-scan
+    commands also run).
 
     Args:
         storage_path: Path to the JSONL file
@@ -926,7 +926,7 @@ def run_benchmarks(
         iterations: Number of iterations per benchmark
         seed: Random seed for deterministic generation
         verbose: Whether to print progress
-        include_events: Generate audit-log event records alongside issues
+        include_events: Generate event log records alongside issues
             (matches real stores; disable to isolate issue-parsing cost)
 
     Returns:
@@ -939,7 +939,7 @@ def run_benchmarks(
 
     if verbose:
         print("=" * 80)
-        print("Dogcat Storage Benchmark")
+        print("dogcat storage benchmark")
         print("=" * 80)
         print(f"Testing load performance with {iterations} iterations each")
         print(f"Random seed: {seed} (deterministic)")
@@ -1044,7 +1044,7 @@ def main() -> None:
     parser.add_argument(
         "--no-events",
         action="store_true",
-        help="Skip audit-log event records (real stores contain them; "
+        help="Skip event log records (real stores contain them; "
         "disable to isolate issue-parsing cost)",
     )
     parser.add_argument(

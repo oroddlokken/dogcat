@@ -223,14 +223,14 @@ class TestCompleteIssueIds:
         storage_with_issues: JSONLStorage,
         monkeypatch: pytest.MonkeyPatch,
     ) -> None:
-        """Should match by short ID and return short ID as completion value."""
+        """Should match by the ID without its namespace and return that as value."""
         monkeypatch.setattr(
             "dogcat.cli._completions.get_storage",
             lambda: storage_with_issues,
         )
         result = complete_issue_ids(None, [], "abc")
         values = _values(result)
-        # Returns short IDs (not full IDs) so zsh prefix filtering works
+        # Returns IDs without the namespace (not full IDs) so zsh prefix filtering works
         assert "abc1" in values
         assert "abc2" in values
         assert "xyz1" not in values
@@ -509,7 +509,7 @@ class TestCompleteClosedIssueIds:
         storage_with_issues: JSONLStorage,
         monkeypatch: pytest.MonkeyPatch,
     ) -> None:
-        """Should match by short ID and return short ID as completion value."""
+        """Should match by the ID without its namespace and return that as value."""
         monkeypatch.setattr(
             "dogcat.cli._completions.get_storage",
             lambda: storage_with_issues,
@@ -990,7 +990,7 @@ _SPARSE_RECORDS: list[dict[str, Any]] = [
         "updated_at": "2026-01-01T00:00:00+00:00",
     },
     {
-        # No namespace key: the id carries it (legacy format).
+        # No namespace key: the id contains it (legacy format).
         "record_type": "issue",
         "id": "legacy-ns-lg01",
         "title": "Legacy embedded namespace",

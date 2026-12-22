@@ -28,7 +28,7 @@ class TestExampleMd:
             "Wait for explicit user approval before closing any issue" in result.output
         )
 
-    def test_in_review_precedes_the_closure_gate(self) -> None:
+    def test_in_review_precedes_the_closing_approval(self) -> None:
         """The template sets `in_review` before asking to close.
 
         This repo's own AGENTS.md skips `in_review` because a pull request is
@@ -50,7 +50,7 @@ def test_template_permits_multiple_in_progress() -> None:
 
     dogcat-1zi3 tightened this to "only when a single change closes all of
     them"; the maintainer reverted it deliberately, because this repo's own
-    stricter rule is not the right default to ship to every project that
+    opinionated rule is not the right default to ship to every project that
     pastes the template. Pin the permissive sentence so the strict bound
     cannot come back unnoticed. (dogcat-4yb5)
     """
@@ -60,5 +60,5 @@ def test_template_permits_multiple_in_progress() -> None:
     assert "It is okay to work on multiple related issues at the same time." in (
         result.stdout
     )
-    # The rule it qualifies must still be present, or the bound is orphaned.
+    # The rule it qualifies must still be present, or the bound refers to nothing.
     assert "one at a time, not the whole backlog at once" in result.stdout

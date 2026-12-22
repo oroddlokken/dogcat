@@ -10,7 +10,7 @@ var:
     @just --evaluate
 
 # oxlint --fix and oxfmt rewrite the same JS files, so they run chained rather
-# than side by side: a fix oxlint lands after oxfmt has run leaves JS that
+# than side by side: a fix oxlint makes after oxfmt has run leaves JS that
 # `just lint` rejects. djlint and stylelint have trees of their own. The trap
 # kills the process group: a background child of a non-interactive shell
 # ignores SIGINT, so without it all three keep rewriting the tree after Ctrl-C
@@ -22,9 +22,9 @@ fmt:
     uv run ruff check --fix --unsafe-fixes src tests dcat.py benchmark.py tabcomp.py
     # djlint --reformat exits non-zero whenever it rewrites a file, so `|| true`
     # keeps `fmt` (an apply step) green. Genuine djlint issues are still caught
-    # by `lint`, which runs djlint in check mode. The `rc` loop below is what
-    # makes a failing branch fail the recipe — a bare `wait` returns the last
-    # job's status and silently swallowed the others.
+    # by `lint`, which runs djlint in check mode. The `rc` loop below is what makes a
+    # failing branch fail the recipe — a bare `wait` returned only the last job's
+    # status, so the recipe ignored failures in the others.
     trap 'trap - INT TERM; kill 0' INT TERM; \
     uv run djlint src/dogcat/web --reformat --quiet || true & d=$!; \
     pnpm run --silent oxlint-fix && pnpm run --silent oxfmt-fix & o=$!; \
@@ -49,9 +49,9 @@ lint:
 lint-pyright:
     PYRIGHT_PYTHON_FORCE_VERSION=latest uv run pyright src tests dcat.py benchmark.py tabcomp.py
 
-# --locked fails when pyproject.toml has drifted from uv.lock, so a stale lock
-# surfaces here instead of at the next `uv sync`.
-# audit dependencies for known vulnerabilities (needs network)
+# --locked fails when pyproject.toml no longer matches uv.lock, so a stale lock is
+# reported here instead of at the next `uv sync`. audit dependencies for known
+# vulnerabilities (needs network)
 audit:
     uv audit --preview-features audit-command --locked
     pnpm audit --audit-level high
@@ -81,7 +81,7 @@ test-regression:
 test-all:
     COVERAGE_CORE=sysmon uv run pytest --timeout 60 -n 8 tests --cov-report=html --cov=src/dogcat
 
-# run merge_driver perf budget tests (gated behind DCAT_RUN_PERF_TESTS)
+# run merge_driver perf budget tests (skipped unless DCAT_RUN_PERF_TESTS=1)
 test-perf:
     DCAT_RUN_PERF_TESTS=1 uv run pytest --timeout 60 tests/test_merge_scale.py
 
@@ -93,8 +93,8 @@ generate-fixture tag="":
 check-sdist:
     #!/usr/bin/env bash
     set -euo pipefail
-    # Built into a temp dir rather than dist/, which holds artifacts from
-    # earlier builds that would make the tarball ambiguous.
+    # Built into a temp dir rather than dist/, which contains artifacts from earlier
+    # builds that would make the tarball ambiguous.
     out=$(mktemp -d)
     trap 'rm -rf "$out"' EXIT
     uv build --sdist --out-dir "$out" -q

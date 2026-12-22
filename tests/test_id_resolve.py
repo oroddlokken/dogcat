@@ -17,7 +17,7 @@ if TYPE_CHECKING:
 
 
 def _lazy_map(*full_ids: str) -> LazyIssueMap:
-    """Build a LazyIssueMap holding unmaterialized records for ``full_ids``."""
+    """Build a LazyIssueMap containing unmaterialized records for ``full_ids``."""
     m = LazyIssueMap()
     for full_id in full_ids:
         namespace, _, issue_id = full_id.rpartition("-")
@@ -31,7 +31,7 @@ def _lazy_map(*full_ids: str) -> LazyIssueMap:
 class TestExactMatch:
     """Exact-match path of resolve_partial_id."""
 
-    def test_exact_match_wins(self) -> None:
+    def test_exact_match_is_returned(self) -> None:
         """Full id present in the set returns it directly."""
         ids = {"dc-abc", "dc-abcd"}
         assert resolve_partial_id("dc-abc", ids) == "dc-abc"
@@ -65,7 +65,7 @@ class TestSuffixMatch:
     """Suffix / hash-segment match."""
 
     def test_short_hash_suffix(self) -> None:
-        """Short hash matches via endswith."""
+        """A partial id matches via endswith."""
         assert resolve_partial_id("abc", {"dc-abc", "dc-def"}) == "dc-abc"
 
     def test_full_hash_after_last_dash(self) -> None:
@@ -91,17 +91,17 @@ class TestAmbiguity:
 
 
 class TestTrailingPunctuation:
-    """Ids copied out of a pane or a sentence carry trailing punctuation."""
+    """Ids copied out of a pane or a sentence have trailing punctuation."""
 
     @pytest.mark.parametrize("char", TRAILING_PUNCTUATION)
     def test_full_id_with_trailing_punctuation(self, char: str) -> None:
-        """Exact match still wins once the punctuation is stripped."""
+        """An exact match is still returned once the punctuation is stripped."""
         ids = {"dogcat-1iw8", "dogcat-other"}
         assert resolve_partial_id(f"dogcat-1iw8{char}", ids) == "dogcat-1iw8"
 
     @pytest.mark.parametrize("char", TRAILING_PUNCTUATION)
     def test_partial_suffix_with_trailing_punctuation(self, char: str) -> None:
-        """Short hash with trailing punctuation resolves by suffix."""
+        """A partial id with trailing punctuation resolves by suffix."""
         ids = {"dogcat-1iw8", "dogcat-other"}
         assert resolve_partial_id(f"1iw8{char}", ids) == "dogcat-1iw8"
 
@@ -121,7 +121,7 @@ class TestTrailingPunctuation:
         assert resolve_partial_id(f"{char}abc", {"dc-abc"}) is None
 
     def test_hyphen_is_not_stripped(self) -> None:
-        """Hyphen separates namespace from hash, so it stays put."""
+        """Hyphen separates namespace from hash, so it is not stripped."""
         assert resolve_partial_id("dc-", {"dc-abc"}) is None
 
 
@@ -134,7 +134,7 @@ class TestHyphenatedNamespace:
         assert resolve_partial_id("4kzj", ids) == "dogcat-inbox-4kzj"
 
     def test_multi_segment_full_id_exact_match(self) -> None:
-        """Exact match still wins for multi-segment ids."""
+        """An exact match is still returned for multi-segment ids."""
         ids = {"dogcat-inbox-4kzj"}
         assert resolve_partial_id("dogcat-inbox-4kzj", ids) == "dogcat-inbox-4kzj"
 
@@ -148,7 +148,7 @@ class TestHyphenatedNamespace:
         assert resolve_partial_id("abc1", ids) == "my-ns-with-dashes-abc1"
 
 
-class _ExplodingIterMap(dict[str, str]):
+class _RaisingIterMap(dict[str, str]):
     """Mapping whose iteration fails, to prove the exact-match path skips it."""
 
     def __iter__(self) -> Iterator[str]:
@@ -160,18 +160,18 @@ class TestExactMatchSkipsScan:
     """An exact full-id hit must not touch every key (dogcat-4p8t)."""
 
     def test_exact_match_never_iterates_the_mapping(self) -> None:
-        """Exact hit answers from __contains__ alone, so __iter__ never runs."""
-        ids = _ExplodingIterMap({"dc-abc": "", "dc-def": ""})
+        """An exact hit is resolved with __contains__ alone, so __iter__ never runs."""
+        ids = _RaisingIterMap({"dc-abc": "", "dc-def": ""})
         assert resolve_partial_id("dc-abc", ids) == "dc-abc"
 
     def test_exact_match_survives_trailing_punctuation(self) -> None:
-        """Stripping punctuation still lands on the no-scan path."""
-        ids = _ExplodingIterMap({"dc-abc": ""})
+        """An exact id with trailing punctuation is still resolved without a scan."""
+        ids = _RaisingIterMap({"dc-abc": ""})
         assert resolve_partial_id("dc-abc:", ids) == "dc-abc"
 
     def test_suffix_fallback_still_scans(self) -> None:
         """A non-exact partial does iterate — the guard above is meaningful."""
-        ids = _ExplodingIterMap({"dc-abc": ""})
+        ids = _RaisingIterMap({"dc-abc": ""})
         with pytest.raises(AssertionError, match="iterated the mapping"):
             resolve_partial_id("abc", ids)
 
@@ -185,7 +185,7 @@ class TestNonReiterableInput:
         assert resolve_partial_id("dc-abc", ids) == "dc-abc"
 
     def test_generator_suffix_match(self) -> None:
-        """The suffix scan sees every element of a generator."""
+        """The suffix scan checks every element of a generator."""
         ids = (i for i in ("dc-abc", "dc-def"))
         assert resolve_partial_id("def", ids) == "dc-def"
 
@@ -209,13 +209,13 @@ class TestLazyIssueMapInput:
         assert resolve_partial_id("dc-abc", m, kind="issues") == "dc-abc"
 
     def test_exact_full_id_does_not_materialize(self) -> None:
-        """The fast path answers without constructing a single Issue."""
+        """The fast path returns the id without constructing a single Issue."""
         m = _lazy_map("dc-abc", "dc-def")
         assert resolve_partial_id("dc-abc", m, kind="issues") == "dc-abc"
         assert not any(isinstance(v, Issue) for v in m._entries.values())
 
     def test_unique_suffix(self) -> None:
-        """Short hash resolves by the fallback scan."""
+        """A partial id resolves by the fallback scan."""
         m = _lazy_map("dc-3hup", "dc-other")
         assert resolve_partial_id("3hup", m, kind="issues") == "dc-3hup"
 

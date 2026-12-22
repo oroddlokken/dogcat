@@ -13,11 +13,10 @@ if TYPE_CHECKING:
     from dogcat.storage import JSONLStorage
 
 
-# A blocker holds up its dependents only while it is actively unfinished:
-# open, in_progress, or blocked. in_review, deferred, draft, closed and
-# tombstone are intentionally excluded — a blocker in review or deferred must
-# not stall dependents, a draft is not a committed blocker yet, and
-# closed/tombstone are already done.
+# A blocker blocks its dependents only while its status is open, in_progress, or
+# blocked. in_review, deferred, draft, closed and tombstone are intentionally excluded —
+# a blocker in review or deferred must not block dependents, a draft is not a committed
+# blocker yet, and closed/tombstone are already done.
 _BLOCKING_STATUSES = (Status.OPEN, Status.IN_PROGRESS, Status.BLOCKED)
 
 
@@ -44,7 +43,7 @@ def get_ready_work(
     *,
     include_snoozed: bool = False,
 ) -> list[Issue]:
-    """Get issues ready to work (no blocking dependencies).
+    """Get issues ready to work (not blocked by a dependency).
 
     Args:
         storage: Store to read from; never mutated by this call
@@ -69,7 +68,7 @@ def get_ready_work(
     def _has_deferred_ancestor(issue: Issue) -> bool:
         chain: list[str] = []
         current_parent = issue.parent
-        # A parent loop (hand edit, merge, older store) would otherwise spin
+        # A parent cycle (hand edit, merge, older store) would otherwise make this run
         # forever; stop when the walk comes back to an id it has passed.
         while current_parent and current_parent not in chain:
             if current_parent in deferred_memo:
@@ -93,14 +92,14 @@ def get_ready_work(
             deferred_memo[cid] = False
         return False
 
-    # On a parent loop every issue is both above and below the others, so
-    # none of them counts as under a deferred one: an open issue sharing a
-    # loop with a deferred issue stays ready. `dcat list` applies the same
-    # rule in ``_collect_descendants``, so the two agree. An issue hanging
-    # off the loop is properly below it and is still held back.
-    looped = parent_cycle_ids(issues_by_id.values())
+    # In a parent cycle every issue is both ancestor and descendant of the others, so
+    # none of them counts as a descendant of a deferred one: an open issue in the same
+    # cycle as a deferred issue stays ready. `dcat list` applies the same rule in
+    # ``_collect_descendants``, so the two agree. An issue that is a descendant of the
+    # cycle but not in it is still left out of the ready list.
+    in_cycle = parent_cycle_ids(issues_by_id.values())
     work_issues = [
-        i for i in work_issues if i.full_id in looped or not _has_deferred_ancestor(i)
+        i for i in work_issues if i.full_id in in_cycle or not _has_deferred_ancestor(i)
     ]
 
     if not include_snoozed:
@@ -125,7 +124,7 @@ def get_ready_work(
 
 
 def get_blocked_issues(storage: JSONLStorage) -> list[BlockedIssue]:
-    """Get all blocked issues with their blockers.
+    """Get every issue blocked by a dependency, with its blockers.
 
     Args:
         storage: Store to read from; never mutated by this call
@@ -163,7 +162,7 @@ def get_blocked_issues(storage: JSONLStorage) -> list[BlockedIssue]:
 
 
 def detect_cycles(storage: JSONLStorage) -> list[list[str]]:
-    """Detect circular dependencies using iterative DFS.
+    """Detect dependency cycles using iterative DFS.
 
     Args:
         storage: Store to read from; never mutated by this call
@@ -250,7 +249,7 @@ def would_create_cycle(
     issue_id: str,
     depends_on_id: str,
 ) -> bool:
-    """Check if adding a dependency would create a circular dependency.
+    """Check if adding a dependency would create a dependency cycle.
 
     Args:
         storage: Store to read from; never mutated by this call
@@ -265,8 +264,8 @@ def would_create_cycle(
         return True
 
     # Iterative reachability: from depends_on_id, can we reach issue_id
-    # through existing dependencies? Walking 10000+ deep chains used to
-    # blow Python's recursion limit.
+    # through existing dependencies? Walking 10000+ deep chains used to exceed Python's
+    # recursion limit.
     dep_map = _build_dep_map(storage)
     visited: set[str] = {depends_on_id}
     stack: list[str] = [depends_on_id]

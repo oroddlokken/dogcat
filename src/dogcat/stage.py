@@ -1,4 +1,4 @@
-"""Build an index blob of ``issues.jsonl`` that carries chosen issues only.
+"""Build an index blob of ``issues.jsonl`` that contains chosen issues only.
 
 ``dcat stage`` writes this blob into the git index so ``git commit`` takes
 one issue's records and leaves every other issue's uncommitted writes in the
@@ -10,23 +10,22 @@ base's bytes plus appended records, with one exception noted below:
 
 - When every base line is still in the working file, the store has only
   been appended to, and the appended lines naming a staged id are copied
-  across verbatim, in file order. If the base already carries appended
-  lines of its own (an earlier ``dcat stage``) and the working file has
-  other issues' writes interleaved among them, the base's lines after the
-  longest common prefix are re-emitted together with the new lines in
-  working-file order. That is the exception: those base lines move, so the
-  index equals the working file once every interleaved issue is staged
-  instead of holding the same records grouped by stage call (dogcat-3sf5).
+  across verbatim, in file order. If the base already contains appended lines of its own
+  (an earlier ``dcat stage``) and the working file has other issues' writes interleaved
+  among them, the base's lines after the longest common prefix are re-emitted together
+  with the new lines in working-file order. That is the exception: those base lines
+  move, so the index equals the working file once every interleaved issue is staged
+  instead of containing the same records grouped by stage call (dogcat-3sf5).
 - When a base line is gone, the file was rewritten since (compaction,
   ``rename_namespace``, ``prune``, ...), so line identity no longer says
   what changed. Both sides are replayed to state instead, and each staged
-  id gets its current issue record, ``add``/``remove`` records for edges
-  that differ, and the event lines the base lacks.
+  id gets its current issue record, ``add``/``remove`` records for dependencies and
+  links that differ, and the event lines the base lacks.
 
-An edge goes in only when both endpoints are in the base or in this run's
-staged set; otherwise the commit would hold a dependency on an id it does
-not contain, which ``dcat doctor --fix`` then deletes. Those edges are
-reported as held back.
+A dependency or link is staged only when both issues are in the base or in this run's
+staged set; otherwise the commit would include a dependency on an id it does not
+contain, which ``dcat doctor --fix`` then deletes. Those records are reported as not
+staged.
 """
 
 from __future__ import annotations
@@ -54,8 +53,8 @@ if TYPE_CHECKING:
 
 
 @dataclass(frozen=True)
-class HeldEdge:
-    """A dependency or link left out because an endpoint is not staged."""
+class UnstagedRecord:
+    """A dependency or link that is not staged because an endpoint is not staged."""
 
     kind: str  # "dependency" or "link"
     from_id: str
@@ -69,12 +68,12 @@ class StagePlan:
     """The blob to stage and what went into it."""
 
     blob: bytes
-    # Records appended per staged id; an edge counts toward both endpoints.
+    # Records appended per staged id; a dependency or link counts toward both issues.
     staged: dict[str, int] = field(default_factory=dict[str, int])
-    held_back: list[HeldEdge] = field(default_factory=list[HeldEdge])
+    not_staged: list[UnstagedRecord] = field(default_factory=list[UnstagedRecord])
     # Staged id -> its parent, when that parent is in neither the base nor
-    # this run. The parent reference lives inside the issue record, so it
-    # cannot be held back the way an edge record can.
+    # this run. The parent reference is inside the issue record, so it is staged with
+    # the issue, while a dependency or link record can be kept as not staged.
     unstaged_parents: dict[str, str] = field(default_factory=dict[str, str])
     rewritten: bool = False
 
@@ -142,7 +141,7 @@ class _Collector:
         self.known = known | ids
         self.lines: list[bytes] = []
         self.counts: dict[str, int] = dict.fromkeys(ids, 0)
-        self.held: dict[tuple[str, str, str, str], HeldEdge] = {}
+        self.not_staged: dict[tuple[str, str, str, str], UnstagedRecord] = {}
 
     def add(self, line: bytes, owners: Iterable[str]) -> None:
         self.lines.append(line)
@@ -151,15 +150,15 @@ class _Collector:
                 self.counts[owner] += 1
 
     def add_edge(self, line: bytes, rtype: str, edge: tuple[str, str, str]) -> None:
-        """Add an edge record touching a staged id, or hold it back."""
+        """Add a dependency or link naming a staged id, or record it as not staged."""
         src, dst, edge_type = edge
         missing = next((end for end in (src, dst) if end not in self.known), None)
         if missing is None:
             self.add(line, (src, dst))
             return
         key = (rtype, src, dst, edge_type)
-        self.held.setdefault(
-            key, HeldEdge(rtype, src, dst, edge_type, missing_id=missing)
+        self.not_staged.setdefault(
+            key, UnstagedRecord(rtype, src, dst, edge_type, missing_id=missing)
         )
 
 
@@ -209,20 +208,20 @@ def _collect_from_state(
         if old is None or issue_to_dict(old) != record:
             col.add(orjson.dumps(record), (full_id,))
 
-    def touches(key: tuple[str, str, str]) -> bool:
+    def names_staged_id(key: tuple[str, str, str]) -> bool:
         return key[0] in col.ids or key[1] in col.ids
 
     for key, dep in working_state.deps.items():
-        if touches(key) and key not in base.deps:
+        if names_staged_id(key) and key not in base.deps:
             col.add_edge(orjson.dumps(dependency_to_record(dep)), "dependency", key)
     for key, dep in base.deps.items():
-        if touches(key) and key not in working_state.deps:
+        if names_staged_id(key) and key not in working_state.deps:
             col.add(orjson.dumps(dependency_to_record(dep, op="remove")), key[:2])
     for key, link in working_state.links.items():
-        if touches(key) and key not in base.links:
+        if names_staged_id(key) and key not in base.links:
             col.add_edge(orjson.dumps(link_to_record(link)), "link", key)
     for key, link in base.links.items():
-        if touches(key) and key not in working_state.links:
+        if names_staged_id(key) and key not in working_state.links:
             col.add(orjson.dumps(link_to_record(link, op="remove")), key[:2])
 
     # Compaction copies event lines verbatim, so a base event is still
@@ -253,10 +252,10 @@ def _in_working_order(
 ) -> bytes:
     """Re-emit the base's tail and the new lines in working-file order.
 
-    Every base line is in the working file (the caller checked), and every
-    new line was copied from it, so the lines after ``prefix`` in the
-    working file hold all of them; the ones to keep are selected by
-    multiset so a duplicate line is emitted as many times as it is owed.
+    Every base line is in the working file (the caller checked), and every new line was
+    copied from it, so the lines after ``prefix`` in the working file contain all of
+    them; the ones to keep are selected by multiset so a duplicate line is emitted as
+    many times as it occurs in the base tail and the new lines.
     """
     want = Counter(base[prefix:]) + Counter(new_lines)
     out = base[:prefix]
@@ -317,7 +316,7 @@ def plan_stage(base: bytes, working: bytes, ids: Iterable[str]) -> StagePlan:
     return StagePlan(
         blob=blob,
         staged=col.counts,
-        held_back=list(col.held.values()),
+        not_staged=list(col.not_staged.values()),
         unstaged_parents=unstaged_parents,
         rewritten=rewritten,
     )

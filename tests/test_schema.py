@@ -69,7 +69,7 @@ class TestFindNewestRecordVersion:
         assert find_newest_record_version([{"foo": "bar"}]) is None
 
     def test_picks_max(self) -> None:
-        """Highest version wins, not first / last."""
+        """The highest version is returned, not the first / last."""
         records: list[dict[str, object]] = [
             {"dcat_version": "0.5.0"},
             {"dcat_version": "9.9.9"},
@@ -81,7 +81,7 @@ class TestFindNewestRecordVersion:
         assert result[1] == "9.9.9"
 
     def test_skips_unparseable(self) -> None:
-        """Garbage versions are silently skipped."""
+        """Garbage versions are skipped without an error or a warning."""
         records: list[dict[str, object]] = [
             {"dcat_version": "garbage"},
             {"dcat_version": "1.2.3"},
@@ -121,7 +121,7 @@ class TestWarnIfRecordsFromNewerVersion:
         self,
         caplog: pytest.LogCaptureFixture,
     ) -> None:
-        """Records with the same MAJOR.MINOR.PATCH as the tool stay quiet."""
+        """Records with the same MAJOR.MINOR.PATCH as the tool log no warning."""
         with patch("dogcat._schema.current_version_tuple", return_value=(1, 2, 3)):
             records: list[dict[str, object]] = [{"dcat_version": "1.2.3.post1"}]
             with caplog.at_level(logging.WARNING, logger="dogcat._schema"):
@@ -173,7 +173,7 @@ class TestStorageLoadWarning:
         tmp_path: Path,
         caplog: pytest.LogCaptureFixture,
     ) -> None:
-        """A normal database (older or equal version) loads silently."""
+        """A normal store (older or equal version) loads without a warning."""
         dogcats_dir = tmp_path / ".dogcats"
         dogcats_dir.mkdir()
         self._write_issue_record(dogcats_dir / "issues.jsonl", "0.0.1")
@@ -187,7 +187,7 @@ class TestStorageLoadWarning:
         tmp_path: Path,
         caplog: pytest.LogCaptureFixture,
     ) -> None:
-        """A database written by a newer tool triggers a warning on load."""
+        """A store written by a newer tool triggers a warning on load."""
         dogcats_dir = tmp_path / ".dogcats"
         dogcats_dir.mkdir()
         self._write_issue_record(dogcats_dir / "issues.jsonl", "999.9.9")

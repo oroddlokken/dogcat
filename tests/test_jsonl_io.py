@@ -1,6 +1,6 @@
 """Direct tests for the atomic JSONL primitives in ``dogcat._jsonl_io``.
 
-These primitives back every storage/inbox write. The failure paths are
+Every storage/inbox write uses these primitives. The failure paths are
 the interesting part: tempfile cleanup on writer error, RuntimeError
 wrapping on rename failure, the trailing-newline guard for ``append``,
 and the (currently non-atomic) two-step ``split_and_rewrite_jsonl``
@@ -145,8 +145,8 @@ class TestAppendJsonlPayload:
     ) -> None:
         """Truncated tails get a leading newline so records don't concatenate.
 
-        Without this guard, a file that ended mid-line would silently
-        merge the next record onto the corrupt tail.
+        Without this guard, the next record appended to a file that ended mid-line would
+        be joined to the malformed last line without an error.
         """
         target = tmp_path / "log.jsonl"
         target.write_bytes(b"prev_record_no_newline")
@@ -175,11 +175,11 @@ class TestAppendJsonlPayload:
         assert target.read_bytes() == b"a\n"
 
     def test_repeated_appends_after_unterminated_tail(self, tmp_path: Path) -> None:
-        """Only the first append after a corrupt tail inserts a newline.
+        """Only the first append after a malformed last line inserts a newline.
 
-        The second append sees a newline-terminated file and must not add
-        a blank line. This is the case a ``tell()``-based probe breaks if
-        it leaves the read position where the write lands. (dogcat-47qk)
+        The second append is made to a newline-terminated file and must not add a blank
+        line. This is the case a ``tell()``-based probe breaks if it leaves the read
+        position where the data is written. (dogcat-47qk)
         """
         target = tmp_path / "log.jsonl"
         target.write_bytes(b"truncated")
@@ -202,7 +202,7 @@ class TestAppendJsonlPayload:
         tmp_path: Path,
         monkeypatch: pytest.MonkeyPatch,
     ) -> None:
-        """Bare OSError must be wrapped so callers see one failure mode."""
+        """Bare OSError must be wrapped so callers catch one exception type."""
         target = tmp_path / "log.jsonl"
         target.write_text("seed\n")
 
@@ -329,7 +329,7 @@ class TestSplitAndRewriteJsonl:
         assert not archive.exists()
 
     def test_blank_lines_dropped(self, tmp_path: Path) -> None:
-        """Blank and whitespace-only lines drop out of both partitions."""
+        """Blank and whitespace-only lines are omitted from both partitions."""
         source = tmp_path / "src.jsonl"
         archive = tmp_path / "arc.jsonl"
         source.write_bytes(b"keep:1\n\nARCHIVE:1\n   \n")
@@ -350,9 +350,9 @@ class TestSplitAndRewriteJsonl:
 
         The reference below is the pre-streaming implementation: read the
         whole file, ``splitlines(keepends=True)``, partition into two
-        lists. The fixture carries the cases where the two could diverge —
-        an unterminated final line, a bare ``\r`` mid-file, and a ``\r\n``
-        pair. (dogcat-2fxc)
+        lists. The fixture contains the cases where the two could diverge — an
+        unterminated final line, a bare ``\r`` mid-file, and a ``\r\n`` pair.
+        (dogcat-2fxc)
         """
         fixture = b"keep:1\nARCHIVE:1\n\nkeep:2\r\nARCHIVE:2\rkeep:3\n   \nARCHIVE:3"
 
@@ -422,9 +422,8 @@ class TestSplitAndRewriteJsonl:
     def test_classify_called_once_per_line(self, tmp_path: Path) -> None:
         """Three streaming passes must not mean three classify calls.
 
-        The verdicts from the first pass are replayed by the write
-        passes, so a classifier that parses JSON pays for it once.
-        (dogcat-2fxc)
+        The verdicts from the first pass are reused by the write passes, so a classifier
+        that parses JSON parses each line once. (dogcat-2fxc)
         """
         source = tmp_path / "src.jsonl"
         archive = tmp_path / "arc.jsonl"
@@ -446,8 +445,8 @@ class TestSplitAndRewriteJsonl:
     ) -> None:
         """Peak allocation tracks the chunk size, not the file.
 
-        The old implementation held ~3x the file at once; 4 MB of input
-        under a 64 KiB chunk must now peak well under the file size.
+        The old implementation kept ~3x the file in memory at once; for 4 MB of input
+        under a 64 KiB chunk, peak allocation must now be well under the file size.
         (dogcat-2fxc)
         """
         import tracemalloc

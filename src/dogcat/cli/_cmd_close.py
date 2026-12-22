@@ -118,11 +118,11 @@ def register(app: typer.Typer) -> None:
         deleted_by: ByOpt = None,
         dogcats_dir: DogcatsDirOpt = ".dogcats",
     ) -> None:
-        """Delete one or more issues (creates tombstone).
+        """Delete one or more issues.
 
-        This marks the issue(s) as deleted (tombstone status) rather than permanently
-        removing them from the store. Issues will be hidden from normal lists
-        but can still be viewed with --all flag.
+        This sets the status of the issue(s) to ``tombstone``. The records stay in the
+        store until ``dcat prune``, and no command restores a deleted issue. Issues will
+        be hidden from normal lists but can still be viewed with --all flag.
         """
         set_json(json_output)
         storage = get_storage(dogcats_dir)
@@ -167,9 +167,9 @@ def register(app: typer.Typer) -> None:
     ) -> None:
         """Delete an issue (alias for 'delete' command).
 
-        This marks the issue as deleted (tombstone status) rather than permanently
-        removing it from the store. The issue will be hidden from normal lists
-        but can still be viewed with --all flag.
+        This sets the status of the issue to ``tombstone``. The record stays in the
+        store until ``dcat prune``, and no command restores a deleted issue. The issue
+        will be hidden from normal lists but can still be viewed with --all flag.
         """
         # Just call delete with the same parameters
         delete(

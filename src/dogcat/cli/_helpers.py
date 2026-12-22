@@ -45,23 +45,23 @@ def with_ns_shim(func: Callable[..., Any]) -> Callable[..., Any]:
 
     Why: Typer parses options at the level they appear on the command line, so
     without these params ``dcat close ISSUE --namespace ns`` errors out with
-    "no such option". The shim buys two things — the invocation parses, and
-    ``_ns_filter_from_ctx`` (cli/_completions.py) can read the values off
-    ``ctx.params`` while generating completions for that command.
+    "no such option". The shim does two things — the invocation parses, and
+    ``_ns_filter_from_ctx`` (cli/_completions.py) can read the values off ``ctx.params``
+    while generating completions for that command.
 
-    It buys nothing at runtime: ``wrapper`` pops both values and drops them,
-    and the decorated command never sees a namespace. If you are chasing why
-    ``--namespace`` had no effect on a mutation command, this is why — there
-    is no global namespace state anywhere for it to set.
+    It has no effect at runtime: ``wrapper`` pops both values and drops them, and the
+    decorated command never receives a namespace. If you are chasing why ``--namespace``
+    had no effect on a mutation command, this is why — there is no global namespace
+    state anywhere for it to set.
     """
     # Canonical statement of the eval_str rule; _make_alias below points here.
     # eval_str resolves ``from __future__ import annotations`` strings against
-    # the decorated function's own module. That matters because for options
-    # declared via the Annotated aliases in cli/_list_options, the
-    # ``typer.Option`` metadata lives in the annotation.
-    # Left as strings, Typer resolves them against *this* module's globals —
-    # which do not import those aliases — and silently regenerates a default
-    # ``--param-name`` option, turning --json into --json-output. (dogcat-1fr8)
+    # the decorated function's own module. That matters because for options declared via
+    # the Annotated aliases in cli/_list_options, the ``typer.Option`` metadata is in
+    # the annotation. Left as strings, Typer resolves them against *this* module's
+    # globals — which do not import those aliases — and, without raising an error,
+    # generates a default ``--param-name`` option, turning --json into --json-output.
+    # (dogcat-1fr8)
     sig = inspect.signature(func, eval_str=True)
     shim_params = [
         inspect.Parameter(
@@ -143,10 +143,10 @@ def _make_alias(
     wrapper.__signature__ = sig.replace(parameters=new_params)  # type: ignore[attr-defined]
     wrapper.__doc__ = doc
     wrapper.__module__ = source_fn.__module__
-    # Same annotation problem as above, one layer out: the wrapper's code
-    # object lives in *this* module, so Typer resolving its string annotations
-    # would look them up in ``_helpers``' globals. Resolve them here against
-    # the source function's module and hand Typer concrete objects.
+    # Same annotation problem as above, one layer out: the wrapper's code object is
+    # defined in *this* module, so Typer resolving its string annotations would look
+    # them up in ``_helpers``' globals. Resolve them here against the source function's
+    # module and pass Typer concrete objects.
     resolved_hints = get_type_hints(source_fn, include_extras=True)
     wrapper.__annotations__ = {
         name: ann for name, ann in resolved_hints.items() if name not in exclude_params
@@ -220,10 +220,10 @@ def apply_to_each_in_batch(
     """Apply ``op`` to each id in one batch and report success after the flush.
 
     ``op`` mutates and returns a callable that prints its success output.
-    Nothing reaches disk until the batch flushes, and the ``pre_write_hook``
-    only runs then, so printing inside ``op`` would claim writes that a
-    rejection then discards. A rejection prints only the error and none of
-    the held success output. Per-id errors are reported as they happen, as in
+    Nothing is written to disk until the batch flushes, and the ``pre_write_hook`` only
+    runs then, so printing inside ``op`` would claim writes that a rejection then
+    discards. A rejection prints only the error and none of the collected success
+    output. Per-id errors are reported as they happen, as in
     :func:`apply_to_each`. Returns True if any id or the flush failed.
     """
     from dogcat.write_hook import WriteHookRejectedError
@@ -260,7 +260,7 @@ class SortedGroup(TyperGroup):
 
 @functools.lru_cache(maxsize=1)
 def get_default_operator() -> str:
-    """Get the default operator (user identifier) for issue operations.
+    """Get the default user (the name recorded on a change).
 
     Tries to get the git config user.email first, falls back to machine username.
 
@@ -289,15 +289,15 @@ def is_gitignored(path: str) -> bool:
 def walkup_find_store(start_dir: str | None = None) -> str | None:
     """Walk upward from start_dir looking for a .dogcatrc or .dogcats/.
 
-    The walk is bounded by :func:`dogcat.config.get_rc_walkup_boundary`
-    (git toplevel by default, or ``$HOME``) to prevent a planted
-    ``/tmp/.dogcatrc`` from silently re-rooting commands. Set
-    ``DCAT_RC_WALKUP_UNRESTRICTED=1`` to fall back to legacy behavior.
+    The walk is bounded by :func:`dogcat.config.get_rc_walkup_boundary` (git toplevel by
+    default, or ``$HOME``) to prevent a planted ``/tmp/.dogcatrc`` from re-rooting
+    commands without a message. Set ``DCAT_RC_WALKUP_UNRESTRICTED=1`` to fall back to
+    legacy behavior.
 
     Unlike :func:`find_dogcats_dir` this applies no fallback: it returns
     None when the walk exhausts without finding a store, so callers can
     test "would this directory resolve locally?" without triggering the
-    global-fallback side effects (stderr notice, resolution marker).
+    side effects of using the global default store (stderr notice, resolution marker).
 
     Args:
         start_dir: Directory to start searching from (default: current directory)
@@ -361,7 +361,7 @@ def find_dogcats_dir(start_dir: str | None = None) -> str:
     to searching for .dogcats/ directly. If the upward walk fails, checks the
     main git worktree root (via ``git rev-parse --git-common-dir``) so that
     linked worktrees transparently share the main tree's .dogcats directory,
-    then the global default_storage fallback.
+    then the global default store.
 
     Args:
         start_dir: Directory to start searching from (default: current directory)
@@ -383,7 +383,7 @@ def find_dogcats_dir(start_dir: str | None = None) -> str:
 def _fallback_to_global_or_default() -> str:
     """Try git worktree, then global config default_storage, then ``.dogcats``.
 
-    The global fallback (``resolve_global_fallback``) applies only when
+    The global default store (``resolve_global_fallback``) applies only when
     the configured path exists, records that resolution went through it,
     and prints a one-time stderr notice. Otherwise returns the literal
     ``.dogcats`` (current behavior).
@@ -425,8 +425,8 @@ def _find_dogcats_via_worktree() -> str | None:
 def resolve_dogcats_dir(dogcats_dir: str) -> str:
     """Return ``dogcats_dir`` if it exists, otherwise walk up to find one.
 
-    Thin wrapper around :func:`find_dogcats_dir` for callers that have a
-    pre-resolved candidate dir and only want to walk up when it's missing.
+    Thin wrapper around :func:`find_dogcats_dir` for callers that have a pre-resolved
+    candidate dir and only need to walk up when it's missing.
     """
     if Path(dogcats_dir).is_dir():
         return dogcats_dir
@@ -452,7 +452,7 @@ def get_storage(
     from dogcat.branch_store import active_branch_storage
 
     # Under ``--branch`` every command reads and writes the target branch's
-    # scratch store instead (see cli/_branch.py).
+    # scratch copy instead (see cli/_branch.py).
     branch_storage = active_branch_storage()
     if branch_storage is not None:
         return branch_storage
@@ -480,9 +480,9 @@ def resolve_limit(
 ) -> int | None:
     """Coalesce positional ``LIMIT`` and ``--limit`` and reject negatives.
 
-    ``limit_arg or limit_opt`` (the previous pattern) treats ``0`` as
-    falsy, silently skipping truncation, and lets ``-1`` slip through to
-    ``issues[:-1]`` which drops the last item.
+    ``limit_arg or limit_opt`` (the previous pattern) treats ``0`` as falsy, skipping
+    truncation without an error, and passes ``-1`` on to ``issues[:-1]`` which drops the
+    last item.
     """
     value = limit_arg if limit_arg is not None else limit_opt
     if value is None:
@@ -524,7 +524,7 @@ def apply_common_filters(
     """Apply common filters to a list of issues.
 
     This is a shared helper to avoid duplicating filter logic across
-    shortcut commands (ready, blocked, in-progress, etc.), search, and export.
+    list commands (ready, blocked, in-progress, etc.), search, and export.
     """
     from dogcat.config import get_namespace_filter
     from dogcat.constants import parse_labels
@@ -582,7 +582,7 @@ def parse_duration(value: str) -> datetime:
     Also accepts ISO8601 date strings directly.
 
     Returns:
-        Absolute datetime (timezone-aware) representing the snooze expiry.
+        The snooze expiry as an absolute, timezone-aware datetime.
 
     Raises:
         ValueError: If the format is not recognized.
@@ -673,9 +673,9 @@ def parse_since(value: str) -> datetime:
 def is_since(timestamp: datetime | str, since: datetime) -> bool:
     """Return whether ``timestamp`` is at or after ``since``.
 
-    Accepts the ISO string an :class:`EventRecord` carries or the
-    ``datetime`` on an :class:`Issue`. A naive value — records from
-    before timestamps carried an offset — is read as local time.
+    Accepts the ISO string an :class:`EventRecord` has or the
+    ``datetime`` on an :class:`Issue`. A naive value — records from before timestamps
+    had an offset — is read as local time.
     """
     ts = datetime.fromisoformat(timestamp) if isinstance(timestamp, str) else timestamp
     if ts.tzinfo is None:
@@ -720,8 +720,8 @@ def _classify_shorthand(value: str) -> str | None:
     """Return the shorthand kind ("priority"/"type"/"status") or None.
 
     Single lookup over ``_SHORTHAND_KINDS``; callers compare the returned
-    kind rather than asking one predicate per kind. Add a shorthand family
-    to that tuple and every caller picks it up.
+    kind rather than asking one predicate per kind. Add a shorthand family to that tuple
+    and every caller recognizes it.
     """
     if len(value) != 1:
         return None

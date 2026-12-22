@@ -33,14 +33,14 @@ def storage_with_issues(temp_dogcats_dir: Path) -> JSONLStorage:
 def _inject_cycle_via_jsonl(
     storage: JSONLStorage, edges: list[tuple[str, str]]
 ) -> JSONLStorage:
-    """Append raw dependency records and re-load so storage sees a cycle.
+    """Append raw dependency records and re-load so storage contains a cycle.
 
     ``add_dependency`` rejects cycle-creating edges, so cycle-detection
     tests need a way to inject a malformed graph. Earlier the suite
     pushed Dependency objects onto ``storage._dependencies`` and called
-    ``_rebuild_indexes`` — both private. The on-disk equivalent is to
-    append dependency JSONL lines and reopen the storage; the same
-    state arrives via the public load path. (dogcat-308p)
+    ``_rebuild_indexes`` — both private. The on-disk equivalent is to append dependency
+    JSONL lines and reopen the storage; the same state is loaded via the public load
+    path. (dogcat-308p)
     """
     with storage.path.open("a") as f:
         for issue_id, depends_on_id in edges:
@@ -64,7 +64,7 @@ class TestGetReadyWork:
         assert len(ready) == 5
 
     def test_ready_work_with_blockers(self, storage_with_issues: JSONLStorage) -> None:
-        """Test that blocked issues are filtered out."""
+        """Test that issues blocked by a dependency are filtered out."""
         # t-i0 blocks t-i1
         storage_with_issues.add_dependency("t-i1", "t-i0", "blocks")
 
@@ -173,10 +173,10 @@ class TestGetReadyWork:
         assert "t-gc1" not in ready_ids
 
 
-class TestReadyWorkWithParentLoops:
-    """get_ready_work returns when the store already holds a parent loop.
+class TestReadyWorkWithParentCycles:
+    """get_ready_work returns when the store already contains a parent cycle.
 
-    ``update`` refuses loops, so these are injected through ``create``,
+    ``update`` refuses cycles, so these are injected through ``create``,
     standing in for a merge or a hand edit of ``issues.jsonl``.
     """
 
@@ -194,7 +194,7 @@ class TestReadyWorkWithParentLoops:
         assert "t-i0" in ready_ids
 
     @pytest.mark.timeout(10)
-    def test_two_issue_loop_does_not_hang(
+    def test_two_issue_cycle_does_not_hang(
         self,
         storage_with_issues: JSONLStorage,
     ) -> None:
@@ -209,11 +209,11 @@ class TestReadyWorkWithParentLoops:
         assert {"t-la", "t-lb"} <= ready_ids
 
     @pytest.mark.timeout(10)
-    def test_open_issue_on_loop_with_deferred_issue_is_ready(
+    def test_open_issue_in_cycle_with_deferred_issue_is_ready(
         self,
         storage_with_issues: JSONLStorage,
     ) -> None:
-        """Issues on one loop are not under each other, deferred or not."""
+        """Issues in one cycle are not under each other, deferred or not."""
         storage_with_issues.create(
             Issue(id="da", namespace="t", title="Deferred", parent="t-db"),
         )
@@ -227,12 +227,12 @@ class TestReadyWorkWithParentLoops:
 
     @pytest.mark.timeout(10)
     @pytest.mark.parametrize("hangs_off", ["t-da", "t-db"])
-    def test_issue_below_loop_with_deferred_issue_is_held_back(
+    def test_issue_below_cycle_with_deferred_issue_is_not_ready(
         self,
         storage_with_issues: JSONLStorage,
         hangs_off: str,
     ) -> None:
-        """An issue hanging off the loop is below the deferred one, whichever end."""
+        """An issue with its parent in the cycle is below the deferred issue in it."""
         storage_with_issues.create(
             Issue(id="da", namespace="t", title="Deferred", parent="t-db"),
         )
@@ -249,7 +249,7 @@ class TestReadyWorkWithParentLoops:
 
 
 class TestGetBlockedIssues:
-    """Test blocked issues detection."""
+    """Test detection of issues blocked by a dependency."""
 
     def test_no_blocked_issues(self, storage_with_issues: JSONLStorage) -> None:
         """Test detection when no issues are blocked."""
@@ -354,7 +354,7 @@ class TestDetectCycles:
 
 
 class TestWouldCreateCycle:
-    """Test circular dependency prevention."""
+    """Test that a dependency cycle is refused."""
 
     def test_self_dependency_creates_cycle(
         self,
@@ -401,7 +401,7 @@ class TestWouldCreateCycle:
         """Test that add_dependency raises ValueError on cycle attempt."""
         storage_with_issues.add_dependency("t-i0", "t-i1", "blocks")
 
-        with pytest.raises(ValueError, match="circular dependency"):
+        with pytest.raises(ValueError, match="dependency cycle"):
             storage_with_issues.add_dependency("t-i1", "t-i0", "blocks")
 
     def test_add_dependency_rejects_transitive_cycle(
@@ -412,7 +412,7 @@ class TestWouldCreateCycle:
         storage_with_issues.add_dependency("t-i0", "t-i1", "blocks")
         storage_with_issues.add_dependency("t-i1", "t-i2", "blocks")
 
-        with pytest.raises(ValueError, match="circular dependency"):
+        with pytest.raises(ValueError, match="dependency cycle"):
             storage_with_issues.add_dependency("t-i2", "t-i0", "blocks")
 
 
@@ -516,7 +516,7 @@ class TestDeepDependencyChain:
         ]
         with storage.path.open("a") as f:
             f.writelines(lines)
-        # Reload from disk to pick up the dep records.
+        # Reload from disk to load the dep records.
         return JSONLStorage(str(storage.path))
 
     def test_detect_cycles_handles_10000_deep_chain(

@@ -540,12 +540,12 @@ class TestDependencyInputs:
             assert blocks.value == "dc-blocked"
 
     @pytest.mark.asyncio
-    async def test_deps_inputs_hold_bare_ids_in_edit_mode(self) -> None:
+    async def test_deps_inputs_contain_bare_ids_in_edit_mode(self) -> None:
         """Composing straight into edit mode renders bare ids, not the summaries.
 
-        `dcat edit` builds the panel with view_mode=False, so it never reaches
-        ``enter_edit``; prefixed text left in the fields parsed as ids and aborted
-        every save (dogcat-1iie).
+        `dcat edit` builds the panel with view_mode=False, so ``enter_edit`` is never
+        called; prefixed text left in the fields parsed as ids and aborted every save
+        (dogcat-1iie).
         """
         from dogcat.models import Dependency, DependencyType
 
@@ -702,7 +702,7 @@ class TestFormSafetyGuards:
 
     @pytest.mark.asyncio
     async def test_oversized_title_short_circuits_with_clear_error(self) -> None:
-        """Title > MAX_TITLE_LEN must notify and not reach storage."""
+        """Title > MAX_TITLE_LEN must notify and not be passed to storage."""
         from textual.app import App, ComposeResult
 
         from dogcat.constants import MAX_TITLE_LEN
@@ -733,7 +733,7 @@ class TestFormSafetyGuards:
 
     @pytest.mark.asyncio
     async def test_oversized_description_short_circuits(self) -> None:
-        """Description > MAX_DESC_LEN must notify and not reach storage."""
+        """Description > MAX_DESC_LEN must notify and not be passed to storage."""
         from textual.app import App, ComposeResult
 
         from dogcat.constants import MAX_DESC_LEN
@@ -886,7 +886,7 @@ class TestDependencyEditingRoundTrip:
         storage.create(_make_issue(id="a"))
         storage.create(_make_issue(id="b"))
         # b depends on a (i.e. a blocks b). Now adding "a depends on b"
-        # would close the loop.
+        # would close the cycle.
         storage.add_dependency("dc-b", "dc-a", "blocks")
 
         a = storage.get("dc-a")
@@ -909,7 +909,7 @@ class TestDependencyEditingRoundTrip:
             await wait_for_workers(app)
             await pilot.pause()
 
-            # No new edge should have been added in either direction
+            # No new dependency should have been added in either direction
             a_deps = storage.get_dependencies("dc-a")
             assert all(d.depends_on_id != "dc-b" for d in a_deps)
 
@@ -922,7 +922,7 @@ class TestBrokenParentDetection:
         self,
         tmp_path: Any,
     ) -> None:
-        """Tombstoned parent picks up the ``parent-broken`` class.
+        """A tombstoned parent's button is given the ``parent-broken`` class.
 
         Simulates an issue whose parent was deleted by another process.
         """

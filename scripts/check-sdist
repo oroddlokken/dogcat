@@ -1,15 +1,15 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Fails when the source distribution carries anything but the package and its
-# docs. pyproject.toml's [tool.hatch.build.targets.sdist] include-list is what
-# keeps the tarball small; this is the alarm for that section being loosened,
-# which nothing else would catch until the release was already on PyPI.
+# Fails when the source distribution contains anything but the package and its docs.
+# pyproject.toml's [tool.hatch.build.targets.sdist] include-list is what keeps the
+# tarball small; this script fails when that section is loosened, which nothing else
+# would detect until the release was already on PyPI.
 #
-# The entry check matters as much as the size one. hatchling reads the root
-# .gitignore alone, so a directory a tool gitignores from inside itself is
-# invisible to git and still lands in the tarball — .hypothesis/ rode along in
-# 21 releases that way, and .pytest_cache/ caches identically (dogcat-sin0).
+# The entry check matters as much as the size one. hatchling reads the root .gitignore
+# alone, so a directory a tool gitignores from inside itself is not listed by git and is
+# still included in the tarball — .hypothesis/ was included in 21 releases that way, and
+# .pytest_cache/ ignores itself in the same way (dogcat-sin0).
 
 MAX_BYTES=$((1024 * 1024))
 
@@ -106,6 +106,6 @@ fi
 ok "$(printf 'Top-level entries all expected (%s)' "$(printf '%s\n' "$entries" | wc -l | tr -d ' ')")"
 
 if ! printf '%s\n' "$members" | grep -qxF "$REQUIRED_MEMBER"; then
-    die "$REQUIRED_MEMBER is missing — the tarball holds no package."
+    die "$REQUIRED_MEMBER is missing — the tarball contains no package."
 fi
 ok "Package present"

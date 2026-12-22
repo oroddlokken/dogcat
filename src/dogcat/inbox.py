@@ -270,7 +270,7 @@ class InboxStorage(EventEmitterMixin):
         try:
             run_pre_write_hook(payload, self.path)
         except WriteHookRejectedError:
-            # Same reason as JSONLStorage._vet_payload: the refused proposal
+            # Same reason as JSONLStorage._run_pre_write_hook: the refused proposal
             # is already in memory and must not outlive the rejection.
             if self.path.exists():
                 self.reload()

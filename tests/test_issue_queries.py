@@ -9,9 +9,9 @@ import pytest
 
 from dogcat.issue_queries import (
     default_visible_issues,
+    exclude_closed_and_tombstoned,
+    exclude_snoozed,
     find_parent_cycles,
-    hide_snoozed,
-    hide_terminal,
     parent_cycle_ids,
     reparent_orphans,
 )
@@ -42,21 +42,21 @@ class TestVisibilityPrimitives:
     """Unit coverage for the individual filter rules."""
 
     def test_hide_terminal_drops_closed_and_tombstone(self, tmp_path: Path) -> None:
-        """hide_terminal keeps only non-closed, non-tombstoned issues."""
+        """Closed and tombstoned issues are left out; every other issue is kept."""
         storage = _store(tmp_path)
-        ids = {i.full_id for i in hide_terminal(storage.list())}
+        ids = {i.full_id for i in exclude_closed_and_tombstoned(storage.list())}
         assert "dc-closed1" not in ids
         assert "dc-tomb1" not in ids
         assert "dc-open1" in ids
 
     def test_hide_snoozed_drops_future_snooze(self, tmp_path: Path) -> None:
-        """hide_snoozed drops issues snoozed past the cutoff."""
+        """exclude_snoozed drops issues snoozed past the cutoff."""
         storage = _store(tmp_path)
-        ids = {i.full_id for i in hide_snoozed(storage.list())}
+        ids = {i.full_id for i in exclude_snoozed(storage.list())}
         assert "dc-snz1" not in ids
 
 
-class TestBothSurfacesAgree:
+class TestListAndDashboardAgree:
     """The CLI default path and the TUI's default_visible_issues match."""
 
     def test_default_visible_matches_cli_default_visibility(
@@ -108,50 +108,50 @@ class TestReparentOrphans:
 
 @pytest.mark.timeout(10)
 class TestFindParentCycles:
-    """Parent loops are found once each, and only the loop itself."""
+    """Parent cycles are found once each, and only the cycle itself."""
 
-    def test_no_loop(self) -> None:
-        """A plain chain has no loop."""
+    def test_no_cycle(self) -> None:
+        """A plain chain has no cycle."""
         assert find_parent_cycles({"a": None, "b": "a", "c": "b"}) == []
 
     def test_self_parent(self) -> None:
-        """An issue that is its own parent is a loop of one."""
+        """An issue that is its own parent is a cycle of one."""
         assert find_parent_cycles({"a": "a"}) == [["a"]]
 
-    def test_two_issue_loop_reported_once(self) -> None:
-        """Two issues that are each other's parent form one loop."""
+    def test_two_issue_cycle_reported_once(self) -> None:
+        """Two issues that are each other's parent form one cycle."""
         cycles = find_parent_cycles({"a": "b", "b": "a"})
         assert len(cycles) == 1
         assert sorted(cycles[0]) == ["a", "b"]
 
-    def test_tail_into_loop_is_not_part_of_it(self) -> None:
-        """An issue whose chain runs into a loop is not on the loop."""
+    def test_tail_into_cycle_is_not_part_of_it(self) -> None:
+        """An issue whose chain runs into a cycle is not in the cycle."""
         cycles = find_parent_cycles({"tail": "a", "a": "b", "b": "a"})
         assert len(cycles) == 1
         assert sorted(cycles[0]) == ["a", "b"]
 
     def test_missing_parent_ends_walk(self) -> None:
-        """A parent outside the map is not a loop."""
+        """A parent outside the map is not a cycle."""
         assert find_parent_cycles({"a": "gone"}) == []
 
-    def test_long_chain_into_loop(self) -> None:
+    def test_long_chain_into_cycle(self) -> None:
         """Iterative: a 10000-deep chain does not hit the recursion limit."""
         parent_of: dict[str, str | None] = {f"n{i}": f"n{i + 1}" for i in range(10000)}
         parent_of["n10000"] = "n9999"
         assert find_parent_cycles(parent_of) == [["n9999", "n10000"]]
 
     def test_parent_cycle_ids_ignores_links_out_of_set(self) -> None:
-        """A loop through an issue outside the set is not a loop in the set."""
+        """A cycle through an issue outside the set is not a cycle in the set."""
         a = Issue(id="a", namespace="dc", title="A", parent="dc-b")
         assert parent_cycle_ids([a]) == set()
 
 
 @pytest.mark.timeout(10)
-class TestReparentOrphansWithLoops:
-    """Issues on a parent loop are rooted instead of dropped."""
+class TestReparentOrphansWithCycles:
+    """Issues in a parent cycle are rooted instead of dropped."""
 
-    def test_loop_members_are_rooted(self) -> None:
-        """Both issues of a two-issue loop appear under None."""
+    def test_cycle_members_are_rooted(self) -> None:
+        """Both issues of a two-issue cycle appear under None."""
         a = Issue(id="a", namespace="dc", title="A", parent="dc-b")
         b = Issue(id="b", namespace="dc", title="B", parent="dc-a")
         selfp = Issue(id="s", namespace="dc", title="S", parent="dc-s")
@@ -163,8 +163,8 @@ class TestReparentOrphansWithLoops:
         assert "dc-b" not in hierarchy
         assert "dc-s" not in hierarchy
 
-    def test_child_of_loop_member_stays_nested(self) -> None:
-        """An issue hanging off a loop keeps its place under its parent."""
+    def test_child_of_cycle_member_stays_nested(self) -> None:
+        """An issue whose parent is in a cycle keeps its place under its parent."""
         a = Issue(id="a", namespace="dc", title="A", parent="dc-b")
         b = Issue(id="b", namespace="dc", title="B", parent="dc-a")
         child = Issue(id="c", namespace="dc", title="C", parent="dc-a")

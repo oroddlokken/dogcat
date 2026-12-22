@@ -1,9 +1,8 @@
 """Pure read queries over the in-memory issue state.
 
-Holds the read paths with real branching — the ``list`` filter ladder, the
-child lookup, the dangling-dependency scan — as free functions, so they can be
-tested directly against plain dicts/lists rather than through a constructed
-store.
+Contains the read paths with real branching — the ``list`` filter ladder, the child
+lookup, the dangling-dependency scan — as free functions, so they can be tested directly
+against plain dicts/lists rather than through a constructed store.
 
 The store's remaining getters (``get_dependencies``/``get_dependents``/
 ``get_links``/``get_incoming_links``) are single-expression index reads

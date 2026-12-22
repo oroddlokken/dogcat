@@ -6,9 +6,9 @@ paths and conflict scenarios to guide future merge driver work.
 
 Key finding: git's default merge strategy treats two branches both
 appending to the end of a file as a conflict, even when the appended
-lines are entirely different. This is because git sees both branches
-as modifying the same "end of file" region. A custom merge driver
-(dogcat-3mx4) is needed to auto-resolve these JSONL-specific cases.
+lines are entirely different. This is because git treats both branches as modifying the
+same "end of file" region. A custom merge driver (dogcat-3mx4) is needed to auto-resolve
+these JSONL-specific cases.
 """
 
 from __future__ import annotations
@@ -76,7 +76,7 @@ def _all_valid_json(repo: GitRepo) -> bool:
 
 
 def _load_and_verify(repo: GitRepo) -> JSONLStorage:
-    """Load storage from disk; raises if the file is unparseable."""
+    """Load storage from disk; raises if a line is malformed."""
     return JSONLStorage(str(repo.storage_path))
 
 
@@ -99,10 +99,10 @@ class TestMergeBranches:
     def test_non_overlapping_adds_conflict(self, git_repo: GitRepo) -> None:
         """Two branches appending different issues: git conflicts at EOF.
 
-        Even though the appended lines are completely different, git's
-        default merge strategy sees both branches as modifying the same
-        "end of file" region and reports a conflict. This is the primary
-        motivation for a custom JSONL merge driver.
+        Even though the appended lines are completely different, git's default merge
+        strategy treats both branches as modifying the same "end of file" region and
+        reports a conflict. This is the primary motivation for a custom JSONL merge
+        driver.
         """
         repo = git_repo
 
@@ -135,7 +135,7 @@ class TestMergeBranches:
         """Both branches editing the same issue: conflicts at EOF.
 
         Both updates append a new full-issue record at the end of the file.
-        Git sees both branches modifying the EOF region and conflicts.
+        Git treats both branches as modifying the EOF region and reports a conflict.
         """
         repo = git_repo
 
@@ -249,8 +249,8 @@ class TestMergeBranches:
 
         Surprisingly, git's ort strategy can handle this: compaction
         rewrites existing lines (modifying the body of the file) while the
-        other branch appends to EOF. Git sees these as changes to different
-        regions and auto-merges successfully.
+        other branch appends to EOF. Git treats these as changes to different regions
+        and auto-merges successfully.
         """
         repo = git_repo
 
@@ -371,9 +371,9 @@ class TestMergeBranches:
     def test_sequential_branch_merges_cleanly(self, git_repo: GitRepo) -> None:
         """Branches merged sequentially (no parallel work) merge cleanly.
 
-        When branch-a is merged into main before branch-b starts, branch-b
-        sees branch-a's changes in its base. This is the simple rebase/
-        fast-forward workflow that always works.
+        When branch-a is merged into main before branch-b starts, branch-b's base
+        contains branch-a's changes. This is the simple rebase/ fast-forward workflow
+        that always works.
         """
         repo = git_repo
 
@@ -447,7 +447,7 @@ class TestMergeBranches:
 
         lines_before = len(repo.read_jsonl_lines())
 
-        # On main, create enough to exceed threshold — compaction should fire
+        # On main, create enough to exceed threshold — compaction should run
         s = repo.storage()
         for i in range(15):
             s.create(Issue(id=f"more{i}", namespace="test", title=f"More {i}"))

@@ -19,7 +19,7 @@ def _init_and_create(
     """Initialize a repo and create issues, returning (dogcats_dir, issue_ids).
 
     IDs are extracted from ``dcat create --json`` rather than parsed
-    from stdout, so a UX rename or glyph change in the human output
+    from stdout, so a UX rename or symbol change in the human output
     cannot break the helper. (dogcat-3nfa)
     """
     dogcats_dir = tmp_path / ".dogcats"
@@ -162,9 +162,9 @@ class TestRecentlyClosed:
 class TestLimitBoundaryHandling:
     """--limit 0 must truncate to empty; --limit -1 must be rejected.
 
-    Regression for dogcat-26a4: ``if limit:`` falsy-checks silently
-    skipped truncation when ``--limit 0`` was passed, and ``-1`` slipped
-    through to ``issues[:-1]`` which drops the last item.
+    Regression for dogcat-26a4: ``if limit:`` falsy-checks skipped truncation with no
+    error when ``--limit 0`` was passed, and ``-1`` was used as ``issues[:-1]``, which
+    drops the last item.
     """
 
     def _run_three_issues(self, tmp_path: Path) -> Path:
@@ -182,7 +182,7 @@ class TestLimitBoundaryHandling:
         assert json.loads(result.stdout) == []
 
     def test_ready_limit_negative_rejected(self, tmp_path: Path) -> None:
-        """--limit -1 fails non-zero instead of silently dropping a row."""
+        """--limit -1 fails non-zero instead of dropping an issue and exiting 0."""
         dogcats_dir = self._run_three_issues(tmp_path)
         result = runner.invoke(
             app,
@@ -1180,7 +1180,7 @@ class TestPruneDryRun:
             ["prune", "--dogcats-dir", str(dogcats_dir)],
         )
         assert result.exit_code == 0
-        assert "No tombstoned issues" in result.stdout
+        assert "No deleted issues" in result.stdout
 
     def test_prune_json_output(self, tmp_path: Path) -> None:
         """Test prune --json returns structured output."""
@@ -1285,7 +1285,7 @@ class TestPruneDryRun:
             ["prune", "--dogcats-dir", str(dogcats_dir)],
         )
         assert result.exit_code == 0
-        assert "No tombstoned issues or proposals to prune" in result.stdout
+        assert "No deleted issues or proposals to prune" in result.stdout
 
 
 class TestShowDescription:
@@ -1464,7 +1464,7 @@ class TestPrimeCommand:
         result = runner.invoke(app, ["prime"])
         assert result.exit_code == 0
         assert "## Labels" in result.stdout
-        assert "Freeform tags" in result.stdout
+        assert "Free text, shown in list/show" in result.stdout
 
 
 class TestStatusCommand:
@@ -3000,7 +3000,7 @@ class TestUpdateRemoveDependencies:
         )
 
     def test_update_remove_blocks(self, tmp_path: Path) -> None:
-        """Test removing a blocks relationship with --remove-blocks."""
+        """Test removing another issue's dependency on this one with --remove-blocks."""
         dogcats_dir, ids = _init_and_create(tmp_path, "Alpha", "Bravo")
         # Add: Alpha blocks Bravo
         runner.invoke(
@@ -3015,7 +3015,7 @@ class TestUpdateRemoveDependencies:
             ],
         )
 
-        # Remove blocks relationship
+        # Remove the dependency
         result = runner.invoke(
             app,
             [
@@ -3030,7 +3030,7 @@ class TestUpdateRemoveDependencies:
         assert result.exit_code == 0
         assert "Updated" in result.stdout
 
-        # Verify blocks relationship is gone
+        # Verify the dependency is gone
         show_result = runner.invoke(
             app,
             ["show", ids[1], "--dogcats-dir", str(dogcats_dir)],
@@ -3428,7 +3428,7 @@ class TestProgressReview:
             ["pr", "--dogcats-dir", str(dogcats_dir)],
         )
         assert result.exit_code == 0
-        # The "(0)" in the header carries the empty state now.
+        # The "(0)" in the header is now the only text that says the section is empty.
         assert "In Progress (0):" in result.stdout
         assert "In Review (0):" in result.stdout
 
@@ -4002,7 +4002,7 @@ class TestSearchContextSnippets:
 
 
 class TestCommandModuleLoadIsolation:
-    """A broken _cmd_* import must not collapse the whole CLI.
+    """A broken _cmd_* import must not stop the other commands from being registered.
 
     Regression for dogcat-1ge7: previously every module was eagerly
     imported and registered at the top of ``dogcat.cli``; one broken
@@ -4011,7 +4011,7 @@ class TestCommandModuleLoadIsolation:
     """
 
     def test_register_isolates_module_failure(self) -> None:
-        """A failing module is logged and skipped; other modules survive."""
+        """A failing module is logged and skipped; other modules stay registered."""
         from unittest.mock import patch
 
         from dogcat.cli import _register_command_module
@@ -4023,7 +4023,7 @@ class TestCommandModuleLoadIsolation:
             "importlib.import_module",
             side_effect=ImportError("simulated broken transitive"),
         ):
-            # Should not raise — failure is logged and swallowed.
+            # Should not raise — the failure is caught and logged as a warning.
             _register_command_module("_cmd_synthetic_broken")
 
         # Other commands remain registered.

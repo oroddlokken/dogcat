@@ -63,7 +63,7 @@ def _filtered_inbox_proposals(
 
         return [proposal_to_dict(p) for p in proposals]
     except (ValueError, RuntimeError):
-        return []  # No inbox file — skip silently
+        return []  # No inbox file: nothing to prune
 
 
 def register(app: typer.Typer) -> None:
@@ -80,10 +80,10 @@ def register(app: typer.Typer) -> None:
         json_output: JsonOpt = False,
         dogcats_dir: DogcatsDirOpt = ".dogcats",
     ) -> None:
-        """Remove tombstoned (deleted) issues and proposals from storage permanently.
+        """Permanently remove deleted issues and proposals from the store.
 
         This command permanently removes issues and inbox proposals with
-        tombstone status from their storage files. Use --dry-run to preview
+        status ``tombstone`` (deleted) from the store. Use --dry-run to preview
         what would be removed.
         """
         set_json(json_output)
@@ -119,7 +119,7 @@ def register(app: typer.Typer) -> None:
                         ).decode(),
                     )
                 else:
-                    typer.echo("No tombstoned issues or proposals to prune")
+                    typer.echo("No deleted issues or proposals to prune")
                 return
 
             if dry_run:
@@ -134,9 +134,7 @@ def register(app: typer.Typer) -> None:
                     typer.echo(orjson.dumps(output).decode())
                 else:
                     if tombstones:
-                        typer.echo(
-                            f"Would remove {len(tombstones)} tombstoned issue(s):"
-                        )
+                        typer.echo(f"Would remove {len(tombstones)} deleted issue(s):")
                         for issue in tombstones:
                             typer.echo(f"  ☠ {issue.full_id}: {issue.title}")
                     if inbox_tombstones:
@@ -166,7 +164,7 @@ def register(app: typer.Typer) -> None:
                     typer.echo(orjson.dumps(output).decode())
                 else:
                     if pruned_ids:
-                        typer.echo(f"✓ Pruned {len(pruned_ids)} tombstoned issue(s)")
+                        typer.echo(f"✓ Pruned {len(pruned_ids)} deleted issue(s)")
                     if inbox_pruned_ids:
                         typer.echo(
                             f"✓ Pruned {len(inbox_pruned_ids)} tombstoned proposal(s)",
@@ -185,7 +183,7 @@ def register(app: typer.Typer) -> None:
     ) -> None:
         """Stream issue changes in real-time (JSONL format).
 
-        Watches for changes to issues and outputs events as JSONL lines.
+        Watches for changes to issues and prints each event as one JSONL line.
         Press Ctrl+C to stop streaming.
         """
         try:
@@ -539,7 +537,7 @@ def register(app: typer.Typer) -> None:
         json_output: JsonOpt = False,
         dogcats_dir: DogcatsDirOpt = ".dogcats",
     ) -> None:
-        """Backfill event history from existing JSONL records.
+        """Backfill the event log from existing JSONL records.
 
         Replays the issues.jsonl file and generates event records for all
         intermediate states. Should be run once after upgrading to populate
@@ -690,7 +688,8 @@ def register(app: typer.Typer) -> None:
             False,
             "--dry-run",
             "-n",
-            help="Report bad lines without writing the .bad sidecar or compacting",
+            help="Report malformed lines without writing the .bad sidecar "
+            "or compacting",
         ),
         json_output: JsonOpt = False,
         dogcats_dir: DogcatsDirOpt = ".dogcats",
@@ -768,7 +767,8 @@ def register(app: typer.Typer) -> None:
                 if issues_bad:
                     label = "Would move" if dry_run else "Moved"
                     typer.echo(
-                        f"{label} {len(issues_bad)} bad line(s) from {issues_path}",
+                        f"{label} {len(issues_bad)} malformed line(s) "
+                        f"from {issues_path}",
                     )
                     for lineno, _, reason in issues_bad:
                         typer.echo(f"  line {lineno}: {reason}")

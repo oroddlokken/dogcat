@@ -1,7 +1,7 @@
-"""Shared status-glyph resolution for issue renderers (CLI, TUI, web).
+"""Shared status-symbol resolution for issue renderers (CLI, TUI, web).
 
-Which glyph and color an issue shows is a subtle rule: a dependency-blocked
-issue displays the blocked "■" glyph, UNLESS its status already says more
+Which symbol and color an issue shows is a subtle rule: a dependency-blocked
+issue displays the blocked "■" symbol, UNLESS its status already says more
 than the override would (in_progress / in_review / deferred / closed), which
 takes display precedence. ``dcat list``, the Rich table and the TUI all render
 through here, which is what keeps the three from disagreeing — re-implementing
@@ -22,7 +22,7 @@ _BLOCKED_COLOR_KEY = "blocked"
 
 
 def is_blocked_display(issue: Issue, blocked_ids: set[str] | None) -> bool:
-    """Return True when the issue should render with the blocked glyph.
+    """Return True when the issue should render with the blocked symbol.
 
     An issue renders as blocked when it is in ``blocked_ids`` and its status
     is not one of the display-exempt statuses.

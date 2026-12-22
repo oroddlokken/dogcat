@@ -82,7 +82,7 @@ class TestChildrenOf:
 
 
 class TestDanglingDependencies:
-    """Dangling scan flags edges whose endpoints are gone."""
+    """Dangling scan flags dependencies whose endpoints are gone."""
 
     def test_flags_missing_endpoints(self) -> None:
         """A dependency to a removed issue is dangling; a valid one is not."""

@@ -1,4 +1,4 @@
-"""Tests for Dogcat CLI commands."""
+"""Tests for dcat CLI commands."""
 
 import json
 from pathlib import Path
@@ -351,12 +351,11 @@ class TestCLIBlocked:
     def test_blocked_status_alone_is_not_the_blocked_list(self, tmp_path: Path) -> None:
         """`--status blocked` and `dcat blocked` are different sets.
 
-        `get_blocked_issues` keys off unfinished dependencies and ignores
+        `get_blocked_issues` tests the status of each dependency's target and ignores
         the issue's own status, while `get_ready_work` filters to
-        OPEN/IN_PROGRESS. So an issue set to the `blocked` status with no
-        dependencies falls out of both lists, and the old header "Blocked
-        (N):" invited the reader to compare two counts that never
-        described the same set. (dogcat-57vc)
+        OPEN/IN_PROGRESS. So an issue set to the `blocked` status with no dependencies
+        is in neither list, and the old header "Blocked (N):" led the reader to compare
+        two counts that never described the same set. (dogcat-57vc)
         """
         dogcats_dir = tmp_path / ".dogcats"
         runner.invoke(app, ["init", "--dogcats-dir", str(dogcats_dir)])
@@ -770,7 +769,7 @@ class TestCLIInReview:
 
 
 class TestCLIStatusShortcuts:
-    """Test ir and ip status listing shortcut commands."""
+    """Test the ir and ip aliases of the status list commands."""
 
     def test_ir_lists_in_review_issues(self, tmp_path: Path) -> None:
         """Test that 'ir' lists issues with in_review status."""
@@ -965,7 +964,7 @@ class TestCLIDeferred:
 
 
 class TestCLIDeferShortcut:
-    """Test defer shortcut command."""
+    """Test the defer command."""
 
     def test_defer_sets_status_to_deferred(self, tmp_path: Path) -> None:
         """Test that 'defer' sets issue status to deferred."""
@@ -1129,7 +1128,7 @@ class TestCLIManualList:
 
 
 class TestCLIMarkManualShortcut:
-    """Test mark-manual shortcut command."""
+    """Test the mark-manual command."""
 
     def test_mark_manual_sets_flag(self, tmp_path: Path) -> None:
         """Test that 'mark-manual' sets the manual metadata flag."""

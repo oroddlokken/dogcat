@@ -4,8 +4,8 @@ The list-style commands (``ready``, ``blocked``, ``open``, ``in-review``,
 ``in-progress``, ``deferred``, ``snoozed``, ``manual``, ``recently-*``, ``pr``,
 and ``list``) repeat the same block of filter and display options across their
 signatures. Declaring each one here once — as a :data:`typing.Annotated` alias
-carrying the flag names, help text, and autocompletion callback — means adding
-or changing a shared filter is a single edit instead of one per command.
+containing the flag names, help text, and autocompletion callback — means adding or
+changing a shared filter is a single edit instead of one per command.
 
 Typer resolves these aliases through ``get_type_hints(..., include_extras=True)``
 just like an inline ``typer.Option``, so signature introspection, ``--help``
@@ -89,7 +89,7 @@ AllNamespacesOpt = Annotated[
 ]
 AgentOnlyOpt = Annotated[
     bool,
-    typer.Option("--agent-only", help="Only show issues available for agents"),
+    typer.Option("--agent-only", help="Exclude manual issues"),
 ]
 ManualFilterOpt = Annotated[
     bool,
@@ -106,8 +106,8 @@ WithoutCommentsOpt = Annotated[
     typer.Option("--without-comments", help="Only show issues that have no comments"),
 ]
 # A calendar date, not a datetime: the filter starts at local midnight so
-# the day named is included. Lifts the default limit of 10 so a date range
-# is not silently cut short.
+# the day named is included. Lifts the default limit of 10 so a date range is not cut
+# short without a message.
 SinceOpt = Annotated[
     str | None,
     typer.Option(
@@ -155,6 +155,6 @@ ByOpt = Annotated[
     str | None,
     typer.Option(
         "--by",
-        help="Who to record as the author (default: auto-detected)",
+        help="Who made the change (default: auto-detected)",
     ),
 ]

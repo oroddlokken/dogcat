@@ -7,7 +7,7 @@ current branch, index and working tree are never touched, and only the local
 ``refs/heads/<branch>`` moves — pushing stays with the user (dogcat-1fvb).
 
 While a :func:`branch_store` context is open, ``get_storage`` in
-``cli/_helpers.py`` returns the scratch storage instead of resolving one, so
+``cli/_helpers.py`` returns the scratch copy instead of resolving one, so
 command bodies need no branch awareness.
 """
 
@@ -38,17 +38,17 @@ class BranchWriteError(Exception):
 
 
 class BranchStorage(JSONLStorage):
-    """Scratch storage holding another branch's issues.
+    """Scratch copy of another branch's store.
 
     Differs from :class:`JSONLStorage` in two ways. It never compacts: the
-    default-branch check would see the *current* checkout, and a compaction
-    here would commit a whole-file rewrite onto the target. And new ids are
-    minted against ``reserved_ids`` too — the current branch's ids — so the
-    issue can't collide when the branches later merge.
+    default-branch check would read the *current* checkout, and a compaction here would
+    commit a whole-file rewrite onto the target. And new ids are generated against
+    ``reserved_ids`` too — the current branch's ids — so the issue can't collide when
+    the branches later merge.
     """
 
     def __init__(self, path: str, reserved_ids: set[str]) -> None:
-        """Load the scratch file at ``path``; see the class docstring."""
+        """Load the scratch copy at ``path``; see the class docstring."""
         self.reserved_ids = reserved_ids
         super().__init__(path)
 
@@ -62,7 +62,7 @@ class BranchStorage(JSONLStorage):
 
 @dataclass
 class BranchWrite:
-    """What :func:`branch_store` yields: the scratch storage, then the commit."""
+    """What :func:`branch_store` yields: the scratch copy, then the commit."""
 
     branch: str
     storage: BranchStorage
@@ -71,11 +71,11 @@ class BranchWrite:
 
 
 def active_branch_storage() -> BranchStorage | None:
-    """Return the scratch storage of the open :func:`branch_store`, if any."""
+    """Return the scratch copy of the open :func:`branch_store`, if any."""
     return _active
 
 
-def _touched_ids(old: bytes, new: bytes) -> list[str]:
+def _appended_ids(old: bytes, new: bytes) -> list[str]:
     """Return issue ids named by the lines appended to ``old``, in order."""
     added = new.removeprefix(old)
     ids: list[str] = []
@@ -101,16 +101,16 @@ def branch_store(
     *,
     command: str,
 ) -> Generator[BranchWrite]:
-    """Open a scratch store for ``branch`` and commit what the block writes.
+    """Open a scratch copy for ``branch`` and commit what the block writes.
 
     ``dogcats_dir`` is the resolved store directory of the current checkout.
-    The commit happens on exit whenever the file changed, also when the
-    block raises — a normal run keeps the writes that landed before an
-    error, and this mirrors that.
+    The commit happens on exit whenever the file changed, also when the block raises — a
+    normal run keeps the records that were written before an error, and this mirrors
+    that.
 
     Yields:
-        A :class:`BranchWrite`. ``get_storage`` returns its storage until
-        exit, and its ``commit`` holds the new SHA after exit.
+        A :class:`BranchWrite`. ``get_storage`` returns its storage until exit, and its
+        ``commit`` is the new SHA after exit.
 
     Raises:
         BranchWriteError: When the target can't be written — not a branch,
@@ -140,8 +140,8 @@ def branch_store(
         rel_dir = store_dir.relative_to(root).as_posix()
     except ValueError:
         msg = (
-            f"The store at {store_dir} lives outside the repository at {root},"
-            " so no branch holds it"
+            f"The store at {store_dir} is outside the repository at {root},"
+            " so git does not track it on any branch"
         )
         raise BranchWriteError(msg) from None
 
@@ -172,9 +172,9 @@ def branch_store(
         scratch_dir.mkdir()
         scratch_file = scratch_dir / ISSUES_FILENAME
         scratch_file.write_bytes(old)
-        # Config reads under --branch resolve here (cli/_branch.py), so they
-        # see the target branch's shared config and this checkout's local
-        # overrides, the same pair a checkout of the branch would.
+        # Config reads under --branch resolve here (cli/_branch.py), so they read the
+        # target branch's shared config and this checkout's local overrides, the same
+        # pair a checkout of the branch would.
         config = git_helpers.show_file(
             f"{parent}:{rel_dir}/{CONFIG_FILENAME}", cwd=root
         )
@@ -199,7 +199,7 @@ def branch_store(
                     repo_path=repo_path,
                     scratch_file=scratch_file,
                     message=_message(
-                        command, branch, _touched_ids(old, new), root=root
+                        command, branch, _appended_ids(old, new), root=root
                     ),
                     scratch_index=Path(tmp) / "index",
                 )

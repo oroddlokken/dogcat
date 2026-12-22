@@ -125,10 +125,10 @@ def register(app: typer.Typer) -> None:
                     echo_error(f"Comment {comment_id} not found")
                     raise typer.Exit(1)
 
-                # Before dogcat-1nx3, ``comment add`` could reuse a deleted
-                # number, so older stores may hold two comments with one id.
-                # Remove the oldest and say so, rather than silently picking
-                # one or removing every comment that shares the id.
+                # Before dogcat-1nx3, ``comment add`` could reuse a deleted number, so
+                # older stores may contain two comments with one id. Remove the oldest
+                # and print a warning, rather than picking one without a message or
+                # removing every comment that shares the id.
                 issue.comments.remove(matches[0])
                 storage.update(issue_id, {"comments": issue.comments})
 

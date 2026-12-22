@@ -9,7 +9,7 @@ by falling back to ``length + 2``. Reaching a user-visible failure would take
 
 ``docs/id-collisions.md`` has the address-space and birthday-paradox
 derivation behind the thresholds; ``dcat doctor --check-id-distribution``
-reports the live figures for a real database.
+reports the live figures for a real store.
 """
 
 from __future__ import annotations
@@ -29,7 +29,7 @@ if TYPE_CHECKING:
 def get_id_length_for_count(issue_count: int) -> int:
     """Determine the appropriate ID length based on issue count.
 
-    Progressive scaling prevents collision likelihood as the database grows:
+    Progressive scaling prevents collision likelihood as the store grows:
     - 4 characters for 0-500 issues
     - 5 characters for 501-1500 issues
     - 6 characters for 1501-5000 issues
@@ -39,7 +39,7 @@ def get_id_length_for_count(issue_count: int) -> int:
     thresholds.
 
     Args:
-        issue_count: Current number of issues in the database.
+        issue_count: Current number of issues in the store.
 
     Returns:
         Appropriate ID length (4-7 characters).
@@ -70,7 +70,7 @@ def collision_probability(issue_count: int, length: int) -> float:
     IDs. Exact for uniform sampling when ``issue_count << 36 ** length``.
 
     Args:
-        issue_count: Number of IDs already in the database.
+        issue_count: Number of IDs already in the store.
         length: ID length (base36 characters).
 
     Returns:
@@ -84,13 +84,13 @@ def collision_probability(issue_count: int, length: int) -> float:
 def cumulative_collision_probability(issue_count: int, length: int) -> float:
     """Birthday-paradox: probability that *any* collision occurred so far.
 
-    Approximates the chance that during the lifetime of a database with
+    Approximates the chance that during the lifetime of a store with
     ``issue_count`` IDs of the given ``length``, at least one
     ``IDGenerator.generate_id`` call retried because of a hash
     collision.
 
     Args:
-        issue_count: Number of IDs already in the database.
+        issue_count: Number of IDs already in the store.
         length: ID length (base36 characters).
 
     Returns:
@@ -195,9 +195,9 @@ def next_comment_id(issue_id: str, existing_comment_ids: Iterable[str]) -> str:
     """Return the next sequential comment id, ``{issue_id}-c{n}``.
 
     ``n`` is one above the highest ``-cN`` suffix among the existing ids, not
-    ``len(comments) + 1``: once an earlier comment is deleted the count drops
-    and would reuse a number still held by a later comment (dogcat-1nx3).
-    Ids without a numeric suffix are ignored.
+    ``len(comments) + 1``: once an earlier comment is deleted the count drops and would
+    reuse a number still used by a later comment (dogcat-1nx3). Ids without a numeric
+    suffix are ignored.
     """
     highest = 0
     for cid in existing_comment_ids:
@@ -267,7 +267,7 @@ class IDGenerator:
         """Generate a unique ID hash, handling collisions.
 
         Uses progressive ID length scaling based on current item count
-        to proactively prevent collisions as the database grows.
+        to proactively prevent collisions as the store grows.
 
         Args:
             title: Item title (issue or proposal)
@@ -280,11 +280,11 @@ class IDGenerator:
             characters, but both collision fallbacks return ``id_length + 2``
             — callers must not assume a fixed width.
 
-        Not a pure function, despite hashing its inputs: every generator on
-        this class registers the minted full id in ``self.existing_ids``, so
-        two calls with the identical ``title`` and ``timestamp`` return
-        *different* hashes. Reusing one generator across a test that expects
-        a stable id will surprise you; construct a fresh one instead.
+        Not a pure function, despite hashing its inputs: every generator on this class
+        registers the generated full id in ``self.existing_ids``, so two calls with the
+        identical ``title`` and ``timestamp`` return *different* hashes. Reusing one
+        generator across a test that expects a stable id will surprise you; construct a
+        fresh one instead.
         """
         if namespace is None:
             namespace = self.namespace

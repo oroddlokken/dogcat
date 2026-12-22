@@ -1,8 +1,8 @@
 """Tests for ``dogcat.utils.estimate_tokens``.
 
-The heuristic underwrites the ``dcat prime`` token budget — if it drifts
-silently the prime command can balloon past its budget without any test
-catching it. Lock the contract here.
+The ``dcat prime`` token budget is checked with this heuristic — if the heuristic
+changes, the prime output can exceed its budget without any test failing. Lock the
+contract here.
 """
 
 from __future__ import annotations

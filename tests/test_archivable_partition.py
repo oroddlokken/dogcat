@@ -115,7 +115,7 @@ class TestArchivablePartitionSkipReasons:
     def test_archivable_when_all_relations_inside_candidate_set(
         self, storage: JSONLStorage
     ) -> None:
-        """Archivable when all relations inside candidate set."""
+        """Archivable when all dependencies and links are inside the candidate set."""
         a = _make(storage, "z1", status=Status.CLOSED)
         b = _make(storage, "z2", status=Status.CLOSED)
         storage.add_dependency(a.full_id, b.full_id, DependencyType.BLOCKS.value)
@@ -127,7 +127,7 @@ class TestArchivablePartitionSkipReasons:
         assert archived_ids == {a.full_id, b.full_id}
 
     def test_archivable_when_no_relations(self, storage: JSONLStorage) -> None:
-        """Archivable when no relations."""
+        """Archivable when it has no dependencies or links."""
         a = _make(storage, "lone", status=Status.CLOSED)
         partition = storage.archivable_partition([a])
         assert partition.archivable == [a]
@@ -137,9 +137,9 @@ class TestArchivablePartitionSkipReasons:
 class TestPartitionArchivableInIsolation:
     """partition_archivable runs against a fake graph, no store or lock.
 
-    The seam extracted in dogcat-27nu: JSONLStorage.archivable_partition just
-    forwards to dogcat._archive.partition_archivable(candidates, self), which
-    reads the graph through the ArchiveQueries protocol.
+    partition_archivable was extracted in dogcat-27nu: JSONLStorage.archivable_partition
+    only calls dogcat._archive.partition_archivable(candidates, self), which reads the
+    graph through the ArchiveQueries protocol.
     """
 
     def test_fake_queries_split_open_child_from_clean(self) -> None:

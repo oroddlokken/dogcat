@@ -3,7 +3,7 @@
 This is the ``_write`` closure formerly nested inside
 ``JSONLStorage._save_locked``, hoisted to a module-level free function
 (dogcat-63tf) so the rewrite body can be exercised directly with an in-memory
-buffer and a fixture source file — no storage instance, no file lock.
+buffer and a fixture source file — no storage instance, no advisory lock.
 """
 
 from __future__ import annotations
@@ -191,7 +191,7 @@ class TestEventPreservation:
 
 
 class TestMalformedTolerance:
-    """A corrupt line in the source must not abort the rewrite (dogcat-5tix)."""
+    """A malformed line in the source must not abort the rewrite (dogcat-5tix)."""
 
     def test_corrupt_last_line_is_skipped(self, tmp_path: Path) -> None:
         """A malformed JSON line between events is skipped, not fatal."""

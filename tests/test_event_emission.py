@@ -17,14 +17,14 @@ if TYPE_CHECKING:
 
 @pytest.fixture
 def storage(temp_dogcats_dir: Path) -> JSONLStorage:
-    """Provide storage fixture."""
+    """Return a JSONLStorage in the temporary .dogcats directory."""
     storage_path = temp_dogcats_dir / "issues.jsonl"
     return JSONLStorage(str(storage_path), create_dir=True)
 
 
 @pytest.fixture
 def event_log(storage: JSONLStorage) -> EventLog:
-    """Provide event log fixture."""
+    """Return an EventLog in the temporary .dogcats directory."""
     return EventLog(storage.dogcats_dir)
 
 
@@ -100,11 +100,11 @@ class TestCreateEmitsEvent:
 
 
 class TestFailedCreateEmitsNoEvent:
-    """A create() that raises must not pollute the audit log.
+    """A create() that raises must not write an event to the event log.
 
     A regression that emits the ``created`` event before validation
     raises would leave a stray event for a record that never persisted.
-    The audit log should reflect only successful operations. (dogcat-5j73)
+    The event log should reflect only successful operations. (dogcat-5j73)
     """
 
     def test_duplicate_id_does_not_emit_second_event(
@@ -121,7 +121,8 @@ class TestFailedCreateEmitsNoEvent:
 
         events = event_log.read()
         assert len(events) == 1, (
-            f"failed create polluted the audit log: {[e.event_type for e in events]}"
+            "failed create wrote an event to the event log: "
+            f"{[e.event_type for e in events]}"
         )
 
     def test_oversized_title_does_not_emit_event(

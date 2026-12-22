@@ -119,7 +119,7 @@ class IssueEditorScreen(Screen["Issue | None"]):
 
     @property
     def is_editing(self) -> bool:
-        """Whether the screen holds an open edit (or an unsaved new issue)."""
+        """Whether the screen has an open edit (or an unsaved new issue)."""
         panel = self._panel
         if panel is None:
             return not self._view_mode
@@ -253,7 +253,7 @@ class IssueEditorApp(App["Issue | None"]):
 
 
 def edit_issue(issue_id: str, storage: JSONLStorage) -> Issue | None:
-    """Open the Textual editor for an issue.
+    """Open the TUI editor for an issue.
 
     Args:
         issue_id: The issue ID to edit.
@@ -281,11 +281,11 @@ def new_issue(
     issue_type: str | None = None,
     status: str | None = None,
 ) -> Issue | None:
-    """Open the Textual editor to create a new issue.
+    """Open the TUI editor to create a new issue.
 
     Args:
         storage: The storage backend.
-        namespace: The issue namespace/prefix.
+        namespace: The issue namespace.
         owner: Default owner for the new issue.
         title: Pre-filled title for the new issue.
         priority: Pre-filled priority (0-4) for the new issue.
@@ -310,10 +310,10 @@ def new_issue(
     if status is not None:
         kwargs["status"] = Status(status)
 
-    skeleton = Issue(**kwargs)
+    blank_issue = Issue(**kwargs)
 
     editor = IssueEditorApp(
-        skeleton,
+        blank_issue,
         storage,
         create_mode=True,
         namespace=namespace,

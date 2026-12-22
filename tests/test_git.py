@@ -17,9 +17,9 @@ def _completed(
 ) -> subprocess.CompletedProcess[Any]:
     """Build a real ``subprocess.CompletedProcess`` for monkey-patching.
 
-    Using the actual class (rather than a duck-typed look-alike) means
-    this test fixture stays honest if ``dogcat.git`` ever inspects extra
-    attributes (``args``, ``stdout`` type checks). (dogcat-3ibu)
+    Using the actual class (rather than a duck-typed look-alike) means this test fixture
+    stays accurate if ``dogcat.git`` ever inspects extra attributes (``args``,
+    ``stdout`` type checks). (dogcat-3ibu)
     """
     return subprocess.CompletedProcess(
         args=[], returncode=rc, stdout=stdout, stderr=stderr
@@ -361,8 +361,8 @@ def test_add_paths_empty_list_is_noop(monkeypatch: pytest.MonkeyPatch) -> None:
 class TestGitTimeout:
     """git._run must time-bound subprocess calls.
 
-    Regression for dogcat-1uq7: a stalled NFS HOME / dead credential
-    helper / broken LFS smudge would wedge dcat indefinitely.
+    Regression for dogcat-1uq7: a stalled NFS HOME / hung credential helper / broken LFS
+    smudge would block dcat indefinitely.
     """
 
     def test_run_passes_timeout_to_subprocess(
@@ -410,9 +410,9 @@ class TestCLocaleEnvOverlay:
 
     Regression-fix dogcat-4tl1 added the overlay so localized git
     stderr/stdout doesn't break substring checks like ``"not a git
-    repository"``. A refactor that drops the ``env=`` kwarg on the
-    underlying ``_run`` would silently re-introduce the bug — this
-    fixture pins it down. (dogcat-3ibu)
+    repository"``. A refactor that drops the ``env=`` kwarg on the underlying ``_run``
+    would re-introduce the bug without an error — this fixture makes such a change fail
+    a test. (dogcat-3ibu)
     """
 
     def test_repo_root_forwards_c_locale_env(
@@ -438,7 +438,7 @@ class TestCLocaleEnvOverlay:
     def test_current_branch_forwards_c_locale_env(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        """A second helper through ``_run`` also sees the overlay.
+        """A second helper through ``_run`` is also run with the overlay.
 
         Two helpers are checked instead of one to catch a refactor that
         passed env to a single helper but not the shared ``_run`` path.

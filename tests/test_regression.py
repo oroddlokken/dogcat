@@ -189,7 +189,7 @@ class TestFixtureRegression:
             assert issue.namespace, "Issue missing namespace"
             assert issue.full_id == f"{issue.namespace}-{issue.id}"
 
-    # --- Audit trail ---
+    # --- Who changed the issue ---
 
     def test_created_by_survives(self, loaded_storage: JSONLStorage) -> None:
         """Fixture preserves created_by on issues."""
@@ -220,10 +220,10 @@ class TestFixtureRegression:
             assert isinstance(issue.created_at, datetime)
             assert isinstance(issue.updated_at, datetime)
 
-    # --- Tombstone / soft-delete ---
+    # --- Tombstone ---
 
     def test_tombstone_issues_exist(self, loaded_storage: JSONLStorage) -> None:
-        """Fixture contains tombstone (soft-deleted) issues."""
+        """Fixture contains tombstone (deleted) issues."""
         issues = loaded_storage.list()
         tombstones = [i for i in issues if i.status == Status.TOMBSTONE]
         assert len(tombstones) > 0, "No tombstone issues found"

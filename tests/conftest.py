@@ -19,9 +19,9 @@ _GIT_TEST_ENV = {
     "GIT_CONFIG_NOSYSTEM": "1",
     "HOME": "/dev/null",
     "GIT_AUTHOR_NAME": "Test",
-    "GIT_AUTHOR_EMAIL": "test@test.com",
+    "GIT_AUTHOR_EMAIL": "test@example.com",
     "GIT_COMMITTER_NAME": "Test",
-    "GIT_COMMITTER_EMAIL": "test@test.com",
+    "GIT_COMMITTER_EMAIL": "test@example.com",
     "GIT_TERMINAL_PROMPT": "0",
 }
 
@@ -34,7 +34,7 @@ def _isolate_cwd(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     so tests run from the checkout inherit the developer's real
     filesystem context: an untracked .dogcatrc above (or at) the
     checkout root redirects every walk-up, failing tests in bulk and — via
-    the repo-local config overlay — making tests WRITE to the real
+    the repo's local config — making tests WRITE to the real
     .dogcats/config.local.toml. Tests that need a specific cwd chdir
     themselves. (dogcat-mbk1)
     """
@@ -64,10 +64,10 @@ def _isolate_global_config(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> N
 def _clear_config_caches() -> None:
     """Empty dogcat.config's per-process memos before each test.
 
-    The memos live at module scope and outlive a test. They key on a stat
-    signature, so a fresh tmp_path never collides — but a test that creates
-    a git repo, or a .dogcatrc, under a directory an earlier test already
-    queried would read the earlier answer.
+    The memos are module-level variables and are not cleared when a test ends. They key
+    on a stat signature, so a fresh tmp_path never collides — but a test that creates a
+    git repo, or a .dogcatrc, under a directory an earlier test already queried would
+    read the earlier answer.
     """
     dogcat_config.clear_caches()
 

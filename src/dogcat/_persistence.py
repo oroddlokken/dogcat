@@ -1,14 +1,13 @@
 """Compaction snapshot writer for the issues JSONL store.
 
-The *policy* for when to compact lives in :mod:`dogcat._compaction`
-(``should_compact``); the low-level atomic tempfile-rename primitives live in
-:mod:`dogcat._jsonl_io`. This module owns the piece in between: the
-domain-aware snapshot writer that serializes the current in-memory state
-(issues + dependencies + links) and preserves the append-only event records
-from the existing file.
+The *policy* for when to compact is in :mod:`dogcat._compaction`
+(``should_compact``); the low-level atomic tempfile-rename primitives are in
+:mod:`dogcat._jsonl_io`. This module contains the piece in between: the domain-aware
+snapshot writer that serializes the current in-memory state (issues + dependencies +
+links) and preserves the append-only event records from the existing file.
 
 It takes state explicitly rather than reading a storage instance, so it can be
-tested without constructing a store or holding the file lock.
+tested without constructing a store or holding the advisory lock.
 """
 
 from __future__ import annotations
@@ -46,15 +45,15 @@ def compact_snapshot(
     Emits one JSONL line per issue, dependency, and link (dropping superseded
     issue records and removed deps/links, since ``issues``/``dependencies``/
     ``links`` are already the resolved current state), then copies the event
-    records from ``source`` so the audit log survives compaction, then the
-    records of kinds this dcat does not model.
+    records from ``source`` so the event log is kept through compaction, then the
+    records of record types this dcat does not model.
 
     Args:
-        out: Open binary file handle to write the snapshot to (typically the
-            tempfile handed in by :func:`dogcat._jsonl_io.atomic_rewrite_jsonl`).
+        out: Open binary file handle to write the snapshot to (typically the tempfile
+            passed in by :func:`dogcat._jsonl_io.atomic_rewrite_jsonl`).
         issues: Current issues, in output order.
-        dependencies: Current dependency edges.
-        links: Current link edges.
+        dependencies: Current dependencies.
+        links: Current links.
         source: The existing store file to read preserved event records from.
             Read while ``out`` (a separate tempfile) is written, so reading the
             soon-to-be-replaced file is safe.
@@ -70,7 +69,7 @@ def compact_snapshot(
             this set (used by ``prune_tombstones``).
         rename_event_ids: If set, rewrite ``issue_id`` in event records
             according to this old→new mapping (used by ``change_namespace``).
-            Not applied to ``preserved`` records — the id fields of a kind we
+            Not applied to ``preserved`` records — the id fields of a record type we
             do not model cannot be located, so a namespace rename leaves them
             pointing at the old namespace.
     """
@@ -82,8 +81,8 @@ def compact_snapshot(
 
     # Reuse the canonical record serializers so a new persisted
     # dependency/link field only has to be added in one place —
-    # missing this copy would silently drop the field on every
-    # compaction rewrite.
+    # missing this copy would drop the field on every compaction
+    # rewrite without an error.
     for dep in dependencies:
         out.write(orjson.dumps(dependency_to_record(dep)))
         out.write(b"\n")
@@ -123,7 +122,7 @@ def _preserve_events(
     """Copy event records from ``source`` to ``out``; return lines written.
 
     Applies the prune/rename filters and tolerates malformed lines the same
-    way ``_load`` does: a corrupt last line that ``_load`` skipped (setting
+    way ``_load`` does: a malformed last line that ``_load`` skipped (setting
     ``_needs_compaction``) must not crash the next rewrite, so
     the same exception set + non-dict guard is caught and the line skipped.
     """

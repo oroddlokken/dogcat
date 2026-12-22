@@ -53,8 +53,8 @@ def main() -> None:  # noqa: D103
     cmd = sys.argv[1]
 
     # Use the dcat.py script in the same directory so we don't need an install.
-    # The prog_name seen by Typer is "dcat.py", so the complete env var
-    # becomes _DCAT.PY_COMPLETE (Typer only replaces hyphens, not dots).
+    # The prog_name passed to Typer is "dcat.py", so the complete env var becomes
+    # _DCAT.PY_COMPLETE (Typer only replaces hyphens, not dots).
     dcat_script = Path(__file__).resolve().parent / "dcat.py"
     exe = [sys.executable, str(dcat_script)]
 

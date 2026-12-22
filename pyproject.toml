@@ -143,7 +143,7 @@ ignore = [
   "SLF001", # Private member access - common pattern in this codebase
   "TRY401", # Redundant exception in logging.exception - stylistic
   "G004",   # Logging f-string - acceptable in this project
-  "PLR0911", # Too many return statements - CLI dispatch fans out
+  "PLR0911", # Too many return statements - CLI dispatch returns from many branches
   "PLR0913", # Too many arguments - Typer commands mirror their option list
   "PLR0915", # Too many statements - see C901
   "PLR0917", # Too many positional arguments - fights stdlib-mirroring signatures
@@ -153,12 +153,12 @@ ignore = [
   "FBT003",  # Boolean positional value in call
   "T201",    # print - this is a CLI; print is the output channel
   "S608",    # SQL injection - false positive for parameterized queries
-  # Deferred imports are how this CLI keeps startup cheap, and they are
-  # load-bearing: `import dogcat.cli` pulls in no textual, fastapi or uvicorn
-  # module, because each sits inside the function that needs it. `python -X
-  # importtime` puts textual.app alone at ~360ms against dogcat.cli's ~605ms,
-  # so hoisting these to module scope would roughly double what every `dcat`
-  # invocation pays. Several also break import cycles inside cli/.
+  # Deferred imports are how this CLI keeps startup fast, and removing them would slow
+  # every command: `import dogcat.cli` imports no textual, fastapi or uvicorn module,
+  # because each import is inside the function that needs it. `python -X importtime`
+  # measures textual.app alone at ~360ms against dogcat.cli's ~605ms, so moving these to
+  # module scope would roughly double the startup time of every `dcat` invocation.
+  # Several also break import cycles inside cli/.
   "PLC0415", # Import outside top-level
 ]
 
@@ -167,8 +167,8 @@ ignore = [
 # INP001: implicit namespace package — the tests dir intentionally has no __init__.py.
 # S101: use of assert — asserts are the point of a test.
 # S105/S106: hardcoded password — test fixtures use throwaway credentials.
-# S603/S607: the suite drives real `git` with fixed argv to build repo fixtures;
-#   the src-side calls carry per-line noqa instead (see dogcat/git.py).
+# S603/S607: the suite runs real `git` with fixed argv to build repo fixtures;
+#   the src-side calls have per-line noqa instead (see dogcat/git.py).
 # S108: "/tmp/..." here is fixture *text* fed to path parsing, never opened.
 # PLE2502: test_storage.py pins the round-trip of bidi control characters
 #   (dogcat-2rpd), so the file must literally contain them.

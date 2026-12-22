@@ -1,7 +1,7 @@
 """Tests for linked worktree scenarios with shared .dogcats.
 
-Tests that multiple worktrees can safely share .dogcats directory
-and maintain append-only invariants across concurrent modifications.
+Tests that multiple worktrees can safely share the .dogcats directory and that the store
+is still append-only after concurrent modifications.
 """
 
 from __future__ import annotations
@@ -28,10 +28,10 @@ class TestLinkedWorktrees:
     """Tests for git worktree with shared .dogcats."""
 
     def test_worktree_main_and_branch_share_dogcats(self, git_repo: GitRepo) -> None:
-        """Main worktree and a linked worktree on a new branch see the same seed state.
+        """Main worktree and a linked worktree on a new branch have the same seed state.
 
-        Each worktree has its own working tree (so changes in one branch's tree
-        don't appear in the other), but both inherit history through commit.
+        Each worktree has its own working tree (so changes in one branch's tree don't
+        appear in the other), but both contain what was committed before the branch.
         """
         import tempfile
         from pathlib import Path
@@ -67,7 +67,7 @@ class TestLinkedWorktrees:
             repo.git("worktree", "remove", "--force", str(wt_path))
 
     def test_worktree_detached_head(self, git_repo: GitRepo) -> None:
-        """Worktree with detached HEAD maintains valid dogcats state."""
+        """The .dogcats store is valid in a worktree with a detached HEAD."""
         repo = git_repo
         _install_merge_driver(repo)
 
@@ -130,4 +130,4 @@ class TestLinkedWorktrees:
         # - Main worktree on main
         # - Feature-a worktree on feature-a
         # - Feature-b worktree on feature-b
-        # Each would see their respective branch's state
+        # Each would contain its own branch's state

@@ -111,18 +111,17 @@ def _assert_lww_winner(
 ) -> None:
     """Assert the merged record equals the side with the later ``updated_at``.
 
-    A merge driver that quietly mixes fields, drops one side, or returns
-    the wrong record entirely will fail this — ``is not None`` will not.
-    (dogcat-2bt3)
+    A merge driver that mixes fields, drops one side, or returns the wrong record
+    entirely without an error will fail this — ``is not None`` will not. (dogcat-2bt3)
     """
     assert side_a.updated_at != side_b.updated_at, (
-        "test setup must produce distinct updated_at timestamps so LWW has"
-        " a definite winner"
+        "test setup must produce distinct updated_at timestamps so that"
+        " one side is definitely the later one"
     )
     winner = side_a if side_a.updated_at > side_b.updated_at else side_b
     for field_name in fields:
         assert getattr(merged, field_name) == getattr(winner, field_name), (
-            f"LWW lost {field_name}: merged={getattr(merged, field_name)!r}"
+            f"LWW did not keep {field_name}: merged={getattr(merged, field_name)!r}"
             f" winner={getattr(winner, field_name)!r}"
         )
 
@@ -134,7 +133,8 @@ class TestGitPullMerge:
         """Both main and remote have unique issues and edit the same issue.
 
         Simulates pull with merge by testing merge directly.
-        LWW semantics: latest updated_at wins for contested edits.
+        LWW semantics: the record with the latest updated_at is kept for contested
+        edits.
         """
         repo = git_repo
         _install_merge_driver(repo)
@@ -158,8 +158,8 @@ class TestGitPullMerge:
             repo, "main", "test-shared", {"priority": 1}, "Main edit"
         )
 
-        # Capture each side's view of the contested issue BEFORE the merge
-        # so we can assert which side wins under LWW after merging.
+        # Capture each side's view of the contested issue BEFORE the merge so we can
+        # assert which side is kept under LWW after merging.
         feature_view = _record_on_branch(repo, "feature", "test-shared")
         main_view = _record_on_branch(repo, "main", "test-shared")
 
@@ -175,10 +175,10 @@ class TestGitPullMerge:
         assert storage.get("test-feature1") is not None
         assert storage.get("test-main1") is not None
 
-        # Shared issue: the LATER updated_at must win exactly. The
-        # earlier-side's edits are lost — that's the documented LWW
-        # contract, and asserting it explicitly guards against a future
-        # merge driver that quietly mixes fields.
+        # Shared issue: the record with the LATER updated_at must be kept exactly. The
+        # earlier-side's edits are lost — that's the documented LWW contract, and
+        # asserting it explicitly guards against a future merge driver that mixes fields
+        # without an error.
         shared = storage.get("test-shared")
         assert shared is not None
         _assert_lww_winner(shared, feature_view, main_view)
@@ -216,9 +216,9 @@ class TestGitRebase:
 
         assert result.returncode == 0, f"Rebase failed: {result.stderr}"
 
-        # Verify integrity AND that each record carries the title its
-        # author wrote — a merge driver that drops/swaps fields would
-        # leave the records present but with the wrong content. (dogcat-2bt3)
+        # Verify integrity AND that each record has the title its author wrote — a merge
+        # driver that drops/swaps fields would leave the records present but with the
+        # wrong content. (dogcat-2bt3)
         storage = _verify_jsonl_integrity(repo)
         expected = {
             "test-base": "Base",
@@ -267,7 +267,7 @@ class TestGitRebase:
 
         assert result.returncode == 0, f"Rebase failed: {result.stderr}"
 
-        # Verify integrity and that the later-updated_at side won.
+        # Verify integrity and that the side with the later updated_at was kept.
         storage = _verify_jsonl_integrity(repo)
         shared = storage.get("test-shared")
         assert shared is not None
@@ -393,7 +393,8 @@ class TestMergeConflictResolution:
 
         assert result.returncode == 0
 
-        # Verify both unique issues exist + LWW winner on contested record.
+        # Verify both unique issues exist + the contested record is the side with the
+        # later updated_at.
         storage = _verify_jsonl_integrity(repo)
         assert storage.get("test-m1") is not None
         assert storage.get("test-f1") is not None

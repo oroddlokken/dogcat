@@ -23,8 +23,8 @@ _ANSI_ESCAPE = re.compile(r"\x1b\[[0-9;]*m")
 def _strip_ansi(text: str) -> str:
     """Drop the escape codes Rich emits, which split `--flag` tokens apart.
 
-    Rich force-enables colour when it sees GITHUB_ACTIONS=true, so help
-    output carries them in CI and nowhere else.
+    Rich force-enables colour when GITHUB_ACTIONS=true is set, so help output contains
+    them in CI and nowhere else.
     """
     return _ANSI_ESCAPE.sub("", text)
 
@@ -90,10 +90,10 @@ class TestPrimeWithGlobalConfig:
 
 
 class TestPrimeGlobalFallbackSection:
-    """prime names the active store and namespace in global-fallback mode.
+    """prime names the active store and namespace when the global default store is used.
 
-    (dogcat-mbk1) An agent primed in a directory with no visible store
-    must learn where its issues actually go and how to opt out.
+    (dogcat-mbk1) An agent primed in a directory where no local store is found must be
+    told which store its issues are written to and how to opt out.
     """
 
     def test_names_store_and_namespace(
@@ -112,7 +112,7 @@ class TestPrimeGlobalFallbackSection:
 
         result = runner.invoke(app, ["prime"])
         assert result.exit_code == 0
-        assert "Active Storage (global fallback)" in result.output
+        assert "Active Store (global default store)" in result.output
         assert str(global_store.resolve()) in result.output
         assert "Namespace: myrepo" in result.output
         assert "dcat init --use-existing-folder" in result.output
@@ -133,7 +133,7 @@ class TestPrimeGlobalFallbackSection:
 
         result = runner.invoke(app, ["prime"])
         assert result.exit_code == 0
-        assert "Active Storage" not in result.output
+        assert "Active Store" not in result.output
 
 
 class TestPrimeDocumentsRealFlags:
@@ -193,9 +193,8 @@ class TestGuideStatesTheDeferredParentException:
 
     `get_ready_work` (deps.py) drops every issue with a deferred ancestor
     and `_collapse_deferred_subtrees` hides them from
-    `dcat list` unless --expand. Defer an epic and its children vanish
-    from both, which "children are NOT blocked by their parent" denies.
-    (dogcat-5epn)
+    `dcat list` unless --expand. Defer an epic and its children are left out of both,
+    which "children are NOT blocked by their parent" denies. (dogcat-5epn)
     """
 
     def test_guide_names_the_exception(
@@ -219,11 +218,11 @@ class TestGuideStatesTheDeferredParentException:
         """The behaviour the caveat describes is real, and bounded as stated.
 
         `dcat ready` drops them all; `dcat list` still previews up to
-        MAX_PREVIEW_SUBTASKS (3) under the parent and counts the rest,
-        which is why the caveat says "previewing up to 3" rather than
-        claiming they vanish. (dogcat-5epn)
+        MAX_PREVIEW_CHILDREN (3) under the parent and counts the rest, which is why the
+        caveat says "previewing up to 3" rather than claiming none are shown.
+        (dogcat-5epn)
         """
-        from dogcat.constants import MAX_PREVIEW_SUBTASKS
+        from dogcat.constants import MAX_PREVIEW_CHILDREN
 
         dogcats_dir = tmp_path / ".dogcats"
         runner.invoke(app, ["init", "--dogcats-dir", str(dogcats_dir)])
@@ -233,7 +232,7 @@ class TestGuideStatesTheDeferredParentException:
         parent_id = parent.stdout.split(": ")[0].split()[-1]
 
         child_ids: list[str] = []
-        for n in range(MAX_PREVIEW_SUBTASKS + 1):
+        for n in range(MAX_PREVIEW_CHILDREN + 1):
             child = runner.invoke(
                 app,
                 [
@@ -267,9 +266,9 @@ class TestGuideStatesTheDeferredParentException:
 
         # Ready drops every child of a deferred parent.
         assert not any(cid in ready for cid in child_ids)
-        # List previews at most MAX_PREVIEW_SUBTASKS of them.
+        # List previews at most MAX_PREVIEW_CHILDREN of them.
         shown = [cid for cid in child_ids if cid in listed]
-        assert len(shown) == MAX_PREVIEW_SUBTASKS
+        assert len(shown) == MAX_PREVIEW_CHILDREN
         assert "hidden" in listed
         # --expand shows all of them.
         assert all(cid in expanded for cid in child_ids)
@@ -288,14 +287,14 @@ class TestEnumOptionHelpMatchesTheParsers:
     def _help(*args: str) -> str:
         """Render --help wide, so Typer does not truncate the value list.
 
-        At the default width Typer clips the option column with an
-        ellipsis, which silently hid `minimal` from the priority list.
+        At the default width Typer clips the option column with an ellipsis, which cut
+        `minimal` from the priority list.
         """
         result = runner.invoke(app, [*args, "--help"], env={"COLUMNS": "200"})
         return " ".join(_strip_ansi(result.output).split())
 
     def test_status_help_lists_every_user_facing_status(self) -> None:
-        """Both --status helps carry the full STATUS_OPTIONS set."""
+        """Both --status help texts contain the full STATUS_OPTIONS set."""
         from dogcat.constants import STATUS_OPTIONS
 
         for command in ("create", "update"):
@@ -340,11 +339,10 @@ class TestEnumOptionHelpMatchesTheParsers:
 class TestSharedOptionAliasesSurviveDecorators:
     """`--json` must stay `--json` on every command that declares it.
 
-    `with_ns_shim` copied raw annotation strings, so Typer resolved the
-    shared `_list_options` aliases against `_helpers`' globals — which do
-    not import them — and silently regenerated a default option. Every
-    ns-shimmed command exposed `--json-output` instead of `--json`, with
-    no error anywhere. (dogcat-1fr8)
+    `with_ns_shim` copied raw annotation strings, so Typer resolved the shared
+    `_list_options` aliases against `_helpers`' globals — which do not import them — and
+    regenerated a default option without raising an error. Every ns-shimmed command
+    exposed `--json-output` instead of `--json`, with no error anywhere. (dogcat-1fr8)
     """
 
     @staticmethod
@@ -353,16 +351,16 @@ class TestSharedOptionAliasesSurviveDecorators:
         return " ".join(_strip_ansi(result.output).split())
 
     def test_ns_shimmed_commands_keep_the_json_flag(self) -> None:
-        """defer, close and the status shortcuts all use --json."""
+        """defer, close and the status list commands all use --json."""
         for command in ("defer", "close", "reopen", "in-progress", "in-review"):
             flat = self._flags(command)
-            assert "--json" in flat, f"dcat {command} --help does not offer --json"
+            assert "--json" in flat, f"dcat {command} --help does not list --json"
             assert "--json-output" not in flat, (
                 f"dcat {command} regenerated a default option instead of using JsonOpt"
             )
 
     def test_dogcats_dir_help_names_the_walk_up(self) -> None:
-        """The alias's help reaches the rendered page, not just the source."""
+        """The alias's help is in the rendered page, not just the source."""
         flat = self._flags("defer")
         assert ".dogcatrc" in flat
         assert "default_storage" in flat

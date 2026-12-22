@@ -86,7 +86,7 @@ class TestBackfillHistory:
         # Exact count: two issues → two backfilled created events.
         assert "2 event(s)" in result.stdout
 
-        # Read the JSONL directly and verify the events landed on disk.
+        # Read the JSONL directly and verify the events were written to disk.
         from dogcat.event_log import EventLog
 
         events = list(EventLog(dogcats_dir).read())
@@ -96,9 +96,9 @@ class TestBackfillHistory:
     def test_backfill_dry_run(self, tmp_path: Path) -> None:
         """``--dry-run`` previews events but writes none to disk.
 
-        The previous assertion only checked the ``Dry run`` substring —
-        it would still pass if dry-run silently wrote events. Count event
-        records before vs after to lock down the contract. (dogcat-io6d)
+        The previous assertion only checked the ``Dry run`` substring — it would still
+        pass if dry-run wrote events. Count event records before vs after to assert that
+        none were written. (dogcat-io6d)
         """
         from dogcat.event_log import EventLog
 
@@ -160,8 +160,8 @@ class TestBackfillHistory:
         The previous OR assertion (``Created`` OR ``Updated``) was a
         tautology — ``Created`` is always present after backfilling a
         single issue, so the OR made the ``detects updates`` claim
-        untestable. Read the event log directly and assert at least one
-        ``updated`` event landed. (dogcat-io6d)
+        untestable. Read the event log directly and assert at least one ``updated``
+        event was written. (dogcat-io6d)
         """
         from dogcat.event_log import EventLog
 
@@ -189,7 +189,7 @@ class TestBackfillHistory:
         events = list(EventLog(dogcats_dir).read())
         types = [e.event_type for e in events]
         assert "created" in types, f"created event missing from {types}"
-        # The whole point of detecting *updates*: an update event must land.
+        # The whole point of detecting *updates*: an update event must be written.
         assert any(t in {"updated", "status_changed"} for t in types), (
             f"no update-shaped event in {types}"
         )

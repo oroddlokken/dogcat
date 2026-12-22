@@ -144,7 +144,7 @@ class TestCherryPick:
         assert issue_y is None, "Issue Y should not exist (only X was cherry-picked)"
 
     def test_cherry_pick_preserves_event_order(self, git_repo: GitRepo) -> None:
-        """Cherry-picked events maintain proper ordering in the JSONL."""
+        """Cherry-picked events are in order in the JSONL."""
         repo = git_repo
 
         repo.create_branch("feature")
@@ -172,10 +172,9 @@ class TestMultipleMerges:
     def test_sequential_merges_three_branches(self, git_repo: GitRepo) -> None:
         """Three branches each create a different issue. Merge sequentially.
 
-        Verify all three issues land, no conflict markers, JSONL loads cleanly.
-        Sequential merges are the supported path; see
-        test_octopus_merge_aborts_use_sequential below for the octopus
-        limitation.
+        Verify all three issues are present after the merges, no conflict markers, JSONL
+        loads cleanly. Sequential merges are the supported path; see
+        test_octopus_merge_aborts_use_sequential below for the octopus limitation.
         """
         repo = git_repo
         _install_merge_driver(repo)
@@ -224,8 +223,8 @@ class TestMultipleMerges:
         Git's octopus strategy bypasses per-file merge drivers when a content
         conflict appears; it falls back to the lower-level merge program and
         aborts. Documented limitation — users should sequential-merge instead.
-        Asserting the failure here so any future change in git behavior (or
-        in the driver) is caught loudly rather than silently corrupting state.
+        Asserting the failure here so any future change in git behavior (or in the
+        driver) fails this test rather than corrupting state without an error.
         """
         _install_merge_driver(repo := git_repo)
 
@@ -252,8 +251,8 @@ class TestMultipleMerges:
         )
         assert result.returncode != 0, (
             "octopus merge unexpectedly succeeded — if git or the driver now "
-            "supports this, update the docs/test rather than letting silent "
-            "behavior creep in"
+            "supports this, update the docs/test so the change in "
+            "behavior is documented"
         )
         # No partial state left behind: working tree is clean after abort.
         repo.git("merge", "--abort", check=False)

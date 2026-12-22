@@ -108,7 +108,7 @@ _ALL_BY_VALUES = ("status", "type", "priority", "label")
 class ChartSeries:
     """One grouping dimension's chart data (counts + display metadata).
 
-    ``symbols`` is the only nullable field. Only ``--by status`` has a glyph
+    ``symbols`` is the only nullable field. Only ``--by status`` has a symbol
     per value; type, label and priority pass ``None`` rather than an empty
     dict, so a renderer must test it before indexing.
     """
@@ -157,7 +157,7 @@ def _complete_by_values(incomplete: str) -> list[tuple[str, str]]:
         ("status", "Group by issue status"),
         ("type", "Group by issue type"),
         ("priority", "Group by priority level"),
-        ("label", "Group by label/tag"),
+        ("label", "Group by label"),
         ("all", "Show all categories"),
     ]
     return [(v, h) for v, h in options if v.startswith(incomplete)]
@@ -179,7 +179,7 @@ def register(app: typer.Typer) -> None:
             False,
             "--all",
             "-a",
-            help="Include closed and tombstone issues",
+            help="Include closed and deleted issues",
         ),
         issue_type: str | None = typer.Option(
             None,
@@ -225,7 +225,7 @@ def register(app: typer.Typer) -> None:
         agent_only: bool = typer.Option(
             False,
             "--agent-only",
-            help="Only show issues available for agents",
+            help="Exclude manual issues",
         ),
         json_output: JsonOpt = False,
         dogcats_dir: DogcatsDirOpt = ".dogcats",
@@ -241,8 +241,8 @@ def register(app: typer.Typer) -> None:
             dcat chart --by status    # status only
             dcat chart --by type      # type only
             dcat chart --by priority  # priority only
-            dcat chart --by label     # label/tag only
-            dcat chart --all          # include closed issues
+            dcat chart --by label     # label only
+            dcat chart --all          # include closed and deleted issues
         """
         set_json(json_output)
         try:

@@ -1,23 +1,24 @@
 # Testing
 
-Read this before writing or debugging a test. `AGENTS.md` carries the day-to-day commands; this
-file carries what those commands do not tell you.
+Read this before writing or debugging a test. `AGENTS.md` contains the day-to-day commands; this
+file contains what those commands do not tell you.
 
 ## Isolation is autouse, and a test can escape it
 
 `tests/conftest.py` is the only conftest. Three autouse fixtures isolate every test:
 `_isolate_cwd` chdirs to `tmp_path`, `_isolate_xdg_cache` and `_isolate_global_config` redirect
-`XDG_CACHE_HOME` and `XDG_CONFIG_HOME`. Storage and config resolution walk *up* from the cwd, so a
-test that chdirs back into the checkout, or shells out with `cwd=` pointing at the repo root,
-escapes the isolation and writes to this repo's real `.dogcats/`. Conftest's own docstring records
-what happens without the guards: failures in bulk, and writes into the live `config.local.toml`.
+`XDG_CACHE_HOME` and `XDG_CONFIG_HOME`. The search for a store and its config walks *up* from the
+cwd, so a test that chdirs back into the checkout, or shells out with `cwd=` pointing at the repo
+root, escapes the isolation and writes to this repo's real `.dogcats/`. Conftest's own docstring
+records what happens without the guards: failures in bulk, and writes into the live
+`config.local.toml`.
 
 Pass an explicit `--dogcats-dir` (see `tests/cli_test_helpers.py`) or take the `git_repo` /
 `temp_dogcats_dir` fixtures rather than relying on the cwd.
 
 ## Running one test
 
-No `just` recipe accepts a test selector. Run pytest directly:
+No `just` recipe accepts a pytest node ID. Run pytest directly:
 
 ```bash
 uv run pytest tests/test_merge_driver.py::TestMergeJSONL::test_deps_union
@@ -63,17 +64,17 @@ async with app.run_test(size=(cols, rows)) as pilot:
     await pilot.pause()
 ```
 
-`asyncio_mode = "strict"`, so every async test needs an explicit `@pytest.mark.asyncio` or it
-silently does not run. Build storage as `MagicMock(spec=JSONLStorage)` so a renamed storage method
-fails the test instead of passing, and point `storage.dogcats_dir` at a real directory — the
-namespace lookup falls back to defaults on a missing path without erroring. Layout tests need a
-`size=` that straddles `SPLIT_PANE_MIN_COLS` / `SPLIT_PANE_MIN_ROWS`. See `tests/test_tui_split_pane.py`
-and `tests/test_tui_dashboard.py`.
+`asyncio_mode = "strict"`, so every async test needs an explicit `@pytest.mark.asyncio` or pytest fails
+it with "async def functions are not natively supported". Build storage as
+`MagicMock(spec=JSONLStorage)` so a renamed storage method fails the test instead of passing, and point
+`storage.dogcats_dir` at a real directory — the namespace lookup falls back to defaults on a missing
+path without erroring. Layout tests need a `size=` that straddles `SPLIT_PANE_MIN_COLS` /
+`SPLIT_PANE_MIN_ROWS`. See `tests/test_tui_split_pane.py` and `tests/test_tui_dashboard.py`.
 
-Storage mutations run in a Textual thread worker, so a test that asserts on the result has to wait
+Writes to the store run in a Textual thread worker, so a test that asserts on the result has to wait
 for the worker rather than for a repaint. Use `wait_for_workers(app)` from `tests/tui_test_helpers.py`;
-`pilot.pause()` alone returns before the write lands. Wrap it in `asyncio.wait_for` whenever the test
-holds the store lock, since an unbounded wait hangs the suite instead of failing it.
+`pilot.pause()` alone returns before the write is finished. Wrap it in `asyncio.wait_for` whenever
+the test holds the advisory lock, since an unbounded wait hangs the suite instead of failing it.
 `tests/test_tui_concurrency.py` holds the advisory lock from the test process to prove the app keeps
 handling keystrokes while a save waits.
 
@@ -87,4 +88,4 @@ type check.
 
 ## Write hook example
 
-Run `uv run pytest tests/test_write_hook_example.py` to test the standalone example policy. It uses stdin and does not require a configured hook or scanner. See [write hooks](write-hooks.md) for the payload contract.
+Run `uv run pytest tests/test_write_hook_example.py` to test the standalone example hook. It uses stdin and does not require a configured hook or Gitleaks. See [write hooks](write-hooks.md) for the payload contract.

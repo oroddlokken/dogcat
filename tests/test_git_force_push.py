@@ -43,8 +43,8 @@ class TestForcePushRecovery:
         s.create(Issue(id="collab2", namespace="test", title="Collab Issue 2"))
         repo.commit_all("Add collab issue 2")
 
-        # Simulate a squash-rebase via soft reset (interactive rebase would
-        # require an editor, which the test env does not provide).
+        # Simulate a squash-rebase via soft reset (interactive rebase would require an
+        # editor, which the test env does not have).
         repo.git("reset", "--soft", "main")
         s = repo.storage()
         s.update("test-collab2", {"priority": 1})

@@ -4,10 +4,10 @@ Both :class:`~dogcat.storage.JSONLStorage` and
 :class:`~dogcat.inbox.InboxStorage` record change events to a
 :class:`~dogcat.event_log._BaseEventLog` and coalesce the data record + event
 record into a single locked append. That logic was duplicated verbatim in both
-classes; :class:`EventEmitterMixin` provides the one implementation. Each store
-supplies ``_event_log`` (its ``EventLog`` / ``InboxEventLog``) and ``_append``
-(its buffered writer). The per-store field selection for tracked-change diffs
-stays in each class — it is configuration, not shared logic.
+classes; :class:`EventEmitterMixin` is the one implementation. Each store defines
+``_event_log`` (its ``EventLog`` / ``InboxEventLog``) and ``_append`` (its buffered
+writer). The per-store field selection for tracked-change diffs stays in each class — it
+is configuration, not shared logic.
 """
 
 from __future__ import annotations
@@ -40,9 +40,9 @@ class EventSubject(Protocol):
 class EventEmitterMixin:
     """Event emission shared by ``JSONLStorage`` / ``InboxStorage``.
 
-    The subclass provides ``_event_log`` and ``_append``; both are declared here
-    (type-check only) so the mixin can be type-checked in isolation without
-    owning those members at runtime.
+    The subclass defines ``_event_log`` and ``_append``; both are declared here
+    (type-check only) so the mixin can be type-checked in isolation without defining
+    those members at runtime.
     """
 
     if TYPE_CHECKING:
@@ -80,8 +80,8 @@ class EventEmitterMixin:
         """Append data records and an optional event record in one locked call.
 
         Single-lock, single-fsync equivalent of ``_append(records)`` followed by
-        emitting the event — eliminates the write amplification a batched
-        multi-id mutation (e.g. ``dcat close A B C``) would otherwise pay.
+        emitting the event — eliminates the write amplification a batched multi-id
+        mutation (e.g. ``dcat close A B C``) would otherwise cause.
         """
         if event_record is None:
             self._append(records)

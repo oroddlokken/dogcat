@@ -99,10 +99,10 @@ def unique_issue_list_strategy(draw: Any) -> list[dict[str, Any]]:
     for i in range(num_issues):
         issue_id = f"issue{i}"
         updated_at = draw(timestamp_strategy())
-        # Vary the title too. With only id and updated_at varying, two lists
-        # that collided on the same id *and* the same timestamp produced
-        # byte-identical records, so the convergence property held trivially
-        # and could not see the argument-order bug. (dogcat-1xgi)
+        # Vary the title too. With only id and updated_at varying, two lists that
+        # collided on the same id *and* the same timestamp produced byte-identical
+        # records, so the convergence property held trivially and could not detect the
+        # argument-order bug. (dogcat-1xgi)
         title = draw(st.sampled_from(["Alpha", "Beta", "Gamma"]))
         issues.append(_issue_record(id=issue_id, title=title, updated_at=updated_at))
     return issues
@@ -136,10 +136,10 @@ def unique_event_list_strategy(draw: Any) -> list[dict[str, Any]]:
     return events
 
 
-# Both sides draw identities from one small pool so keys collide often, and
-# vary created_by/created_at so a collision is not byte-identical — a
-# convergence property over identical records cannot see a side-label
-# resolution (dogcat-4ol3, same trap as the issue generator above).
+# Both sides draw identities from one small pool so keys collide often, and vary
+# created_by/created_at so a collision is not byte-identical — a convergence property
+# over identical records cannot detect a side-label resolution (dogcat-4ol3, same
+# problem as in the issue generator above).
 _DEP_IDENTITIES = [("test-a", "test-b"), ("test-a", "test-c"), ("test-d", "test-e")]
 _LINK_IDENTITIES = [("test-a", "test-b"), ("test-b", "test-c"), ("test-c", "test-a")]
 
@@ -188,7 +188,7 @@ def link_side_strategy(draw: Any) -> list[dict[str, Any]]:
 
 
 def _of_kind(records: list[dict[str, Any]], record_type: str) -> list[dict[str, Any]]:
-    """Filter merged output to one record kind, preserving output order."""
+    """Filter merged output to one record type, preserving output order."""
     return [r for r in records if r.get("record_type") == record_type]
 
 
@@ -332,7 +332,7 @@ class TestMergeMonotonicityUpdatedAt:
     """Invariant: monotonicity in updated_at for issues."""
 
     def test_updated_at_monotonic_wins_later(self) -> None:
-        """When both sides edit an issue, later timestamp wins."""
+        """When both sides edit an issue, the one with the later timestamp is kept."""
         issue_id = "test-issue"
 
         # Base has early timestamp
@@ -364,7 +364,7 @@ class TestMergeMonotonicityUpdatedAt:
         assert result_issue["title"] == "theirs edit"
 
     def test_updated_at_monotonic_ours_wins_later(self) -> None:
-        """When both sides edit, ours wins if it has the later timestamp."""
+        """When both sides edit, ours is kept if it has the later timestamp."""
         issue_id = "test-issue"
 
         base = [
@@ -439,17 +439,17 @@ class TestProposalStatusFinality:
         assert result_proposal["status"] == expected_status
 
 
-class TestDeletionWinsOverSilence:
-    """Invariant: delete on one side wins over no-op on other."""
+class TestDeletionIsKeptOverNoChange:
+    """Invariant: a delete on one side is kept if the other made no change."""
 
-    def test_delete_issue_wins_over_no_op(self) -> None:
-        """A deleted issue is not resurrected if other side doesn't observe it."""
+    def test_deleted_issue_is_kept_over_no_change(self) -> None:
+        """A deleted issue stays deleted if the other side has no record of it."""
         issue_id = "test-issue"
 
         base = [_issue_record(id=issue_id, title="existing")]
         # Mark as tombstone on ours (deleted)
         ours = [_issue_record(id=issue_id, title="existing", status="tombstone")]
-        # Not mentioned on theirs (silent)
+        # Not in theirs
         theirs: list[dict[str, Any]] = []
 
         result = merge_jsonl(base, ours, theirs)
@@ -460,11 +460,11 @@ class TestDeletionWinsOverSilence:
         assert result_issue["status"] == "tombstone"
 
 
-class TestReAddWinsOverDelete:
-    """Invariant: re-add by one side wins over a stale delete."""
+class TestReAddIsKeptOverDelete:
+    """Invariant: a re-add by one side is kept over a stale delete."""
 
-    def test_readd_issue_wins_over_stale_delete(self) -> None:
-        """A re-add after a delete wins because it's not in base."""
+    def test_readded_issue_is_kept_over_stale_delete(self) -> None:
+        """A re-add after a delete is kept because it's not in base."""
         issue_id = "test-issue"
 
         # Base doesn't have the issue

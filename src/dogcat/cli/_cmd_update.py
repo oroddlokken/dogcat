@@ -55,7 +55,7 @@ def _apply_manual_metadata_update(
     *,
     manual: bool | None,
 ) -> UpdateRequest:
-    """Return a copy of ``request`` with the manual flag folded into metadata.
+    """Return a copy of ``request`` with the manual flag merged into metadata.
 
     Copies per issue because the manual flag merges into the *target* issue's
     existing metadata, so the shared base request is never mutated across a
@@ -290,7 +290,7 @@ def register(app: typer.Typer) -> None:
         remove_blocks: str | None = typer.Option(
             None,
             "--remove-blocks",
-            help="Remove a blocks relationship from this issue to another",
+            help="Remove the dependency another issue has on this one",
             autocompletion=complete_issue_ids,
         ),
         namespace: str | None = typer.Option(
@@ -309,7 +309,7 @@ def register(app: typer.Typer) -> None:
         manual: bool | None = typer.Option(
             None,
             "--manual/--no-manual",
-            help="Mark/unmark issue as manual (not for agents)",
+            help="Mark/unmark issue as manual (needs a person for at least one step)",
         ),
         snooze_until: str | None = typer.Option(
             None,
@@ -398,7 +398,7 @@ def register(app: typer.Typer) -> None:
                 echo_error("No updates provided")
                 raise typer.Exit(1)
 
-            # Set updated_by to default operator if not provided
+            # Set updated_by to the default user if not provided
             final_updated_by = (
                 updated_by if updated_by is not None else get_default_operator()
             )

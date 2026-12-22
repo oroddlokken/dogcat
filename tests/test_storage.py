@@ -542,8 +542,8 @@ class TestEventLineFastPath:
     ) -> None:
         """A crash mid-append of an event must keep triggering repair.
 
-        The truncated line matches the event prefix but lacks the closing
-        brace, so it takes the slow path and lands in _bad_lines.
+        The truncated line matches the event prefix but lacks the closing brace, so it
+        takes the slow path and is recorded in _bad_lines.
         """
         import orjson
 
@@ -563,7 +563,7 @@ class TestEventLineFastPath:
     def test_newer_version_check_excludes_events(
         self, temp_workspace: Path, caplog: pytest.LogCaptureFixture
     ) -> None:
-        """Documented trade-off: skipped events don't feed the version check.
+        """Documented trade-off: skipped events are not passed to the version check.
 
         Issue records still do — every dcat mutation writes both, so
         coverage is preserved in practice.
@@ -594,11 +594,11 @@ class TestErrorHandling:
     """Test error handling."""
 
     def test_corrupted_jsonl_middle_line_skipped(self, temp_workspace: Path) -> None:
-        """A corrupt non-last line is logged, skipped, and tracked for repair."""
+        """A malformed non-last line is logged, skipped, and tracked for repair."""
         storage_path = temp_workspace / ".dogcats" / "issues.jsonl"
         storage_path.parent.mkdir(parents=True, exist_ok=True)
 
-        # Valid first line, corrupt second, valid third
+        # Valid first line, malformed second, valid third
         import orjson
 
         from dogcat.models import issue_to_dict
@@ -615,7 +615,7 @@ class TestErrorHandling:
         assert s._needs_compaction is True
 
     def test_corrupted_last_line_tolerated(self, temp_workspace: Path) -> None:
-        """Test that a corrupted last line is tolerated (crash recovery)."""
+        """Test that a malformed last line is tolerated (crash recovery)."""
         storage_path = temp_workspace / ".dogcats" / "issues.jsonl"
         storage_path.parent.mkdir(parents=True, exist_ok=True)
 
@@ -633,23 +633,23 @@ class TestErrorHandling:
         assert issues[0].title == "OK"
 
     def test_corrupted_only_line_tolerated(self, temp_workspace: Path) -> None:
-        """Test that a single corrupt line (only line) is tolerated."""
+        """Test that a single malformed line (only line) is tolerated."""
         storage_path = temp_workspace / ".dogcats" / "issues.jsonl"
         storage_path.parent.mkdir(parents=True, exist_ok=True)
 
         storage_path.write_text("invalid json line\n")
 
-        # Single corrupt line is the last line — tolerated
+        # Single malformed line is the last line — tolerated
         s = JSONLStorage(str(storage_path))
         assert len(s.list()) == 0
 
     def test_schema_invalid_issue_record_rejected_at_load(
         self, temp_workspace: Path
     ) -> None:
-        """A JSON-valid record dict_to_issue would choke on is caught at load.
+        """A JSON-valid record that would make dict_to_issue raise is rejected at load.
 
-        With lazy materialization (dogcat-4g8d), validation must stay eager:
-        the malformed record lands in _bad_lines during _load, not as an
+        With lazy materialization (dogcat-4g8d), validation must stay eager: the
+        malformed record is recorded in _bad_lines during _load, instead of raising an
         exception at some later access.
         """
         import orjson
@@ -743,7 +743,7 @@ class TestErrorHandling:
 class TestCompactionTolerantOfBadLines:
     """_save_locked must tolerate the same lines _load skipped.
 
-    Regression for dogcat-5tix: _load tolerated a corrupt last line and
+    Regression for dogcat-5tix: _load tolerated a malformed last line and
     set _needs_compaction=True, but the next mutation triggered _save →
     _save_locked, which re-parsed the file and crashed on the same line
     because the event-preservation block only caught (JSONDecodeError,
@@ -781,8 +781,8 @@ class TestCompactionTolerantOfBadLines:
 class TestUpdateTypeGuards:
     """update() must reject wrong-typed values for each known field.
 
-    Regression for dogcat-3o3b: setattr-with-anything would silently
-    persist e.g. ``priority=True``, ``labels='bug'``, ``status=42``.
+    Regression for dogcat-3o3b: setattr-with-anything would persist e.g.
+    ``priority=True``, ``labels='bug'``, ``status=42`` without an error.
     """
 
     def test_priority_must_be_int(self, storage: JSONLStorage) -> None:
@@ -825,8 +825,8 @@ class TestUpdateTypeGuards:
     def test_create_rejects_bool_priority(self, storage: JSONLStorage) -> None:
         """create() rejects bool priority — bool is an int subclass.
 
-        Without this guard ``priority=True`` would slip through
-        ``validate_priority`` and persist on disk. (dogcat-65fm)
+        Without this guard ``priority=True`` would pass ``validate_priority`` and
+        persist on disk. (dogcat-65fm)
         """
         with pytest.raises(ValueError, match="Priority must be"):
             storage.create(Issue(id="x", title="X", priority=True))  # type: ignore[arg-type]
@@ -921,10 +921,10 @@ class TestBatchContextManager:
     ) -> None:
         """When the ``with`` block raises, buffered records are still flushed.
 
-        Documents the current best-effort save contract: the in-memory
-        state already mutated, and flushing keeps disk consistent with
-        memory rather than silently dropping completed writes. Callers
-        wanting rollback must reset in-memory state themselves.
+        Documents the current best-effort save contract: the in-memory state already
+        mutated, and flushing keeps disk consistent with memory rather than dropping
+        completed writes without a warning. Callers wanting rollback must reset
+        in-memory state themselves.
         """
         storage_path = temp_dogcats_dir / "issues.jsonl"
         storage = JSONLStorage(str(storage_path), create_dir=True)
@@ -946,7 +946,7 @@ class TestBatchContextManager:
 
 
 class TestStatusFinalityGuards:
-    """Tombstone status is final — close/update/delete must not resurrect it.
+    """Tombstone status is final — close/update/delete must not undo the deletion.
 
     Regression for dogcat-4g76: previously close() set status=closed on a
     tombstoned issue (leaving deleted_at populated alongside closed_at),
@@ -955,12 +955,12 @@ class TestStatusFinalityGuards:
     """
 
     def test_close_refuses_tombstoned_issue(self, storage: JSONLStorage) -> None:
-        """close() on a tombstoned issue raises rather than resurrecting it."""
+        """close() on a tombstoned issue raises rather than undoing the deletion."""
         from dogcat.models import Status
 
         storage.create(Issue(id="x", title="X"))
         storage.delete("dc-x", reason="gone")
-        with pytest.raises(ValueError, match="tombstoned"):
+        with pytest.raises(ValueError, match="is deleted"):
             storage.close("dc-x")
         # State unchanged
         issue = storage.get("dc-x")
@@ -975,7 +975,7 @@ class TestStatusFinalityGuards:
         """update(--status open) on a tombstone raises."""
         storage.create(Issue(id="x", title="X"))
         storage.delete("dc-x")
-        with pytest.raises(ValueError, match="tombstoned"):
+        with pytest.raises(ValueError, match="is deleted"):
             storage.update("dc-x", {"status": "open"})
 
     def test_update_refuses_status_change_via_enum(self, storage: JSONLStorage) -> None:
@@ -984,7 +984,7 @@ class TestStatusFinalityGuards:
 
         storage.create(Issue(id="x", title="X"))
         storage.delete("dc-x")
-        with pytest.raises(ValueError, match="tombstoned"):
+        with pytest.raises(ValueError, match="is deleted"):
             storage.update("dc-x", {"status": Status.OPEN})
 
     def test_delete_is_idempotent(self, storage: JSONLStorage) -> None:
@@ -1082,10 +1082,9 @@ class TestInputCapEnforcement:
     def test_c1_controls_stripped_from_title(self, storage: JSONLStorage) -> None:
         r"""C1 control bytes (U+0080..U+009F) are also stripped, not just C0.
 
-        ``_control_char_pattern`` covers ``\\x7f-\\x9f`` — pin that with
-        a test so a regex change that drops the upper range silently
-        re-opens a prompt-injection vector via ``\\x9b`` (CSI in C1).
-        (dogcat-2rpd)
+        ``_control_char_pattern`` covers ``\\x7f-\\x9f`` — pin that with a test, because
+        a regex change that drops the upper range would re-open a prompt-injection
+        vector via ``\\x9b`` (CSI in C1) without an error. (dogcat-2rpd)
         """
         # \x9b is CSI in the C1 control set; surrounded by safe text.
         issue = storage.create(
@@ -1115,10 +1114,9 @@ class TestInputCapEnforcement:
     def test_multibyte_utf8_title_round_trips(self, storage: JSONLStorage) -> None:
         """CJK characters and emoji round-trip through write + reload.
 
-        Most existing storage tests use ASCII titles; without a
-        multi-byte test, a regression in the JSON encoding (e.g.
-        ``ensure_ascii=True``) or in the byte-size cap would slip
-        through. (dogcat-2rpd)
+        Most existing storage tests use ASCII titles; without a multi-byte test, a
+        regression in the JSON encoding (e.g. ``ensure_ascii=True``) or in the byte-size
+        cap would not be detected. (dogcat-2rpd)
         """
         title = "Issue 中文 — 日本語 — 한국어 — 🐱🐶"
         storage.create(Issue(id="utf", title=title))
@@ -1129,9 +1127,9 @@ class TestInputCapEnforcement:
     def test_realistic_namespaces_round_trip(self, storage: JSONLStorage) -> None:
         """Hyphen, mixed-case, digit, and single-char namespaces round-trip.
 
-        Most tests use ``namespace='test'``; pin the format whitelist
-        with realistic alternatives so a regression to the namespace
-        validator surfaces here. (dogcat-2rpd)
+        Most tests use ``namespace='test'``; test the accepted format with realistic
+        alternatives so a regression to the namespace validator fails this test.
+        (dogcat-2rpd)
         """
         cases = ["my-cool-project", "Team42", "client_alpha", "a"]
         for i, ns in enumerate(cases):
@@ -1160,7 +1158,7 @@ class TestInputCapEnforcement:
 
 
 class TestAtomicRewritePreservesMode:
-    """Compaction must not silently demote 0644 → 0600.
+    """Compaction must not change the file mode from 0644 to 0600.
 
     Regression for dogcat-1cfd: tempfile.NamedTemporaryFile defaults to
     0600, and Path.replace inherits the tmp's mode — so a shared
@@ -1203,10 +1201,9 @@ class TestAtomicRewritePreservesMode:
 class TestIsDefaultBranchLocale:
     """``_is_default_branch`` must work under non-English locales.
 
-    Regression for dogcat-4tl1: ``result.stderr.lower()`` substring
-    checked for ``"not a git repository"``, but git emits localized
-    strings under non-English LC_ALL, so the check failed and
-    auto-compaction was silently disabled.
+    Regression for dogcat-4tl1: ``result.stderr.lower()`` substring checked for ``"not a
+    git repository"``, but git emits localized strings under non-English LC_ALL, so the
+    check failed and auto-compaction did not run.
     """
 
     def test_subprocess_invoked_with_c_locale(self, temp_workspace: Path) -> None:
@@ -1339,7 +1336,7 @@ class TestParentChildRelationships:
 
 
 @pytest.mark.timeout(10)
-class TestParentLoopRefused:
+class TestParentCycleRefused:
     """update() refuses a parent that is the issue itself or a descendant."""
 
     def _parent(self, storage: JSONLStorage, issue_id: str) -> str | None:
@@ -1366,21 +1363,21 @@ class TestParentLoopRefused:
     def test_child_as_parent_refused(self, storage: JSONLStorage) -> None:
         """A direct child cannot become the parent."""
         self._chain(storage)
-        with pytest.raises(ValueError, match="parent loop"):
+        with pytest.raises(ValueError, match="parent cycle"):
             storage.update("test-top", {"parent": "test-mid"})
         assert self._parent(storage, "test-top") is None
 
     def test_grandchild_as_parent_refused(self, storage: JSONLStorage) -> None:
         """A descendant further down cannot become the parent either."""
         self._chain(storage)
-        with pytest.raises(ValueError, match="parent loop"):
+        with pytest.raises(ValueError, match="parent cycle"):
             storage.update("test-top", {"parent": "test-leaf"})
         assert storage.get_children("test-leaf") == []
 
     def test_refusal_survives_reload(self, storage: JSONLStorage) -> None:
-        """Nothing of the refused update reaches disk."""
+        """Nothing of the refused update is written to disk."""
         self._chain(storage)
-        with pytest.raises(ValueError, match="parent loop"):
+        with pytest.raises(ValueError, match="parent cycle"):
             storage.update("test-top", {"parent": "test-leaf"})
         reloaded = JSONLStorage(str(storage.path))
         assert self._parent(reloaded, "test-top") is None
@@ -1392,19 +1389,19 @@ class TestParentLoopRefused:
         assert self._parent(storage, "test-leaf") == "test-top"
 
     def test_clearing_parent_allowed(self, storage: JSONLStorage) -> None:
-        """Clearing a parent never counts as a loop."""
+        """Clearing a parent never counts as a cycle."""
         self._chain(storage)
         storage.update("test-mid", {"parent": None})
         assert self._parent(storage, "test-mid") is None
 
     def test_wrong_type_parent_gets_type_error(self, storage: JSONLStorage) -> None:
-        """A non-string parent is rejected by the type check, not the loop check."""
+        """A non-string parent is rejected by the type check, not the cycle check."""
         self._chain(storage)
         with pytest.raises(TypeError, match="parent must be"):
             storage.update("test-top", {"parent": ["test-leaf"]})
 
-    def test_existing_loop_above_does_not_hang(self, storage: JSONLStorage) -> None:
-        """A loop already further up (merge, hand edit) ends the check."""
+    def test_existing_cycle_above_does_not_hang(self, storage: JSONLStorage) -> None:
+        """A cycle already further up (merge, hand edit) ends the check."""
         storage.create(Issue(id="a", namespace="test", title="A", parent="test-b"))
         storage.create(Issue(id="b", namespace="test", title="B", parent="test-a"))
         storage.create(Issue(id="c", namespace="test", title="C"))
@@ -1618,7 +1615,7 @@ class TestCloseDeleteUpdatedAt:
 
 
 class TestCloseDeleteOperator:
-    """Test that close() and delete() accept operator parameters."""
+    """Test that close() and delete() accept the name of the user."""
 
     def test_close_sets_closed_by(self, storage: JSONLStorage) -> None:
         """Test that close() sets closed_by when provided."""
@@ -1751,7 +1748,7 @@ class TestCloseDeleteOperator:
             if orjson.loads(line).get("id") == "issue-1"
         ]
         assert len(issue_records) >= 1
-        # Last-write-wins: the final record is the tombstone
+        # The last record for the id is kept: it is the tombstone
         tombstone = issue_records[-1]
         assert tombstone["deleted_by"] == "bob"
         assert tombstone["status"] == "tombstone"
@@ -1984,7 +1981,7 @@ class TestUpdatableFieldsAllowlist:
     """Test that storage.update() enforces UPDATABLE_FIELDS allowlist."""
 
     def test_disallowed_field_is_ignored(self, storage: JSONLStorage) -> None:
-        """Fields not in UPDATABLE_FIELDS are silently skipped."""
+        """Fields not in UPDATABLE_FIELDS are skipped without an error."""
         issue = Issue(id="issue-1", title="Test")
         storage.create(issue)
 
@@ -2202,11 +2199,11 @@ class TestCheckIdUniqueness:
 
     Real check now scans the JSONL log for hash collisions: two distinct
     issues sharing a full_id but with different created_at values would
-    collapse into one under last-write-wins replay.
+    collapse into one when replay keeps the last record for an id.
     """
 
     def test_check_id_uniqueness_returns_true(self, storage: JSONLStorage) -> None:
-        """An empty database has no collisions."""
+        """An empty store has no collisions."""
         assert storage.check_id_uniqueness() is True
 
     def test_check_id_uniqueness_with_issues(self, storage: JSONLStorage) -> None:
@@ -2256,13 +2253,13 @@ class TestSingleParsePerCommand:
 
     ``check_id_uniqueness`` and the orphan-event scan in ``prune_tombstones``
     each walked and orjson-parsed the whole file after ``_load`` had already
-    parsed it in the same process. Both verdicts now come off the load pass.
+    parsed it in the same process. Both results are now computed in the load pass.
     """
 
     def test_uniqueness_check_does_not_reload_an_unchanged_file(
         self, storage: JSONLStorage, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        """Repeat calls parse nothing: the load pass already answered."""
+        """Repeat calls parse nothing: the load pass already computed the result."""
         storage.create(Issue(id="a", namespace="t", title="A"))
         fresh = JSONLStorage(str(storage.path))
 
@@ -2306,7 +2303,7 @@ class TestSingleParsePerCommand:
             '"title": "first", "status": "open", "priority": 2, '
             '"created_at": "2026-04-25T12:00:00+00:00", '
             '"updated_at": "2026-04-25T12:00:00+00:00"}\n'
-            # No title: precheck rejects it, so it lands in _bad_lines.
+            # No title: precheck rejects it, so it is recorded in _bad_lines.
             '{"record_type": "issue", "id": "abcd", "namespace": "t", '
             '"status": "open", "priority": 2, '
             '"created_at": "2026-04-25T13:00:00+00:00", '
@@ -2341,7 +2338,7 @@ class TestSingleParsePerCommand:
         assert opened.count(str(fresh.path)) == 2
 
     def test_prune_still_drops_orphaned_events(self, storage: JSONLStorage) -> None:
-        """The orphan verdict is unchanged now that it comes off the load pass."""
+        """The orphan result is unchanged now that it is computed in the load pass."""
         storage.create(Issue(id="keep", namespace="t", title="Keep"))
         storage.create(Issue(id="gone", namespace="t", title="Gone"))
         storage.update("t-gone", {"title": "Gone, renamed"})
@@ -2359,13 +2356,13 @@ class TestSingleParsePerCommand:
     def test_normal_load_does_not_collect_event_ids(
         self, storage: JSONLStorage
     ) -> None:
-        """The event-line fast path stays free for every other command."""
+        """On other commands the event-line fast path collects no event issue ids."""
         storage.create(Issue(id="a", namespace="t", title="A"))
 
         assert JSONLStorage(str(storage.path))._event_issue_ids is None
 
     def test_prune_preserves_unmodelled_records(self, storage: JSONLStorage) -> None:
-        """A record kind this dcat does not model survives the prune rewrite."""
+        """A record type this dcat does not model survives the prune rewrite."""
         storage.create(Issue(id="gone", namespace="t", title="Gone"))
         storage.delete("t-gone", reason="x")
         unknown = b'{"record_type":"attachment","id":"att1"}'
@@ -2573,7 +2570,7 @@ class TestDeleteCascadingCleanup:
 
         storage.delete("t-a")
 
-        # The c<->d relations remain untouched
+        # The c<->d dependencies and links remain untouched
         assert len(storage.all_dependencies) == 1
         assert storage.all_dependencies[0].issue_id == "t-c"
         assert len(storage.all_links) == 1
@@ -2584,7 +2581,7 @@ class TestFileLock:
     """Test _file_lock() for concurrent write safety."""
 
     def test_file_lock_creates_lock_file(self, temp_workspace: Path) -> None:
-        """Test that file lock creates a lock file."""
+        """Test that advisory lock creates a lock file."""
         storage_path = temp_workspace / ".dogcats" / "issues.jsonl"
         storage = JSONLStorage(str(storage_path), create_dir=True)
 
@@ -2615,9 +2612,9 @@ class TestFileLock:
         Uses multiprocessing because ``fcntl.flock`` is per-process — two
         threads in the same process share an open file description and would
         not actually contend for the lock, leaving the lock path untested.
-        Asserts no errors and exact issue count so a regression that drops
-        writes (e.g. lost wakeup, truncate-vs-rename ordering) shows up
-        instead of silently passing. (dogcat-5l9g)
+        Asserts no errors and exact issue count so a regression that drops writes (e.g.
+        lost wakeup, truncate-vs-rename ordering) fails this test instead of passing.
+        (dogcat-5l9g)
         """
         import multiprocessing
 
@@ -3078,7 +3075,7 @@ class TestCreateIssueFactory:
     def test_create_issue_passes_through_optional_fields(
         self, storage: JSONLStorage
     ) -> None:
-        """All forwarded kwargs land on the constructed Issue."""
+        """All forwarded kwargs are set on the constructed Issue."""
         from dogcat.models import IssueType, Status
 
         issue = storage.create_issue(
@@ -3113,10 +3110,10 @@ class TestCreateIssueFactory:
     def test_create_issue_timestamp_seeds_created_and_updated(
         self, storage: JSONLStorage
     ) -> None:
-        """``timestamp`` lands on created_at and updated_at, and survives reload.
+        """``timestamp`` is stored in created_at and updated_at, unchanged after reload.
 
-        Regression for dogcat-2wng: only the ID generator saw it, so a
-        backdated import or test fixture still stamped "now".
+        Regression for dogcat-2wng: it was passed only to the ID generator, so a
+        backdated import or test fixture was still stamped "now".
         """
         from datetime import datetime, timezone
 
@@ -3140,10 +3137,10 @@ class TestCreateIssueFactory:
 class TestIsDefaultBranch:
     """Test ``_is_default_branch`` git error handling.
 
-    Regression for dogcat-5l16: any non-zero git returncode used to fall
-    through to "safe to compact", silently disabling the feature-branch
-    protection on permission errors / lock contention. Now only
-    FileNotFoundError and "not a git repository" return True.
+    Regression for dogcat-5l16: any non-zero git returncode used to fall through to
+    "safe to compact", which disabled the feature-branch protection on permission errors
+    / lock contention without a message. Now only FileNotFoundError and "not a git
+    repository" return True.
     """
 
     def test_main_branch_returns_true(
@@ -3322,7 +3319,7 @@ class TestDefaultBranchCheckOutsideLock:
     def test_branch_check_never_runs_inside_the_lock(
         self, storage: JSONLStorage, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        """Every branch check lands at lock depth 0, and compaction still fires."""
+        """Every branch check runs at lock depth 0, and compaction still runs."""
         self._seed(storage, 15)
         reloaded = JSONLStorage(str(storage.path))
         events = self._instrument(monkeypatch, on_default_branch=True)
@@ -3338,8 +3335,8 @@ class TestDefaultBranchCheckOutsideLock:
                 depth -= 1
             else:
                 assert depth == 0, f"branch check ran under the lock: {events}"
-        # Compaction dropped superseded issue records: 15 creates + 25 updates
-        # write 80 lines, and the file holds fewer.
+        # Compaction dropped superseded issue records: 15 creates + 25 updates write 80
+        # lines, and the file contains fewer.
         assert len(storage.path.read_bytes().splitlines()) < 80
 
     def test_feature_branch_still_blocks_compaction(
@@ -3359,7 +3356,10 @@ class TestDefaultBranchCheckOutsideLock:
     def test_no_branch_check_when_compaction_is_not_due(
         self, storage: JSONLStorage, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        """Warming is gated on the same counts, so a small store forks nothing."""
+        """The memo is warmed only when the same counts make compaction due.
+
+        A small store therefore forks nothing.
+        """
         events = self._instrument(monkeypatch, on_default_branch=True)
 
         self._seed(storage, 3)
@@ -3370,9 +3370,9 @@ class TestDefaultBranchCheckOutsideLock:
 class TestCompactionPreservesRelationFields:
     """Full-rewrite compaction must not drop dependency/link fields.
 
-    Regression guard for dogcat-e252: the ``_save_locked`` write closure now
-    reuses ``_dep_record`` / ``_link_record`` instead of re-typing the record
-    dicts inline, so a persisted field can't be silently dropped on rewrite.
+    Regression guard for dogcat-e252: the ``_save_locked`` write closure now reuses
+    ``_dep_record`` / ``_link_record`` instead of re-typing the record dicts inline, so
+    a persisted field can't be dropped on rewrite without an error.
     """
 
     def test_compaction_preserves_dependency_and_link_fields(
@@ -3415,7 +3415,7 @@ UNKNOWN_LINE = b'{"record_type":"attachment","id":"u1","payload":"from the futur
 
 
 def _unknown_lines(path: Path) -> list[bytes]:
-    """Return the raw lines of the store carrying an unmodelled record_type."""
+    """Return the raw lines of the store that have an unmodelled record_type."""
     known = {b'"issue"', b'"dependency"', b'"link"', b'"event"', b'"proposal"'}
     out: list[bytes] = []
     for raw in path.read_bytes().splitlines():
@@ -3433,7 +3433,7 @@ class TestPreservedUnknownRecords:
 
     The merge driver stopped erasing these in dogcat-68ij, but the storage
     layer still did: ``_load`` sent them to the issue parser, which raised on
-    the missing title, so they landed in ``_bad_lines``, set
+    the missing title, so they were recorded in ``_bad_lines``, set
     ``_needs_compaction``, and the next append rewrote the file without them.
     """
 
@@ -3529,7 +3529,7 @@ class TestPreservedUnknownRecords:
 
         A record with no ``record_type`` at all is field-sniffed into
         issue/dependency/link, and real stores written before the field
-        existed depend on that. It must not divert to _preserved.
+        existed depend on that. It must not be stored in _preserved.
         """
         storage.create(Issue(id="a", title="A"))
         with storage.path.open("ab") as fh:

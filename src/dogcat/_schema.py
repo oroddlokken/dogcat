@@ -1,19 +1,18 @@
 """Schema versioning for JSONL records.
 
-Every record written to ``issues.jsonl`` and ``inbox.jsonl`` carries a
-``dcat_version`` field — the value of :data:`dogcat._version.version`
-at the moment the record was serialized.
+Every record written to ``issues.jsonl`` and ``inbox.jsonl`` has a ``dcat_version``
+field — the value of :data:`dogcat._version.version` at the moment the record was
+serialized.
 
-Two facts drive everything here. First, ``dcat_version`` is the **tool
-version that wrote the record**, not a separate schema number; each record
-keeps its own copy because the log is append-only, so old records carry the
-version current when they were appended even after a rewrite. Second, only
-the leading ``MAJOR.MINOR.PATCH`` triple is ever compared — these are PEP 440
-strings (``0.11.7.post1.dev4+gabcd1234``) whose pre/post/dev/local segments
-are build provenance, not schema drift. A version the regex cannot parse is
-treated as older and ignored.
+Everything here follows from two facts. First, ``dcat_version`` is the **tool version
+that wrote the record**, not a separate schema number; each record has its own copy
+because the log is append-only, so old records have the version current when they were
+appended even after a rewrite. Second, only the leading ``MAJOR.MINOR.PATCH`` triple is
+ever compared — these are PEP 440 strings (``0.11.7.post1.dev4+gabcd1234``) whose
+pre/post/dev/local segments are build provenance, not schema drift. A version the regex
+cannot parse is treated as older and ignored.
 
-Older records with a newer tool always work; migrations live in
+Older records with a newer tool always work; migrations are in
 :mod:`dogcat.models`. Newer records with an older tool are best-effort —
 unknown types and fields are skipped where possible, and
 :func:`warn_if_records_from_newer_version` warns at load.
@@ -51,9 +50,8 @@ def parse_version(version: str | None) -> VersionTuple | None:
     Returns ``None`` for empty or unparseable inputs so callers can
     treat malformed records as "unknown / ignore".
 
-    Cached: :func:`find_newest_record_version` calls this once per loaded
-    record, but a store rarely holds more than a handful of distinct
-    ``dcat_version`` strings.
+    Cached: :func:`find_newest_record_version` calls this once per loaded record, but a
+    store rarely contains more than a handful of distinct ``dcat_version`` strings.
     """
     if not version:
         return None

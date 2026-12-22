@@ -1,10 +1,10 @@
 """Tests for scripts/check-sdist against synthetic tarballs.
 
-The script guards what reaches PyPI, so the cases here are the two ways a
-release goes wrong: a swept-in cache directory and a tarball that grew past
-its ceiling (dogcat-sin0). Building a real sdist would cost seconds per case
-and pin the test to hatchling's behaviour rather than the script's, so each
-tarball is assembled by hand instead.
+The script checks what is published to PyPI, so the cases here are the two ways a
+release goes wrong: a cache directory included in the tarball and a tarball larger than
+its ceiling (dogcat-sin0). Building a real sdist would cost seconds per case and pin the
+test to hatchling's behaviour rather than the script's, so each tarball is assembled by
+hand instead.
 """
 
 from __future__ import annotations
@@ -38,7 +38,7 @@ def _make_tarball(
     members: tuple[str, ...] = CLEAN_MEMBERS,
     payload: bytes = b"x",
 ) -> Path:
-    """Write a gzipped tarball whose members sit under a single root dir."""
+    """Write a gzipped tarball whose members are all under a single root dir."""
     src = path.parent / "build"
     with tarfile.open(path, "w:gz") as tar:
         for member in members:
@@ -68,7 +68,7 @@ class TestAccepts:
     """A tarball shaped like the one hatchling ships."""
 
     def test_clean_tarball_passes(self, tarball: Path) -> None:
-        """The include-list's own entries clear every check."""
+        """The include-list's own entries pass every check."""
         result = _run(str(tarball))
         assert result.returncode == 0, result.stderr
         assert "Package present" in result.stdout
@@ -76,8 +76,8 @@ class TestAccepts:
     def test_entry_count_matches_the_tarball(self, tarball: Path) -> None:
         """The reported count matches the tarball's distinct top-level names.
 
-        `$(...)` strips the trailing newline, so counting with a bare
-        `printf '%s'` reported one entry fewer than the tarball held.
+        `$(...)` strips the trailing newline, so counting with a bare `printf '%s'`
+        reported one entry fewer than the tarball contained.
         """
         expected = len({m.split("/")[0] for m in CLEAN_MEMBERS})
         result = _run(str(tarball))
@@ -85,7 +85,7 @@ class TestAccepts:
 
 
 class TestRejects:
-    """Tarballs carrying what the include-list exists to keep out."""
+    """Tarballs containing what the include-list exists to keep out."""
 
     def test_swept_in_cache_directory_fails(self, tmp_path: Path) -> None:
         """The .hypothesis case: gitignored from inside, invisible to git."""
@@ -108,14 +108,14 @@ class TestRejects:
         assert "tests" in result.stderr
 
     def test_oversized_tarball_fails(self, tmp_path: Path) -> None:
-        """Size is the first gate, so it fails before the entry check runs."""
+        """Size is checked first, so this fails before the entry check runs."""
         path = _make_tarball(tmp_path / "dogcat-1.2.3.tar.gz")
         result = _run("--max-bytes", "10", str(path))
         assert result.returncode != 0
         assert "ceiling" in result.stderr
 
     def test_tarball_without_the_package_fails(self, tmp_path: Path) -> None:
-        """An sdist holding no src/ passes size and entries while being useless."""
+        """An sdist with no src/ is useless but passes the size and entry checks."""
         path = _make_tarball(
             tmp_path / "dogcat-1.2.3.tar.gz",
             tuple(m for m in CLEAN_MEMBERS if not m.startswith("src/")),
@@ -165,7 +165,7 @@ class TestDistDiscovery:
         assert "Name one" in result.stderr
 
     def test_empty_dist_fails(self, tmp_path: Path) -> None:
-        """An empty dist/ points at the build command instead of passing."""
+        """With an empty dist/ the script fails and prints the build command."""
         (tmp_path / "dist").mkdir()
         result = subprocess.run(
             ["bash", str(SCRIPT)],

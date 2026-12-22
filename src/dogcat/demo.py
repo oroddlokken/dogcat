@@ -72,7 +72,7 @@ def generate_demo_issues(storage: JSONLStorage, dogcats_dir: str) -> list[str]:
 
     Args:
         storage: The storage instance to create issues in
-        dogcats_dir: Path to .dogcats directory (used to derive issue prefix)
+        dogcats_dir: Path to .dogcats directory (used to derive the namespace)
 
     Returns:
         List of created full issue IDs
@@ -364,7 +364,7 @@ def generate_demo_issues(storage: JSONLStorage, dogcats_dir: str) -> list[str]:
             "- All services building in GitHub Actions\n"
             "- Automated tests run on every PR\n"
             "- Staging deployments are automatic\n"
-            "- Production deployments gated by approval\n"
+            "- Production deployments require approval\n"
             "- Deployment time < 5 minutes"
         ),
         notes="Coordinating with DevOps team. Need to plan for database migrations.",
@@ -588,7 +588,7 @@ def generate_demo_issues(storage: JSONLStorage, dogcats_dir: str) -> list[str]:
         updated_by="eve@example.com",
     )
 
-    # Subtasks for story
+    # Child issues for story
     subtask_specs = [
         (
             "Design widget system",
@@ -703,9 +703,9 @@ def generate_demo_issues(storage: JSONLStorage, dogcats_dir: str) -> list[str]:
     bug2_id = _create(
         "Memory leak in WebSocket connection",
         description=(
-            "Connection grows unbounded after 24h of operation. Memory usage increases "
-            "~50MB per hour. Issue only occurs in production with real "
-            "traffic, not in testing.\n\n"
+            "Memory used by the connection grows without limit after 24h of "
+            "operation. Memory usage increases ~50MB per hour. Issue only occurs in "
+            "production with real traffic, not in testing.\n\n"
             "**Impact:** Requires daily pod restarts to prevent OOM kills."
         ),
         notes=(
@@ -952,7 +952,7 @@ def generate_demo_issues(storage: JSONLStorage, dogcats_dir: str) -> list[str]:
     _comment(
         epic4_id,
         "alice@example.com",
-        "Deferring to Q3. Platform modernization needs to land first.",
+        "Deferring to Q3. Platform modernization needs to be finished first.",
     )
     _comment(
         epic4_id,

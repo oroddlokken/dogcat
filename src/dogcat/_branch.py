@@ -1,9 +1,9 @@
 """Git default-branch detection for compaction safety.
 
-Storage avoids auto-compacting on feature branches, where a whole-file rewrite
-would land as an all-lines-changed diff and conflict with every other branch.
-This module answers only the question that gates it: is the working tree on a
-default branch?
+Storage avoids auto-compacting on feature branches, where a whole-file rewrite would
+produce an all-lines-changed diff and conflict with every other branch. This module
+answers only the question that check depends on: is the working tree on a default
+branch?
 """
 
 from __future__ import annotations
@@ -31,9 +31,8 @@ def known_default_branches(dogcats_dir: Path) -> frozenset[str]:
     configured = git_helpers.get_config("init.defaultBranch", cwd=dogcats_dir)
     if configured:
         # init.defaultBranch is per-repo and writable by any collaborator.
-        # If it points to a non-conventional name, log a one-line warning so
-        # the user notices before a noisy compaction lands on a feature
-        # branch.
+        # If it points to a non-conventional name, log a one-line warning so the user
+        # notices before a noisy compaction is written on a feature branch.
         if configured not in DEFAULT_BRANCH_NAMES:
             logging.getLogger(__name__).warning(
                 "init.defaultBranch=%r is not a conventional default "
@@ -51,10 +50,10 @@ def is_default_branch(dogcats_dir: Path) -> bool:
     """Check whether the working tree at ``dogcats_dir`` is on a default branch.
 
     ``True`` when there is genuinely no git repository (FileNotFoundError on
-    the binary or git reports "not a git repo"). Any other non-zero return —
-    permission denied, lock contention, internal git error — returns
-    ``False`` and logs the stderr so we don't silently lose the feature-branch
-    protection on a transient problem.
+    the binary or git reports "not a git repo"). Any other non-zero return — permission
+    denied, lock contention, internal git error — returns ``False`` and logs the stderr
+    so a transient problem neither removes the feature-branch protection nor goes
+    unlogged.
 
     The known-default-branch set is :data:`DEFAULT_BRANCH_NAMES` plus the
     user's ``init.defaultBranch`` git config when set.
@@ -65,10 +64,10 @@ def is_default_branch(dogcats_dir: Path) -> bool:
     # to None.
     #
     # Force the C locale so stderr text matches the literal English match
-    # below. Under non-English LC_ALL git emits localized strings and the
-    # substring check would fail, disabling auto-compaction silently.
-    # Time-bound the call so a stalled HOME / credential helper / LFS smudge
-    # cannot wedge dcat indefinitely.
+    # below. Under non-English LC_ALL git emits localized strings and the substring
+    # check would fail, disabling auto-compaction with only the "git rev-parse failed"
+    # warning below. Time-bound the call so a stalled HOME / credential helper / LFS
+    # smudge cannot block dcat indefinitely.
     try:
         from dogcat.git import _c_locale_env, _git_timeout
 

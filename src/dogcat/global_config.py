@@ -1,10 +1,10 @@
-"""User-global dogcat config at $XDG_CONFIG_HOME/dogcat/config.toml.
+"""Global dogcat config at $XDG_CONFIG_HOME/dogcat/config.toml.
 
-This file is opt-in. When present, it provides a fallback `.dogcats`
-directory and an auto-namespace policy for repos that have no local
-.dogcats/, no walk-up .dogcatrc, and no other configuration.
+This file is opt-in. When it sets `default_storage`, that path is the global default
+store for repos that have no local .dogcats/, no walk-up .dogcatrc, and no other
+configuration, and the namespace in those repos is derived from the project root name.
 
-Without this file dogcat behaves exactly as before.
+Without this file dcat behaves exactly as before.
 
 Only the keys in :data:`GLOBAL_CONFIG_KEYS` are read from this file;
 `dcat config set --global` rejects anything else so the file can't
@@ -37,17 +37,17 @@ GLOBAL_CONFIG_KEYS: frozenset[str] = frozenset(
 
 @dataclass
 class GlobalConfig:
-    """Parsed user-global config. All fields are optional."""
+    """Parsed global config. All fields are optional."""
 
     default_storage: Path | None = None
     visible_namespaces: list[str] = field(default_factory=list[str])
-    # Shell command that vets records before they are written; see
+    # Shell command that validates records before they are written; see
     # dogcat.write_hook. Empty means no hook.
     pre_write_hook: str | None = None
 
 
 def get_global_config_path() -> Path:
-    """Return the path to the user-global config file.
+    """Return the path to the global config file.
 
     Honors ``$XDG_CONFIG_HOME`` per the XDG Base Directory spec; falls
     back to ``~/.config`` when unset.
@@ -66,7 +66,7 @@ def load_global_config_raw() -> dict[str, Any]:
     """Load the raw TOML as a dict. Empty dict on missing/malformed file.
 
     Parse errors are logged rather than raised, matching
-    :func:`dogcat.config._load_toml`; ``dcat doctor`` surfaces them via
+    :func:`dogcat.config._load_toml`; ``dcat doctor`` reports them via
     :func:`dogcat.config.check_toml_parseable`.
     """
     path = get_global_config_path()
@@ -81,7 +81,10 @@ def load_global_config_raw() -> dict[str, Any]:
 
 
 def load_pre_write_hook_strict() -> str | None:
-    """Read the hook without silently disabling it on configuration errors."""
+    """Read the hook; raise ``ValueError`` on a configuration error.
+
+    Returning None there would disable the hook.
+    """
     path = get_global_config_path()
     try:
         with path.open("rb") as f:
@@ -104,7 +107,7 @@ def load_pre_write_hook_strict() -> str | None:
 
 
 def load_global_config() -> GlobalConfig:
-    """Load the user-global config. Returns defaults if missing or malformed."""
+    """Load the global config. Returns defaults if missing or malformed."""
     data = load_global_config_raw()
     if not data:
         return GlobalConfig()
@@ -153,25 +156,23 @@ def unset_global_config_value(key: str) -> None:
 
 # Resolution state
 #
-# Namespace derivation and default filtering behave differently when the
-# storage directory was reached via the global fallback (no local
-# .dogcats, no .dogcatrc). That fact is recorded here at the resolution
-# site instead of being re-derived later by path comparison — a repo
-# whose .dogcatrc points at the same store, or the store's own home
-# repo, must NOT get fallback semantics. Process-global state is fine
-# for a one-shot CLI (same pattern as cli._json_state).
+# Namespace derivation and default filtering behave differently when the global default
+# store is used (no local .dogcats, no .dogcatrc). That fact is recorded here at the
+# resolution site instead of being re-derived later by path comparison — a repo whose
+# .dogcatrc points at the same store, or the store's own home repo, must NOT get
+# fallback semantics. Process-global state is fine for a one-shot CLI (same pattern as
+# cli._json_state).
 
 _global_fallback_path: Path | None = None
 
 
 def derive_fallback_namespace() -> str | None:
-    """Namespace slug for global-fallback mode.
+    """Namespace slug for the global default store.
 
-    Derived from the git worktree root name when cwd is inside a repo —
-    running dcat from myrepo/src/ must yield 'myrepo', never 'src', or
-    generic folder names (src, tests, lib) become magnet namespaces
-    collecting issues across unrelated repos. Outside a repo the cwd
-    name itself is used.
+    Derived from the git worktree root name when cwd is inside a repo — running dcat
+    from myrepo/src/ must yield 'myrepo', never 'src', or generic folder names (src,
+    tests, lib) become the namespace for issues from unrelated repos. Outside a repo the
+    cwd name itself is used.
     """
     from dogcat.git import repo_root
     from dogcat.namespace_slug import slug_from_dir
@@ -183,9 +184,9 @@ def derive_fallback_namespace() -> str | None:
 def resolve_global_fallback() -> str | None:
     """Return ``default_storage`` if configured and an existing directory.
 
-    Records that resolution went through the global fallback (see
+    Records that the global default store is used (see
     :func:`was_resolved_via_global`) and prints a one-time stderr notice
-    so issue writes never land in the shared store silently.
+    so issues are never written to the shared store without a message.
     """
     global _global_fallback_path  # noqa: PLW0603  # see the module note above
 
@@ -211,7 +212,7 @@ def resolve_global_fallback() -> str | None:
 
 
 def was_resolved_via_global(dogcats_dir: str | Path) -> bool:
-    """Return True if ``dogcats_dir`` was resolved via the global fallback."""
+    """Return True if ``dogcats_dir`` is the global default store used as a fallback."""
     if _global_fallback_path is None:
         return False
     try:
@@ -221,12 +222,12 @@ def was_resolved_via_global(dogcats_dir: str | Path) -> bool:
 
 
 def reset_resolution_state() -> None:
-    """Forget any recorded global-fallback resolution.
+    """Forget any recorded use of the global default store.
 
-    Test-isolation hook. Lives here rather than in a conftest fixture
-    because it resets this module's process-global ``_global_fallback_path``;
-    called from tests/conftest.py between tests so resolution state never
-    leaks across them.
+    Test-isolation hook. It is here rather than in a conftest fixture because it resets
+    this module's process-global ``_global_fallback_path``; called from
+    tests/conftest.py between tests so one test's resolution state is never used in the
+    next.
     """
     global _global_fallback_path  # noqa: PLW0603  # see the module note above
     _global_fallback_path = None

@@ -57,10 +57,10 @@ def _resolve_create_overrides(
 ) -> tuple[int, str, Status]:
     """Combine the (shorthand, --flag, default) precedence for the three options.
 
-    Explicit ``--priority`` / ``--type`` / ``--status`` win over their
-    shorthand equivalents, which in turn win over the package defaults.
-    Returns ``(final_priority, final_type, initial_status)``. Raises
-    ``ValueError`` for a ``--status`` outside the selectable set.
+    Explicit ``--priority`` / ``--type`` / ``--status`` take precedence over their
+    shorthand equivalents, which in turn take precedence over the package defaults.
+    Returns ``(final_priority, final_type, initial_status)``. Raises ``ValueError`` for
+    a ``--status`` outside the selectable set.
     """
     final_priority = (
         priority
@@ -121,7 +121,7 @@ def _apply_create_dependencies(
     blocks: str | None,
     created_by: str | None,
 ) -> None:
-    """Add the post-create ``depends_on`` / ``blocks`` dependency edges."""
+    """Add the post-create ``depends_on`` / ``blocks`` dependencies."""
     if depends_on:
         storage.add_dependency(
             full_id,
@@ -300,7 +300,7 @@ def register(app: typer.Typer) -> None:
         manual: bool = typer.Option(
             False,
             "--manual",
-            help="Mark issue as manual (not for agents)",
+            help="Mark issue as manual (needs a person for at least one step)",
         ),
         allow_shorthands: bool = typer.Option(False, hidden=True),
         dogcats_dir: DogcatsDirOpt = ".dogcats",
@@ -382,7 +382,7 @@ def register(app: typer.Typer) -> None:
             if manual:
                 issue_metadata["manual"] = True
 
-            # Set default operator for owner and created_by if not provided
+            # Set the default user for owner and created_by if not provided
             default_operator = get_default_operator()
             final_owner = owner if owner is not None else default_operator
             final_created_by = (
@@ -399,8 +399,8 @@ def register(app: typer.Typer) -> None:
                 parent=parent,
             )
 
-            # Create issue via the storage factory (encapsulates ID gen +
-            # dataclass build + persistence in a single call).
+            # Create the issue with `storage.create_issue`, which generates the ID,
+            # builds the dataclass and writes the record in a single call.
             issue = storage.create_issue(
                 title=title,
                 namespace=namespace,
@@ -499,14 +499,14 @@ def register(app: typer.Typer) -> None:
         dogcats_dir: DogcatsDirOpt = ".dogcats",
         json_output: JsonOpt = False,
     ) -> None:
-        """Open an interactive Textual form to create a new issue.
+        """Open the TUI editor to create a new issue.
 
         Supports shorthand notation: use single characters (0-4 for priority,
         b/f/e/s for bug/feature/epic/story, d for draft status) before or after
         the title.
 
         Examples:
-            dcat new                           # Empty form
+            dcat new                           # Empty editor
             dcat new "Fix login bug"           # Pre-filled title
             dcat new "Fix login bug" 1         # Pre-filled title + priority 1
             dcat new b "Fix crash"             # Pre-filled type bug + title
@@ -565,6 +565,6 @@ def register(app: typer.Typer) -> None:
     app.command(name="n", hidden=True)(
         _make_alias(
             new_issue,
-            doc="Open a Textual form to create a new issue (alias for 'new').",
+            doc="Open the TUI editor to create a new issue (alias for 'new').",
         ),
     )

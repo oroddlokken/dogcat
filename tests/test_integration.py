@@ -287,8 +287,8 @@ class TestPhase1Integration:
             owner="owner@example.com",
             parent="parent-issue",
             labels=["feature", "important"],
-            external_ref="https://github.com/project/issues/123",
-            design="https://figma.com/design",
+            external_ref="https://example.com/project/issues/123",
+            design="https://example.com/design",
             acceptance="Should work on mobile",
             notes="Implementation in progress",
             created_by="creator@example.com",
@@ -305,7 +305,7 @@ class TestPhase1Integration:
         assert retrieved.owner == "owner@example.com"
         assert retrieved.parent == "parent-issue"
         assert retrieved.labels == ["feature", "important"]
-        assert retrieved.external_ref == "https://github.com/project/issues/123"
-        assert retrieved.design == "https://figma.com/design"
+        assert retrieved.external_ref == "https://example.com/project/issues/123"
+        assert retrieved.design == "https://example.com/design"
         assert retrieved.acceptance == "Should work on mobile"
         assert retrieved.notes == "Implementation in progress"

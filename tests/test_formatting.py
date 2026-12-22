@@ -16,7 +16,7 @@ from dogcat.models import Comment, Issue, Status, sanitize_for_terminal
 
 
 class TestTerminalEscapeSanitization:
-    """Render-time defense: control bytes never reach the terminal raw."""
+    """Render-time escape: control bytes are never printed to the terminal raw."""
 
     def test_sanitize_replaces_escape_with_visible_form(self) -> None:
         r"""ESC (\\x1b) is replaced with a visible \\xNN escape."""
@@ -46,7 +46,7 @@ class TestTerminalEscapeSanitization:
         assert "\\x1b" in out
 
     def test_format_issue_full_strips_escape_in_description(self) -> None:
-        """ESC bytes in the description don't reach the full-format output."""
+        """ESC bytes in the description are not in the full-format output."""
         issue = Issue(
             id="abc2",
             namespace="dc",
@@ -202,7 +202,7 @@ class TestExternalRefDisplay:
     """Test that external_ref is shown in brief, full, and table formatting."""
 
     def test_brief_shows_external_ref(self) -> None:
-        """External ref appears in brief output."""
+        """External reference appears in brief output."""
         issue = Issue(
             id="ref1",
             namespace="dc",
@@ -213,18 +213,18 @@ class TestExternalRefDisplay:
         assert "extref: JIRA-123" in output
 
     def test_brief_no_external_ref(self) -> None:
-        """No ext ref marker when external_ref is not set."""
+        """No external reference marker when external_ref is not set."""
         issue = Issue(
             id="ref2",
             namespace="dc",
             title="No external ref",
         )
         output = format_issue_brief(issue)
-        # Should not contain any ext ref marker
+        # Should not contain any external reference marker
         assert "JIRA" not in output
 
     def test_full_shows_external_ref(self) -> None:
-        """External ref appears in full output."""
+        """External reference appears in full output."""
         issue = Issue(
             id="ref3",
             namespace="dc",
@@ -246,7 +246,7 @@ class TestExternalRefDisplay:
         assert "External ref:" not in output
 
     def test_table_shows_ext_ref_column_when_present(self) -> None:
-        """Ext Ref column appears when any issue has external_ref."""
+        """External ref column appears when any issue has external_ref."""
         issue_with = Issue(
             id="ref5",
             namespace="dc",
@@ -259,33 +259,33 @@ class TestExternalRefDisplay:
             title="Without ref",
         )
         output = format_issue_table([issue_with, issue_without])
-        assert "Ext Ref" in output
+        assert "External ref" in output
         assert "BUG-789" in output
 
     def test_table_no_ext_ref_column_when_none_present(self) -> None:
-        """No Ext Ref column when no issues have external_ref."""
+        """No External ref column when no issues have external_ref."""
         issue = Issue(
             id="ref7",
             namespace="dc",
             title="Plain issue",
         )
         output = format_issue_table([issue])
-        assert "Ext Ref" not in output
+        assert "External ref" not in output
 
 
 class TestDeferredAnnotations:
     """Test deferred subtree collapse annotations in formatting."""
 
     def test_brief_hidden_subtask_count(self) -> None:
-        """Hidden subtask count renders in brief output."""
+        """Hidden descendant count renders in brief output."""
         issue = Issue(
             id="def1",
             namespace="dc",
             title="Deferred parent",
             status=Status.DEFERRED,
         )
-        output = format_issue_brief(issue, hidden_subtask_count=3)
-        assert "3 hidden subtasks" in output
+        output = format_issue_brief(issue, hidden_descendant_count=3)
+        assert "3 hidden descendants" in output
 
     def test_brief_deferred_blocker_annotation(self) -> None:
         """Deferred blocker annotation renders in brief output."""
@@ -309,18 +309,18 @@ class TestDeferredAnnotations:
         )
         output = format_issue_brief(
             issue,
-            hidden_subtask_count=None,
+            hidden_descendant_count=None,
             deferred_blockers=None,
         )
-        assert "hidden subtasks" not in output
+        assert "hidden descendants" not in output
         assert "blocked by deferred" not in output
 
         output2 = format_issue_brief(
             issue,
-            hidden_subtask_count=None,
+            hidden_descendant_count=None,
             deferred_blockers=[],
         )
-        assert "hidden subtasks" not in output2
+        assert "hidden descendants" not in output2
         assert "blocked by deferred" not in output2
 
     def test_tree_passes_hidden_counts(self) -> None:
@@ -335,10 +335,10 @@ class TestDeferredAnnotations:
             [parent],
             deferred=DeferredView(hidden_counts={"dc-dp1": 5}),
         )
-        assert "5 hidden subtasks" in output
+        assert "5 hidden descendants" in output
 
     def test_table_shows_hidden_count_in_title(self) -> None:
-        """Table renders hidden subtask count in title column."""
+        """Table renders hidden descendant count in title column."""
         issue = Issue(
             id="dp2",
             namespace="dc",
@@ -349,11 +349,11 @@ class TestDeferredAnnotations:
             [issue],
             deferred=DeferredView(hidden_counts={"dc-dp2": 2}),
         )
-        assert "2 hidden subtasks" in output
+        assert "2 hidden descendants" in output
 
 
 class TestPreviewSubtasks:
-    """Test preview subtasks under deferred parents in all formats."""
+    """Test preview child issues under deferred parents in all formats."""
 
     def _make_deferred_parent(self, pid: str = "dp1") -> Issue:
         return Issue(
@@ -378,68 +378,68 @@ class TestPreviewSubtasks:
     # --- Brief format ---
 
     def test_brief_preview_subtasks_indented(self) -> None:
-        """Preview subtasks are rendered indented below deferred parent in brief."""
+        """Preview child issues are rendered indented below deferred parent in brief."""
         parent = self._make_deferred_parent()
         self._make_children("dp1", 2)
         # Brief format with previews is handled in list_issues,
         # not format_issue_brief. Here we test that format_issue_brief
         # suppresses hidden count when previews exist.
-        output = format_issue_brief(parent, hidden_subtask_count=None)
-        assert "hidden subtasks" not in output
+        output = format_issue_brief(parent, hidden_descendant_count=None)
+        assert "hidden descendants" not in output
 
     def test_brief_hidden_count_suppressed_when_previews_exist(self) -> None:
-        """Hidden subtask count on parent line is suppressed when previews exist."""
+        """Hidden descendant count on parent line is suppressed when previews exist."""
         parent = self._make_deferred_parent()
-        # When previews exist, list_issues passes hidden_subtask_count=None
-        output = format_issue_brief(parent, hidden_subtask_count=None)
-        assert "hidden subtasks" not in output
+        # When previews exist, list_issues passes hidden_descendant_count=None
+        output = format_issue_brief(parent, hidden_descendant_count=None)
+        assert "hidden descendants" not in output
 
     # --- Tree format ---
 
     def test_tree_preview_subtasks_rendered(self) -> None:
-        """Tree mode renders preview subtasks indented below deferred parent."""
+        """Tree mode renders preview child issues indented below deferred parent."""
         parent = self._make_deferred_parent()
         children = self._make_children("dp1", 2)
         output = format_issue_tree(
             [parent],
             deferred=DeferredView(
-                hidden_counts={"dc-dp1": 2}, preview_subtasks={"dc-dp1": children}
+                hidden_counts={"dc-dp1": 2}, preview_children={"dc-dp1": children}
             ),
         )
         assert "Child 0" in output
         assert "Child 1" in output
         # No hidden count annotation on parent line (previews replace it)
-        assert "hidden subtasks" not in output
+        assert "hidden descendants" not in output
 
     def test_tree_preview_with_summary_line(self) -> None:
-        """Tree shows summary line when more subtasks than previewed."""
+        """Tree shows summary line when more descendants than are previewed."""
         parent = self._make_deferred_parent()
         children = self._make_children("dp1", 3)
         output = format_issue_tree(
             [parent],
             deferred=DeferredView(
-                hidden_counts={"dc-dp1": 5}, preview_subtasks={"dc-dp1": children}
+                hidden_counts={"dc-dp1": 5}, preview_children={"dc-dp1": children}
             ),
         )
         assert "Child 0" in output
         assert "Child 1" in output
         assert "Child 2" in output
-        assert "...and 2 more hidden subtasks" in output
+        assert "...and 2 more hidden descendants" in output
 
     def test_tree_no_summary_when_all_fit(self) -> None:
-        """Tree shows no summary line when all subtasks fit in preview."""
+        """Tree shows no summary line when all child issues fit in preview."""
         parent = self._make_deferred_parent()
         children = self._make_children("dp1", 2)
         output = format_issue_tree(
             [parent],
             deferred=DeferredView(
-                hidden_counts={"dc-dp1": 2}, preview_subtasks={"dc-dp1": children}
+                hidden_counts={"dc-dp1": 2}, preview_children={"dc-dp1": children}
             ),
         )
-        assert "more hidden subtasks" not in output
+        assert "more hidden descendants" not in output
 
     def test_tree_preview_sorted_by_priority(self) -> None:
-        """Preview subtasks are sorted by priority (highest first)."""
+        """Preview child issues are sorted by priority (highest first)."""
         parent = self._make_deferred_parent()
         # Children already sorted by priority in _collapse_deferred_subtrees
         children = [
@@ -461,7 +461,7 @@ class TestPreviewSubtasks:
         output = format_issue_tree(
             [parent],
             deferred=DeferredView(
-                hidden_counts={"dc-dp1": 2}, preview_subtasks={"dc-dp1": children}
+                hidden_counts={"dc-dp1": 2}, preview_children={"dc-dp1": children}
             ),
         )
         lines = output.splitlines()
@@ -470,72 +470,72 @@ class TestPreviewSubtasks:
         assert hi_idx < lo_idx
 
     def test_tree_hidden_count_on_parent_suppressed_with_previews(self) -> None:
-        """Tree: no [N hidden subtasks] on parent line when previews exist."""
+        """Tree: no [N hidden descendants] on parent line when previews exist."""
         parent = self._make_deferred_parent()
         children = self._make_children("dp1", 1)
         output = format_issue_tree(
             [parent],
             deferred=DeferredView(
-                hidden_counts={"dc-dp1": 5}, preview_subtasks={"dc-dp1": children}
+                hidden_counts={"dc-dp1": 5}, preview_children={"dc-dp1": children}
             ),
         )
-        # The parent line should NOT have "5 hidden subtasks"
+        # The parent line should NOT have "5 hidden descendants"
         parent_line = next(ln for ln in output.splitlines() if "Deferred parent" in ln)
-        assert "hidden subtasks" not in parent_line
+        assert "hidden descendants" not in parent_line
 
     # --- Table format ---
 
     def test_table_preview_subtasks_rendered(self) -> None:
-        """Table renders preview subtask rows below deferred parent."""
+        """Table renders preview child issue rows below deferred parent."""
         parent = self._make_deferred_parent()
         children = self._make_children("dp1", 2)
         output = format_issue_table(
             [parent],
             deferred=DeferredView(
-                hidden_counts={"dc-dp1": 2}, preview_subtasks={"dc-dp1": children}
+                hidden_counts={"dc-dp1": 2}, preview_children={"dc-dp1": children}
             ),
         )
         assert "Child 0" in output
         assert "Child 1" in output
         # No hidden count on parent when previews exist
-        assert "hidden subtasks" not in output
+        assert "hidden descendants" not in output
 
     def test_table_preview_with_summary_line(self) -> None:
-        """Table shows summary row when more subtasks than previewed."""
+        """Table shows summary row when more descendants than are previewed."""
         parent = self._make_deferred_parent()
         children = self._make_children("dp1", 3)
         output = format_issue_table(
             [parent],
             deferred=DeferredView(
-                hidden_counts={"dc-dp1": 5}, preview_subtasks={"dc-dp1": children}
+                hidden_counts={"dc-dp1": 5}, preview_children={"dc-dp1": children}
             ),
         )
         assert "Child 0" in output
-        assert "...and 2 more hidden subtasks" in output
+        assert "...and 2 more hidden descendants" in output
 
     def test_table_no_summary_when_all_fit(self) -> None:
-        """Table shows no summary row when all subtasks fit in preview."""
+        """Table shows no summary row when all child issues fit in preview."""
         parent = self._make_deferred_parent()
         children = self._make_children("dp1", 2)
         output = format_issue_table(
             [parent],
             deferred=DeferredView(
-                hidden_counts={"dc-dp1": 2}, preview_subtasks={"dc-dp1": children}
+                hidden_counts={"dc-dp1": 2}, preview_children={"dc-dp1": children}
             ),
         )
-        assert "more hidden subtasks" not in output
+        assert "more hidden descendants" not in output
 
     def test_table_hidden_count_suppressed_with_previews(self) -> None:
-        """Table: no [N hidden subtasks] in title when previews exist."""
+        """Table: no [N hidden descendants] in title when previews exist."""
         parent = self._make_deferred_parent()
         children = self._make_children("dp1", 1)
         output = format_issue_table(
             [parent],
             deferred=DeferredView(
-                hidden_counts={"dc-dp1": 3}, preview_subtasks={"dc-dp1": children}
+                hidden_counts={"dc-dp1": 3}, preview_children={"dc-dp1": children}
             ),
         )
-        assert "3 hidden subtasks" not in output
+        assert "3 hidden descendants" not in output
 
 
 class TestLegendColors:
@@ -603,7 +603,7 @@ class TestLegendHiddenCount:
 
 
 class TestBlockedStatusPrecedence:
-    """Test that a status saying more than "blocked" takes display precedence."""
+    """Test that a status more specific than "blocked" takes display precedence."""
 
     def test_in_review_not_overridden_by_blocked_brief(self) -> None:
         """In-review issues keep their own symbol even with open dependencies."""
@@ -661,8 +661,8 @@ class TestBlockedStatusPrecedence:
     def test_in_progress_not_overridden_by_blocked_brief(self) -> None:
         """In-progress issues keep their own symbol even with open dependencies.
 
-        Work that is underway is not blocked, and ``dcat pr`` never claimed it
-        was — the glyph now matches there (dogcat-132j).
+        Work that is underway is not blocked, and ``dcat pr`` never showed it as blocked
+        — the symbol now matches there (dogcat-132j).
         """
         issue = Issue(
             id="ip1",
@@ -811,11 +811,11 @@ class TestFormatEventLongFormFields:
 
 
 @pytest.mark.timeout(10)
-class TestFormatIssueTreeParentLoops:
-    """format_issue_tree shows issues on a parent loop instead of dropping them."""
+class TestFormatIssueTreeParentCycles:
+    """format_issue_tree shows issues in a parent cycle instead of dropping them."""
 
-    def test_loop_members_shown_at_top_level(self) -> None:
-        """A self-parent and a two-issue loop all print, unindented."""
+    def test_cycle_members_shown_at_top_level(self) -> None:
+        """A self-parent and a two-issue cycle all print, unindented."""
         a = Issue(id="a", namespace="dc", title="Loop A", parent="dc-b")
         b = Issue(id="b", namespace="dc", title="Loop B", parent="dc-a")
         selfp = Issue(id="s", namespace="dc", title="Self parent", parent="dc-s")

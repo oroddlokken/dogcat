@@ -160,10 +160,9 @@ class TestConcurrentCompaction:
         assert issue1.priority == 0
 
         # Contested edit on issue0: A set status=in_progress, then B set
-        # status=in_review,priority=2. B's commit has the later
-        # ``updated_at`` so LWW must surface B's full record. Asserting
-        # the exact field values is the whole point of an LWW driver —
-        # ``is not None`` proves nothing about which side won.
+        # status=in_review,priority=2. B's commit has the later ``updated_at`` so LWW
+        # must keep B's full record. Asserting the exact field values is the whole point
+        # of an LWW driver — ``is not None`` proves nothing about which side won.
         issue0 = storage.get("test-issue0")
         assert issue0 is not None
         assert issue0.status == Status.IN_REVIEW
@@ -218,7 +217,7 @@ class TestConcurrentCompaction:
             assert storage.get(f"test-feature{i}") is not None
 
     def test_compact_with_remove_ops(self, git_repo: GitRepo) -> None:
-        """Compaction drops remove ops; merge must not resurrect them.
+        """Compaction drops remove ops; the merge must not restore the removed records.
 
         Side A compacts (which materializes state and drops history).
         Side B has the original add+remove pairs.

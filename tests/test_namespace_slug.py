@@ -25,10 +25,10 @@ from dogcat.namespace_slug import slug_from_dir
         ("piñata", "pinata"),
         # Already-clean ASCII
         ("dogcat", "dogcat"),
-        ("caddy-dns-gigahost", "caddy-dns-gigahost"),
+        ("my-cool-project", "my-cool-project"),
         ("Min-SuperApp", "min-superapp"),
         # Mixed punctuation
-        ("ren.no", "ren-no"),
+        ("example.com", "example-com"),
         ("foo_bar", "foo-bar"),
         ("a/b/c", "a-b-c"),
         ("  spaces  ", "spaces"),

@@ -8,7 +8,7 @@ from dogcat.cli._cmd_search import _extract_snippet
 
 
 class TestExtractSnippet:
-    """Lock down the snippet-extraction edges."""
+    """Test the edge cases of snippet extraction."""
 
     def test_empty_text_no_match(self) -> None:
         """Empty text no match."""

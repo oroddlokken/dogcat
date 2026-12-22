@@ -35,11 +35,12 @@ def register(app: typer.Typer) -> None:
         Writes issues.jsonl into the git index as it stands there plus the
         named issues' new records: the issue record, its events, and its
         dependencies and links. Other issues' uncommitted writes stay in the
-        working tree only. An edge to an issue that is neither committed nor
-        staged is held back and named in the output.
+        working tree only. A dependency or link to an issue that is neither committed
+        nor staged is not staged, and the output names it.
 
-        Follow with a plain `git commit`. `git add .dogcats` re-stages the
-        whole file, and `git commit -- <path>` bypasses the index.
+        Follow with a plain `git commit`. `git add .dogcats` stages the whole file, and
+        `git commit -- <path>` commits the working tree version of the path instead of
+        the staged one.
         """
         from dogcat.stage import plan_stage
 
@@ -67,7 +68,7 @@ def register(app: typer.Typer) -> None:
         try:
             repo_path = store_path.relative_to(git_root.resolve()).as_posix()
         except ValueError as e:
-            echo_error(f"{store_path} is outside the git worktree at {git_root}")
+            echo_error(f"{store_path} is outside the git working tree at {git_root}")
             raise typer.Exit(1) from e
 
         base = git_helpers.show_file(f":{repo_path}", cwd=git_root) or b""
@@ -98,7 +99,7 @@ def register(app: typer.Typer) -> None:
                                 "type": h.edge_type,
                                 "missing_id": h.missing_id,
                             }
-                            for h in plan.held_back
+                            for h in plan.not_staged
                         ],
                         "unstaged_parents": plan.unstaged_parents,
                         "rewritten": plan.rewritten,
@@ -107,21 +108,21 @@ def register(app: typer.Typer) -> None:
             )
             return
 
-        held_ids = {end for h in plan.held_back for end in (h.from_id, h.to_id)}
+        not_staged_ids = {end for h in plan.not_staged for end in (h.from_id, h.to_id)}
         for full_id in resolved:
             count = plan.staged[full_id]
             if count:
                 noun = "record" if count == 1 else "records"
                 typer.echo(f"✓ Staged {full_id} ({count} {noun})")
-            elif full_id in held_ids:
+            elif full_id in not_staged_ids:
                 typer.echo(f"{full_id}: nothing more to stage")
             else:
                 typer.echo(f"{full_id}: no uncommitted records")
-        for held in plan.held_back:
-            arrow = f"{held.from_id} → {held.to_id} ({held.edge_type})"
+        for item in plan.not_staged:
+            arrow = f"{item.from_id} → {item.to_id} ({item.edge_type})"
             typer.echo(
-                f"⚠ Held back {held.kind} {arrow}: "
-                f"{held.missing_id} is not committed or staged"
+                f"⚠ Not staged: {item.kind} {arrow}: "
+                f"{item.missing_id} is not committed or staged"
             )
         for child, parent in plan.unstaged_parents.items():
             typer.echo(

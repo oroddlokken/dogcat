@@ -327,7 +327,7 @@ class TestWriteTestJsonl:
 
 
 class TestEvents:
-    """Tests for audit-log event generation."""
+    """Tests for event log record generation."""
 
     def test_every_issue_gets_a_created_event(self) -> None:
         """Each issue has exactly one 'created' event."""

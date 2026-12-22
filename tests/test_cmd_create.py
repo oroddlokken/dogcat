@@ -1,4 +1,4 @@
-"""Tests for Dogcat CLI commands."""
+"""Tests for dcat CLI commands."""
 
 import json
 from pathlib import Path
@@ -69,8 +69,8 @@ class TestCLICreate:
         )
         assert result.exit_code == 0
 
-        # Persisted record must carry every flag — banner-only assertions
-        # would pass even if create() silently dropped flags. (dogcat-4tud)
+        # The persisted record must contain every flag's value — banner-only assertions
+        # would pass even if create() dropped flags without an error. (dogcat-4tud)
         storage = JSONLStorage(str(dogcats_dir / "issues.jsonl"))
         issues = [i for i in storage.list() if i.title == "Bug fix"]
         assert len(issues) == 1
@@ -796,7 +796,7 @@ class TestCLICreate:
         assert len(deps) == 1
 
     def test_create_with_parent(self, tmp_path: Path) -> None:
-        """Test creating an issue with a parent (subtask)."""
+        """Test creating an issue with a parent (child issue)."""
         dogcats_dir = tmp_path / ".dogcats"
         runner.invoke(
             app,
@@ -819,7 +819,7 @@ class TestCLICreate:
         parent_id = parent_data["id"]
         parent_full_id = f"{parent_data['namespace']}-{parent_id}"
 
-        # Create subtask with parent
+        # Create child issue with parent
         result = runner.invoke(
             app,
             [
@@ -865,7 +865,7 @@ class TestCLICreate:
         parent_namespace = parent_data["namespace"]  # e.g., "dc"
         parent_full_id = f"{parent_namespace}-{parent_hash}"
 
-        # Create subtask with partial (hash-only) parent ID
+        # Create child issue with partial (hash-only) parent ID
         result = runner.invoke(
             app,
             [
@@ -945,7 +945,7 @@ class TestCLICreate:
                 "create",
                 "Explicit owner test",
                 "--owner",
-                "explicit@test.com",
+                "explicit@example.com",
                 "--json",
                 "--dogcats-dir",
                 str(dogcats_dir),
@@ -953,7 +953,7 @@ class TestCLICreate:
         )
         assert result.exit_code == 0
         data = json.loads(result.stdout)
-        assert data["owner"] == "explicit@test.com"
+        assert data["owner"] == "explicit@example.com"
         # created_by should still be auto-populated
         assert data["created_by"] is not None
 
@@ -1357,7 +1357,7 @@ class TestCreateStatusValidation:
         tmp_path: Path,
         status: str,
     ) -> None:
-        """Every value the help and completion offer still round-trips."""
+        """Every value in the help text and the completions still round-trips."""
         from dogcat.storage import JSONLStorage
 
         dogcats_dir = tmp_path / ".dogcats"
@@ -1382,7 +1382,7 @@ class TestCreateStatusValidation:
         assert stored.status.value == status
 
     def test_status_completion_omits_sentinels(self) -> None:
-        """Completion, help text and parser have to offer the same set."""
+        """Completions, help text and parser must have the same set of values."""
         from dogcat.cli._completions import complete_statuses
 
         offered = {value for value, _help in complete_statuses("")}

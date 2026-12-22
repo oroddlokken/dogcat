@@ -93,18 +93,18 @@ def make_issue_label(
     """Build a Rich Text label for an issue.
 
     Matches the CLI ``dcat list`` format:
-    ``emoji [priority] id: title [type] [labels] [manual]``
+    ``symbol [priority] id: title [type] [labels] [manual]``
     """
     type_text = field_text(issue.issue_type)
     type_color = TYPE_COLORS.get(type_text, "white")
-    # The model says int, but a malformed record can carry anything.
+    # The model says int, but a malformed record can contain a value of any type.
     priority = cast("object", issue.priority)
     priority_color = (
         PRIORITY_COLORS.get(priority, "white") if isinstance(priority, int) else "white"
     )
 
-    # Shared glyph rule (blocked override, exempting advanced statuses). A
-    # status this reader cannot model must not take the whole row down.
+    # Shared symbol rule (blocked override, exempting advanced statuses). A status this
+    # reader cannot model must not stop the whole row from rendering.
     try:
         status_emoji, color_key = resolve_status_glyph(issue, blocked_ids)
     except (AttributeError, KeyError, TypeError):
@@ -152,10 +152,10 @@ class MountSafeSelect(Select[Any]):
 def field_text(value: object) -> str:
     """Render an enum-or-raw field value as the string a user should see.
 
-    A record written by a newer dcat can carry a status or type this reader
-    does not model. Depending on the loader that arrives as the ``UNKNOWN``
-    sentinel or as the raw string, and the TUI shows either instead of
-    crashing on ``.value`` (dogcat-6912).
+    A record written by a newer dcat can have a status or type this reader does not
+    model. Depending on the loader that arrives as the ``UNKNOWN`` sentinel or as the
+    raw string, and the TUI shows either instead of crashing on ``.value``
+    (dogcat-6912).
     """
     if isinstance(value, Enum):
         return str(value.value)
@@ -180,10 +180,9 @@ def select_options_with_current(
     """Return ``(options, value)`` for a Select that must show *current*.
 
     ``Select`` raises when its value is not among its options, so an unknown
-    status/type or an out-of-range priority crashed the detail panel. The
-    raw value is appended as an extra, clearly marked option instead; saving
-    without touching the field leaves it untouched because the diff sees no
-    change (dogcat-6912).
+    status/type or an out-of-range priority crashed the detail panel. The raw value is
+    appended as an extra, clearly marked option instead; saving without touching the
+    field leaves it untouched because the diff finds no change (dogcat-6912).
     """
     value: Any = current.value if isinstance(current, Enum) else current
     known = [opt_value for _label, opt_value in options]

@@ -3,9 +3,9 @@
 :func:`partition_archivable` decides which of a candidate set may move. It
 reads the issue graph through the :class:`ArchiveQueries` protocol (satisfied by
 ``JSONLStorage``) so it can be exercised against a lightweight fake with no real
-store or file lock. The lock-holding ``archive()`` orchestration and the
-in-memory state mutation in ``remove_archived`` stay on the storage class —
-they own the lock and the index bookkeeping.
+store or advisory lock. The lock-holding ``archive()`` orchestration and the in-memory
+state mutation in ``remove_archived`` are in the storage class, which takes the lock and
+updates the indexes.
 """
 
 from __future__ import annotations

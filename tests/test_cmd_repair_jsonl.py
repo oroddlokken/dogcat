@@ -40,7 +40,7 @@ class TestRepairJsonl:
         assert "No malformed JSONL lines found" in result.stdout
 
     def test_dry_run_reports_without_modifying(self, tmp_path: Path) -> None:
-        """Dry-run lists bad lines but does not modify any file."""
+        """Dry-run lists malformed lines but does not modify any file."""
         dogcats_dir = _init(tmp_path)
         issues_path = dogcats_dir / "issues.jsonl"
         valid = _valid_issue_line()
@@ -57,7 +57,7 @@ class TestRepairJsonl:
         assert "GARBAGE" in issues_path.read_text()
 
     def test_repair_writes_sidecar_and_compacts(self, tmp_path: Path) -> None:
-        """Repair moves bad lines to a sidecar and compacts the source file."""
+        """Repair moves malformed lines to a sidecar and compacts the source file."""
         dogcats_dir = _init(tmp_path)
         issues_path = dogcats_dir / "issues.jsonl"
         valid_a = _valid_issue_line("aaa", "A")
@@ -112,7 +112,7 @@ class TestRepairJsonl:
         assert data["issues"]["lineno"] == [2]
         assert data["issues"]["sidecar"] is not None
 
-    def test_doctor_surfaces_bad_line_count(self, tmp_path: Path) -> None:
+    def test_doctor_prints_malformed_line_count(self, tmp_path: Path) -> None:
         """Doctor's issues_jsonl check fails and recommends repair-jsonl."""
         dogcats_dir = _init(tmp_path)
         issues_path = dogcats_dir / "issues.jsonl"
@@ -129,9 +129,9 @@ class TestRepairJsonl:
         assert "repair-jsonl" in issues_check["fix"]
 
     def test_unknown_record_type_is_not_quarantined(self, tmp_path: Path) -> None:
-        """A kind from a newer dcat is not damage, so repair leaves it alone.
+        """A record type from a newer dcat is not damage, so repair leaves it alone.
 
-        It used to count as a bad line: repair copied it to the ``.bad``
+        It used to count as a malformed line: repair copied it to the ``.bad``
         sidecar and compacted it out of the store, which is a deletion the
         user never asked for (dogcat-68ij).
         """

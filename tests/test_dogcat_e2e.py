@@ -170,7 +170,7 @@ class TestCompleteWorkflow:
         )
         feature_result.stdout.split(": ")[0].split()[-1]
 
-        # Create sub-tasks
+        # Create child issues
         subtask1_result = runner.invoke(
             app,
             [
@@ -201,7 +201,7 @@ class TestCompleteWorkflow:
         )
         subtask2_id = subtask2_result.stdout.split(": ")[0].split()[-1]
 
-        # Create dependencies: subtasks must be done before feature
+        # Create dependencies: child issues must be done before feature
         runner.invoke(
             app,
             [
@@ -215,7 +215,7 @@ class TestCompleteWorkflow:
             ],
         )
 
-        # Check ready work - should have both subtasks as ready
+        # Check ready work - should have both child issues as ready
         storage = JSONLStorage(f"{dogcats_dir}/issues.jsonl")
         ready = get_ready_work(storage)
         ready_ids = {i.full_id for i in ready}
@@ -223,13 +223,13 @@ class TestCompleteWorkflow:
         assert subtask1_id in ready_ids
         assert subtask2_id in ready_ids
 
-        # Complete first subtask
+        # Complete first child issue
         runner.invoke(
             app,
             ["close", subtask1_id, "--dogcats-dir", str(dogcats_dir)],
         )
 
-        # Second subtask should still be ready
+        # Second child issue should still be ready
         ready = get_ready_work(storage)
         ready_ids = {i.full_id for i in ready}
         assert subtask2_id in ready_ids
@@ -427,7 +427,7 @@ class TestDataPersistence:
     """Test that data persists correctly."""
 
     def test_data_survives_restart(self, tmp_path: Path) -> None:
-        """Test that issues survive storage restart."""
+        """Test that issues are still in the store after the store is reopened."""
         dogcats_dir = tmp_path / ".dogcats"
 
         runner.invoke(

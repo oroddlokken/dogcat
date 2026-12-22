@@ -1,4 +1,4 @@
-"""Tests for Dogcat CLI commands."""
+"""Tests for dcat CLI commands."""
 
 import json
 from pathlib import Path
@@ -378,7 +378,7 @@ class TestConfigLocal:
             ["config", "set", "inbox_remote", "~/git/inbox"],
         )
         assert result.exit_code == 0
-        assert "machine-specific" in result.stdout
+        assert "local config setting" in result.stdout
         assert "(local)" in result.stdout
 
         from dogcat.config import load_local_config
@@ -564,7 +564,7 @@ class TestConfigKeys:
     ) -> None:
         """Each declared bool default must match what an unset store resolves to.
 
-        `dcat config keys` states the default for an operator reading a
+        `dcat config keys` states the default for a user reading a
         table; `dcat config get` now reports the same value for an unset key
         (dogcat-1w21, dogcat-4uy5), so a wrong row here is wrong twice. The
         allow_creating_namespaces row printed `true` while every consumer
@@ -602,7 +602,7 @@ class TestConfigKeys:
         ):
             assert _KNOWN_KEYS[key]["unset_value"] is _KNOWN_KEYS[key]["default"]
 
-        # And the value actually rendered to the operator.
+        # And the value actually rendered to the user.
         result = runner.invoke(app, ["config", "keys", "--json"])
         assert result.exit_code == 0
         assert (
@@ -616,11 +616,11 @@ class TestConfigKeys:
     ) -> None:
         """A new key must state its unset resolution, in one of three ways.
 
-        `dcat config get` reads `unset_value` / `unset_computed` and falls
-        back to "no value" when neither is present — silently, so a key
-        added without either would report nothing and look broken rather
-        than fail. `default` must not be reused for this: it is table prose
-        ("auto-detected"), which is the bug dogcat-4uy5 fixed.
+        `dcat config get` reads `unset_value` / `unset_computed` and reports "no value"
+        when neither is present, without an error about the missing declaration, so a
+        key added without either would report nothing and look broken rather than fail.
+        `default` must not be reused for this: it is table prose ("auto-detected"),
+        which is the bug dogcat-4uy5 fixed.
         """
         from dogcat.cli._cmd_config import _KNOWN_KEYS, _UNSET_RESOLVERS
 
@@ -663,7 +663,7 @@ class TestConfigKeys:
 
 
 class TestConfigGlobalFlag:
-    """`dcat config --global` writes to the user-global config file."""
+    """`dcat config --global` writes to the global config file."""
 
     def test_set_global_writes_xdg_file(
         self,
@@ -833,7 +833,7 @@ class TestConfigGlobalFlag:
         tmp_path: Path,
         monkeypatch: pytest.MonkeyPatch,
     ) -> None:
-        """Keys in the global file that the runtime never reads stay hidden."""
+        """Keys in the global file that the runtime never reads are not listed."""
         from dogcat.global_config import get_global_config_path
 
         monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "xdg"))
@@ -939,7 +939,7 @@ class TestConfigGetUnsetKnownKey:
     def test_unknown_key_still_errors(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        """A typo must not silently succeed."""
+        """A misspelled key must exit non-zero."""
         monkeypatch.chdir(tmp_path)
         _init_with_namespace(tmp_path / ".dogcats", "proj")
 
@@ -949,7 +949,7 @@ class TestConfigGetUnsetKnownKey:
     def test_unknown_key_still_errors_with_json(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        """The unknown-key error survives --json, which reshapes stderr."""
+        """With --json the unknown-key error is a JSON object on stderr."""
         monkeypatch.chdir(tmp_path)
         _init_with_namespace(tmp_path / ".dogcats", "proj")
 
@@ -984,10 +984,10 @@ class TestConfigGetUnsetKnownKey:
         assert "auto-detected" not in result.stdout
         assert "unset" in result.stderr
 
-    def test_unset_namespace_json_carries_the_resolved_namespace(
+    def test_unset_namespace_json_contains_the_resolved_namespace(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        """The same value reaches --json, under the shared shape."""
+        """The same value is printed with --json, under the shared shape."""
         project = tmp_path / "myproject"
         project.mkdir()
         dogcats_dir = project / ".dogcats"
@@ -1110,12 +1110,12 @@ class TestConfigGetGlobalKeys:
     def test_global_default_storage_is_reported_by_the_repo_path(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        """`default_storage` lives only in the global file; read it there.
+        """`default_storage` is stored only in the global file; read it there.
 
-        `load_config` never opens the global file, so `key not in config`
-        was always true and a global value steering storage resolution for
-        every repo on the machine reported "(unset)" — the opposite of the
-        truth. (dogcat-4uy5)
+        `load_config` never opens the global file, so `key not in config` was always
+        true and `dcat config get` printed "(unset)" for a global value that is used to
+        find the store in every repo on the machine — the opposite of the truth.
+        (dogcat-4uy5)
         """
         monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "xdg"))
         shared = tmp_path / "shared" / ".dogcats"
@@ -1143,10 +1143,10 @@ class TestConfigGetGlobalKeys:
             "set": True,
         }
 
-    def test_repo_value_wins_over_global_for_a_shared_key(
+    def test_repo_value_takes_precedence_over_global_for_a_shared_key(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        """Repo config beats the global file, as `dcat config list` merges it."""
+        """Repo config takes precedence over global config, as in `config list`."""
         monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "xdg"))
         repo = tmp_path / "repo"
         dogcats_dir = repo / ".dogcats"
@@ -1184,7 +1184,7 @@ class TestConfigGetGlobalKeys:
     def test_global_path_still_errors_on_an_unknown_key(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        """The known/unknown split holds on `--global` too."""
+        """`--global` also exits 0 for a known key and 1 for an unknown one."""
         monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "xdg"))
         repo = tmp_path / "repo"
         _init_with_namespace(repo / ".dogcats", "proj")

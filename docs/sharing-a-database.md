@@ -1,10 +1,11 @@
-# Sharing a dogcat database between multiple repos
+# Sharing a dogcat store between multiple repos
 
-This guide covers the two shared-store setups: machine-wide via global config, or per-repo via `.dogcatrc`. The two can coexist. The third setup, a repo's own local `.dogcats/`, is the default and needs no configuration.
+This guide covers the two shared-store setups: a global default store set in the global config, or a per-repo `.dogcatrc`. The two can coexist. The third setup, a repo's own local `.dogcats/`, is the default and needs no configuration.
 
 ## Quick start (recommended): global config
 
-If you want every new repo on the machine to use the same shared store automatically, set the user-global config once:
+If you want every new repo on the machine to use the same shared store automatically, set the global default store
+once in the global config:
 
 ```bash
 dcat config set --global default_storage /path/to/shared/.dogcats
@@ -12,16 +13,16 @@ dcat config set --global default_storage /path/to/shared/.dogcats
 
 After that, every repo without its own `.dogcats/` or `.dogcatrc` resolves to the shared store. Namespace is derived from the repo directory name, e.g. `~/dev/læring/` → `laering` (see [Config precedence](#config-precedence) for the exact rule). No per-repo `.dogcatrc` or `config.local.toml` needed.
 
-The config lives at `$XDG_CONFIG_HOME/dogcat/config.toml` (or `~/.config/dogcat/config.toml`).
+The config is stored in `$XDG_CONFIG_HOME/dogcat/config.toml` (or `~/.config/dogcat/config.toml`).
 
-**Agents:** `--global` writes to the user's home directory, not the repo, and changes storage resolution for every repo on the machine that has no `.dogcats/` or `.dogcatrc`. Show the user the current value with `dcat config get --global default_storage` and get confirmation before writing it. The same applies to `dcat init` and `dcat init --use-existing-folder` below: both create files in whatever directory you are standing in, so ask the user to run them rather than running them to try something out.
+**Agents:** `--global` writes to the user's home directory, not the repo, and changes which store dcat uses in every repo on the machine that has no `.dogcats/` or `.dogcatrc`. Show the user the current value with `dcat config get --global default_storage` and get confirmation before writing it. The same applies to `dcat init` and `dcat init --use-existing-folder` below: both create files in whatever directory you are standing in, so ask the user to run them rather than running them to try something out.
 
-The `.dogcatrc` / `config.local.toml` setup below is still supported. Use it when you want a specific repo to opt into a different namespace, or to share between just a few repos rather than machine-wide.
+The `.dogcatrc` / `config.local.toml` setup below is still supported. Use it when you want a specific repo to opt into a different namespace, or to share between just a few repos rather than between all of them.
 
 ## Example layout (per-repo setup)
 
 ```
-~/dev/issues/              # shared store lives here
+~/dev/issues/              # contains the shared store
   .dogcats/
     issues.jsonl           # single source of truth
     config.toml            # shared config (namespace = "issues")
@@ -51,9 +52,9 @@ cd ~/dev/issues
 dcat init --namespace issues
 ```
 
-### 2. Link each repo
+### 2. Point each repo at the shared store
 
-In each app repo, link to the shared store:
+In each app repo, write a `.dogcatrc` that points to the shared store:
 
 ```bash
 cd ~/dev/backend-app
@@ -77,7 +78,7 @@ cd ~/dev/infrastructure
 dcat config set namespace infra --local
 ```
 
-The `--local` flag saves to a repo-local `config.local.toml` (inside `.dogcats/` next to your `.dogcatrc`), so each repo keeps its own defaults without affecting the others.
+The `--local` flag saves to the local config, `config.local.toml` (inside `.dogcats/` next to your `.dogcatrc`), so each repo keeps its own defaults without affecting the others.
 
 ### 4. Filter visibility per repo (optional)
 
@@ -104,11 +105,11 @@ Add to each repo's `.gitignore`:
 .dogcats/config.local.toml
 ```
 
-Commit `.dogcatrc` so every clone resolves to the same shared store, and write a path relative to the repo — `parse_dogcatrc` resolves a relative path against the `.dogcatrc` directory, while the absolute `~/dev/...` paths shown above only work on the machine that created them. Keep `config.local.toml` out of git: it holds per-checkout namespace and visibility choices, and committing it forces one developer's view onto everyone else.
+Commit `.dogcatrc` so every clone resolves to the same shared store, and write a path relative to the repo — `parse_dogcatrc` resolves a relative path against the `.dogcatrc` directory, while the absolute `~/dev/...` paths shown above only work on the machine that created them. Keep `config.local.toml` out of git: it contains this checkout's namespace and visibility choices, and committing it applies one developer's choices to everyone else's checkout.
 
 ## Migrating existing repos
 
-No command merges an existing per-repo store into a shared one. Leave existing repos on their own `.dogcats/` store: a local store wins over the global fallback, so they keep working unchanged while the shared store grows from new repos. To move issues across anyway, read the old store with `dcat export` and re-create each issue in the shared store with `dcat create --namespace <ns>`. Every write goes through the CLI (see AGENTS.md, "Store safety") — a hand-concatenated `issues.jsonl` produces IDs and event ordering the merge driver cannot reconcile.
+No command merges an existing per-repo store into a shared one. Leave existing repos on their own `.dogcats/` store: a local store takes precedence over the global default store, so they keep working unchanged while new repos add issues to the shared store. To move issues across anyway, read the old store with `dcat export` and re-create each issue in the shared store with `dcat create --namespace <ns>`. Make every write through the CLI (see AGENTS.md, "Store safety"): a hand-concatenated `issues.jsonl` can have duplicate IDs and events out of order, which the merge driver cannot resolve.
 
 ## Cross-repo issue creation
 
@@ -128,21 +129,21 @@ The issue gets a `frontend-xxxx` ID and shows up in the frontend repo's default 
 
 ## Config precedence
 
-dogcat resolves the storage directory in this order (first match wins):
+dcat looks for the store directory in this order and uses the first match:
 
-1. **Walk up from the cwd, checking `.dogcatrc` before `.dogcats/` at each level.** The cwd is just the first level of that walk, not a separate step: a `.dogcatrc` in the current directory beats a `.dogcats/` in the same directory. That ordering is deliberate — a repo wired to a shared store keeps a local `.dogcats/` holding only `config.local.toml`, so preferring the directory would silently strand it on an empty store. The walk is what makes `dcat` work from a subdirectory of a repo. It stops at `get_rc_walkup_boundary` (git toplevel, else `$HOME`) rather than at the filesystem root, and it refuses a `.dogcatrc` whose target is owned by another user. Both of those guards have an environment escape hatch — see the table below.
+1. **Walk up from the cwd, checking `.dogcatrc` before `.dogcats/` at each level.** The cwd is just the first level of that walk, not a separate step: a `.dogcatrc` in the current directory takes precedence over a `.dogcats/` in the same directory. That ordering is deliberate — a repo that uses a shared store has a local `.dogcats/` containing only `config.local.toml`, so preferring the directory would make dcat use an empty store without printing an error. The walk is what makes `dcat` work from a subdirectory of a repo. It stops at `get_rc_walkup_boundary` (git toplevel, else `$HOME`) rather than at the filesystem root, and it refuses a `.dogcatrc` whose target is owned by another user. Both of those guards have an environment escape hatch — see the table below.
 2. **The main worktree's `.dogcats/`**, when the cwd is inside a linked git worktree. `git rev-parse --git-common-dir` resolves the main worktree root and `.dogcats/` there is used if present.
-3. **Global `default_storage`** from `$XDG_CONFIG_HOME/dogcat/config.toml` (default `~/.config/dogcat/config.toml`), tried only after both of the above come up empty.
+3. **Global `default_storage`** from `$XDG_CONFIG_HOME/dogcat/config.toml` (default `~/.config/dogcat/config.toml`), tried only when neither of the above finds a store.
 
-Within the chosen storage directory, config is merged in this order (later wins):
+For the chosen store, config is merged in this order (a later file overrides an earlier one):
 
 1. **Shared `config.toml`** in the shared `.dogcats/` directory
 2. **Shared `config.local.toml`** in the shared `.dogcats/` directory
-3. **Repo-local `config.local.toml`** in `.dogcats/` next to the repo's `.dogcatrc` (when using `.dogcatrc` setup)
+3. **The repo's `config.local.toml`** in `.dogcats/` next to the repo's `.dogcatrc` (when using `.dogcatrc` setup)
 
-Repo-local settings (namespace, visible_namespaces) always take precedence.
+Settings in the repo's `config.local.toml` (namespace, visible_namespaces) always take precedence.
 
-When storage resolves via the global fallback (no local `.dogcats/`, no `.dogcatrc`), the namespace is the slug of the git repo-root directory name when the cwd is inside a repo (so `myrepo/src/` yields `myrepo`, never `src`), or the slug of the cwd folder name when outside any repo — falling back to the shared store's `config.toml` namespace when that name isn't sluggable. Repos that reach the same store through a `.dogcatrc` — or the store's own home directory — are *not* in fallback mode and use the normal config chain above. dcat prints a one-time notice on stderr whenever the global fallback is used, so writes to the shared store are never silent.
+When dcat uses the global default store (no local `.dogcats/`, no `.dogcatrc`), the namespace is the slug of the git repo-root directory name when the cwd is inside a repo (so `myrepo/src/` yields `myrepo`, never `src`), or the slug of the cwd folder name when outside any repo — falling back to the shared store's `config.toml` namespace when that name isn't sluggable. Repos that reach the same store through a `.dogcatrc` — or the store's own home directory — do *not* count as using the global default store: they use the normal config chain above. dcat prints a one-time notice on stderr whenever the global default store is used, so a command that writes to the shared store this way always names that store.
 
 The global config accepts `default_storage`, `visible_namespaces`, and the global-only `pre_write_hook`. See [write hooks](write-hooks.md) for its security and scope. `dcat config set --global` rejects other keys.
 
@@ -152,7 +153,7 @@ Four variables change store behaviour with nothing in `config.toml` to show for 
 
 | Env var | Default | Effect |
 | --- | --- | --- |
-| `DCAT_UNSAFE_CROSS_USER=1` | unset | Accept a `.dogcatrc` whose target is owned by another user. Intended for shared CI, where the ownership check has no signal. |
-| `DCAT_RC_WALKUP_UNRESTRICTED=1` | unset | Drop the `get_rc_walkup_boundary` limit and walk to the filesystem root, so any ancestor `.dogcatrc` — including a planted `/tmp/.dogcatrc` — can re-root the store. |
+| `DCAT_UNSAFE_CROSS_USER=1` | unset | Accept a `.dogcatrc` whose target is owned by another user. Intended for shared CI, where the ownership check does not tell you anything useful. |
+| `DCAT_RC_WALKUP_UNRESTRICTED=1` | unset | Drop the `get_rc_walkup_boundary` limit and walk to the filesystem root, so any ancestor `.dogcatrc` — including a planted `/tmp/.dogcatrc` — can change which store dcat uses. |
 | `DCAT_LOCK_TIMEOUT_SECS` | `30` | How long a write waits for the advisory lock. Raise it for a store on slow shared storage. |
 | `DCAT_GIT_TIMEOUT_SECS` | `10` | Per-`git`-subprocess timeout. Raise it when a stalled NFS `$HOME` or credential helper makes git calls hang. |

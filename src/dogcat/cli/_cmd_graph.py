@@ -150,8 +150,8 @@ def _render_graph(
             continue
         _walk(root.full_id, "", "")
 
-    # Issues on a cycle (parent loop or blocking cycle) are never roots, and
-    # no walk from a root reaches them, so start a walk from each one left.
+    # Issues in a cycle (parent cycle or dependency cycle) are never roots, and no walk
+    # from a root reaches them, so start a walk from each one left.
     for issue in sorted(issues, key=lambda i: (i.priority, i.full_id)):
         if issue.full_id not in visited:
             _walk(issue.full_id, "", "")
@@ -213,12 +213,12 @@ def register(app: typer.Typer) -> None:
         agent_only: bool = typer.Option(
             False,
             "--agent-only",
-            help="Only show issues available for agents",
+            help="Exclude manual issues",
         ),
         json_output: JsonOpt = False,
         dogcats_dir: DogcatsDirOpt = ".dogcats",
     ) -> None:
-        """Show dependency graph as an ASCII diagram."""
+        """Show dependencies and parent-child relationships as a text diagram."""
         set_json(json_output)
         try:
             from dogcat.models import Status, issue_to_dict

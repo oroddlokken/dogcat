@@ -25,14 +25,14 @@ from ._list_options import (
 def _reserve_archive_path(archive_dir: Path, stem: str) -> Path:
     """Claim an unused ``<stem>.jsonl`` in ``archive_dir``, suffixing ``-2``, ``-3`` on.
 
-    ``stem`` carries a timestamp with second resolution, so two archive runs
-    inside one second land on the same name. The writers below replace the
-    destination rather than appending to it, so the second run would drop the
-    first run's records from the archive after they had already left
-    ``issues.jsonl`` — unrecoverable (dogcat-4vfu).
+    ``stem`` contains a timestamp with second resolution, so two archive runs inside one
+    second get the same name. The writers below replace the destination rather than
+    appending to it, so the second run would drop the first run's records from the
+    archive after they had already been removed from ``issues.jsonl`` —
+    unrecoverable (dogcat-4vfu).
 
     The candidate is created with ``O_EXCL`` so two concurrent processes cannot
-    both claim one name; the storage lock does not cover this choice. That
+    both claim one name; the advisory lock does not cover this choice. That
     leaves a zero-byte file behind when the run turns out to write nothing, so
     callers pair this with :func:`_discard_empty_archive`.
     """
@@ -161,7 +161,7 @@ def register(app: typer.Typer) -> None:
     ) -> None:
         """Archive closed issues to reduce startup load.
 
-        Moves closed issues from the main storage file to an archive file
+        Moves closed issues from issues.jsonl to an archive file
         at .dogcats/archive/closed-<timestamp>.jsonl.
 
         Issues are NOT archived if:

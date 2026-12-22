@@ -79,7 +79,7 @@ class TestCLIRandom:
 
         assert rand_data == show_data
 
-    def test_random_honors_label_filter(self, tmp_path: Path) -> None:
+    def test_random_applies_label_filter(self, tmp_path: Path) -> None:
         """`--label` restricts the candidate set."""
         dogcats_dir = _init(tmp_path)
         wanted_ids = {
@@ -105,7 +105,7 @@ class TestCLIRandom:
             full_id = f"{data['namespace']}-{data['id']}"
             assert full_id in wanted_ids
 
-    def test_random_honors_closed_filter(self, tmp_path: Path) -> None:
+    def test_random_applies_closed_filter(self, tmp_path: Path) -> None:
         """Default excludes closed; `--closed` restricts to closed."""
         dogcats_dir = _init(tmp_path)
         open_id = _create(dogcats_dir, "Open one")

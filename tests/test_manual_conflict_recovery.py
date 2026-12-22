@@ -161,7 +161,7 @@ class TestManualConflictRecovery:
     def test_invalid_jsonl_doctor_detection(self, git_repo: GitRepo) -> None:
         """User produces invalid JSONL during manual edit.
 
-        Doctor should report bad line numbers without crashing.
+        Doctor should report malformed line numbers without crashing.
         """
         repo = git_repo
 

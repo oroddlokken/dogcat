@@ -21,8 +21,8 @@ if TYPE_CHECKING:
 class IssueIndexes:
     """Bundle of dict indexes for fast issue/dep/link lookups.
 
-    All five maps are owned together because they're rebuilt as a unit and
-    storage code needs them in lockstep.
+    All five maps are kept in one class because they are rebuilt as a unit and storage
+    code needs them to agree with each other.
     """
 
     deps_by_issue: dict[str, list[Dependency]] = field(
@@ -50,12 +50,12 @@ def rebuild_indexes(
     """Compute a fresh :class:`IssueIndexes` from the given source lists.
 
     Args:
-        issues: ``(full_id, parent)`` pairs — only these two fields feed the
-            indexes, and taking pairs instead of Issue objects lets the
-            store's lazy map rebuild without materializing
-            every record (see ``LazyIssueMap.iter_id_parent``).
-        dependencies: Current dependency edges.
-        links: Current link edges.
+        issues: ``(full_id, parent)`` pairs — the indexes are built from only these two
+            fields, and taking pairs instead of Issue objects lets the store's lazy map
+            rebuild without materializing every record (see
+            ``LazyIssueMap.iter_id_parent``).
+        dependencies: Current dependencies.
+        links: Current links.
     """
     indexes = IssueIndexes()
     for dep in dependencies:

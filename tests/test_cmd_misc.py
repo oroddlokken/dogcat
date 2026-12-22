@@ -1,4 +1,4 @@
-"""Tests for Dogcat CLI commands."""
+"""Tests for dcat CLI commands."""
 
 import json
 from pathlib import Path
@@ -237,7 +237,7 @@ class TestCLIGuide:
 
         Regression for dogcat-2wdg: the guide listed ``dcat ip <id>`` and
         ``dcat ir <id>`` as status setters, but ``ip``/``ir`` are list
-        shortcuts whose positional argument is an integer limit.
+        aliases whose positional argument is an integer limit.
         """
         import shlex
 
@@ -337,11 +337,11 @@ class TestCLICommandAliases:
     def test_alias_preserves_short_flag_of_shared_option(self, tmp_path: Path) -> None:
         """A _make_alias clone keeps the shared option's custom short flag.
 
-        Regression: the list-view filter options are declared once via the
-        shared Annotated aliases in cli/_list_options; the ``typer.Option``
-        metadata (flags, help, completion) lives in the annotation, so the
-        alias cloner must resolve annotations (eval_str) or the ``-t`` short
-        flag is lost and Typer regenerates a plain ``--issue-type``. (dogcat-5bhv)
+        Regression: the list-view filter options are declared once via the shared
+        Annotated aliases in cli/_list_options; the ``typer.Option`` metadata (flags,
+        help, completion) is in the annotation, so the alias cloner must resolve
+        annotations (eval_str) or the ``-t`` short flag is lost and Typer regenerates a
+        plain ``--issue-type``. (dogcat-5bhv)
         """
         dogcats_dir = tmp_path / ".dogcats"
         runner.invoke(app, ["init", "--dogcats-dir", str(dogcats_dir)])
@@ -369,7 +369,7 @@ class TestCLICommandAliases:
         assert "Feat issue" not in result.stdout
 
     def test_shared_option_short_flags_on_direct_command(self, tmp_path: Path) -> None:
-        """The workflow list commands expose the shared options' short flags."""
+        """The workflow list commands have the shared options' short flags."""
         dogcats_dir = tmp_path / ".dogcats"
         runner.invoke(app, ["init", "--dogcats-dir", str(dogcats_dir)])
         runner.invoke(

@@ -181,7 +181,7 @@ _R = TypeVar("_R")
 # the default-branch memo before taking the lock. Covers any one mutation's
 # payload short of a mass rename; a larger one runs the git check under the
 # lock, once per instance, rather than skip compaction.
-_BRANCH_WARM_SLACK = 64
+_BRANCH_CHECK_MARGIN_LINES = 64
 if TYPE_CHECKING:
     _P = ParamSpec("_P")
 
@@ -191,9 +191,9 @@ def _mutating(
 ) -> Callable[Concatenate[JSONLStorage, _P], _R]:
     """Run a storage method as one :meth:`JSONLStorage._mutation`.
 
-    The method's reads (resolve, existence and tombstone checks, cycle and
-    parent-loop walks) and its append then all happen under the lock against
-    current file state.
+    The method's reads (resolve, existence and tombstone checks, dependency-cycle and
+    parent-cycle walks) and its append then all happen under the lock against current
+    file state.
     """
 
     @functools.wraps(method)
@@ -207,8 +207,8 @@ def _mutating(
 def _is_id_collision(data: dict[str, Any], created_at_by_id: dict[str, str]) -> bool:
     """Report whether ``data`` shares a full_id but not a ``created_at``.
 
-    Last-write-wins replay collapses such a pair into one entry, hiding a
-    hash collision (or a hand-edit / merge that duplicated an id). The id is
+    Replay, which keeps the last record for an id, collapses such a pair into one entry,
+    hiding a hash collision (or a hand-edit / merge that duplicated an id). The id is
     composed from the raw ``namespace``/``id`` fields rather than from
     :func:`precheck_issue_record`, because the verdict must not depend on the
     record being well-formed enough to materialize. Runs before the precheck
@@ -251,10 +251,10 @@ class JSONLStorage(EventEmitterMixin):
         self._dependencies: list[Dependency] = []
         self._links: list[Link] = []
         # Records whose record_type is set to something this dcat does not
-        # model — a kind written by a newer release. Held as raw dicts and
-        # re-emitted by every whole-file rewrite; nothing else reads them.
-        # They are NOT _bad_lines: those are unparseable input, and landing
-        # there is what used to delete these on the next write (dogcat-68ij).
+        # model — a record type written by a newer release. Kept as raw dicts and
+        # re-emitted by every whole-file rewrite; nothing else reads them. They are NOT
+        # _bad_lines: those are malformed lines, and being recorded there is what used
+        # to delete these on the next write (dogcat-68ij).
         self._preserved: list[dict[str, Any]] = []
         # Indexes for O(1) dependency/link lookups
         self._deps_by_issue: dict[str, list[Dependency]] = {}
@@ -278,27 +278,26 @@ class JSONLStorage(EventEmitterMixin):
         elif not self.dogcats_dir.exists():
             msg = (
                 f"Directory '{self.dogcats_dir}' does not exist. "
-                f"Run 'dcat init' first to initialize the repository."
+                f"Run 'dcat init' first to create the store."
             )
             raise ValueError(
                 msg,
             )
 
         self._lock_path = self.dogcats_dir / LOCK_FILENAME
-        self._needs_compaction = False  # Set when corrupt last line is skipped
-        # Bad lines skipped during _load() — preserved (with line number and
-        # reason) so doctor can surface a count and ``dcat repair-jsonl``
-        # can copy them to a sidecar file before compaction drops them.
+        self._needs_compaction = False  # Set when malformed last line is skipped
+        # Malformed lines skipped during _load() — preserved (with line number and
+        # reason) so doctor can report a count and ``dcat repair-jsonl`` can copy them
+        # to a sidecar file before compaction drops them.
         self._bad_lines: list[tuple[int, bytes, str]] = []
         # Set by _load when two issue records share a full_id but disagree on
         # created_at — the hash-collision shape check_id_uniqueness reports.
         # Derived during the load pass so doctor doesn't re-parse the file.
         self._id_collision = False
-        # Fingerprint (see _current_stat) of the file as this instance last
-        # saw it: set by _load, and moved forward after each of our own writes
-        # made from up-to-date memory. A mismatch means another process wrote
-        # since, so _mutation reloads before computing a write, and
-        # check_id_uniqueness re-reads before answering.
+        # Fingerprint (see _current_stat) of the file as this instance last read it: set
+        # by _load, and moved forward after each of our own writes made from up-to-date
+        # memory. A mismatch means another process wrote since, so _mutation reloads
+        # before computing a write, and check_id_uniqueness re-reads before answering.
         self._load_stat: tuple[int, int, int] | None = None
         # Depth of _locked() nesting: the advisory lock is not re-entrant
         # (each acquire opens a fresh fd), so only the outermost level takes it.
@@ -322,19 +321,19 @@ class JSONLStorage(EventEmitterMixin):
         """Load issues from JSONL file into memory.
 
         Replays the append-only log: later issue records override earlier ones
-        (last-write-wins by ID).  Dependency and link records may carry an
+        (the last record for an ID is kept).  Dependency and link records may have an
         ``"op"`` field (``"add"`` or ``"remove"``); the default is ``"add"``
         for backwards compatibility with files written before append-only mode.
 
         Malformed lines (any position) are logged as warnings and skipped so
         the CLI keeps working after a crash, disk-full, or partial write.
-        Skipped lines are recorded on ``self._bad_lines`` so doctor can
-        surface the count and ``dcat repair-jsonl`` can preserve them
-        in a ``.bad`` sidecar before compaction drops them.
+        Skipped lines are recorded on ``self._bad_lines`` so doctor can report the count
+        and ``dcat repair-jsonl`` can preserve them in a ``.bad`` sidecar before
+        compaction drops them.
 
-        A record carrying a ``record_type`` this dcat does not model goes to
-        ``self._preserved`` instead — it is well-formed JSON we simply cannot
-        interpret, so it is neither parsed nor treated as damage.
+        A record with a ``record_type`` this dcat does not model goes to
+        ``self._preserved`` instead — it is well-formed JSON we simply cannot interpret,
+        so it is neither parsed nor treated as damage.
 
         Args:
             collect_event_issue_ids: Gather the ``issue_id`` of every event
@@ -343,10 +342,9 @@ class JSONLStorage(EventEmitterMixin):
                 ``prune_tombstones`` needs it, and collecting it here saves it
                 a second full parse of the file (dogcat-3jxo).
         """
-        # Every piece of state is built in locals and swapped in at the end,
-        # so a read that fails (file briefly gone during a git checkout) or a
-        # reader on another thread never sees an emptied or half-built store
-        # (dogcat-2ag1).
+        # Every piece of state is built in locals and swapped in at the end, so a read
+        # that fails (file briefly gone during a git checkout) or a reader on another
+        # thread never reads an emptied or half-built store (dogcat-2ag1).
         issues = LazyIssueMap()
         preserved: list[dict[str, Any]] = []
         bad_lines: list[tuple[int, bytes, str]] = []
@@ -370,7 +368,7 @@ class JSONLStorage(EventEmitterMixin):
             with self.path.open("rb") as f:
                 lines = f.readlines()
         except OSError as e:
-            msg = f"Failed to read storage file: {e}"
+            msg = f"Failed to read store file: {e}"
             raise RuntimeError(msg) from e
 
         # Strip trailing empty lines so we can identify the true last line
@@ -384,16 +382,15 @@ class JSONLStorage(EventEmitterMixin):
 
             line_count += 1
 
-            # Fast path: event records are read lazily by EventLog and only
-            # skipped here, yet they make up half or more of a mature store's
-            # lines — don't pay orjson for them. The endswith
-            # guard keeps a truncated event line (crash mid-append) on the
-            # slow path so it still lands in _bad_lines / _needs_compaction.
-            # Trade-offs: event lines written with a different key order fall
-            # through to the (correct) slow path, and skipped events are
-            # excluded from the newer-version check below — acceptable, since
+            # Fast path: event records are read lazily by EventLog and only skipped
+            # here, yet they make up half or more of a mature store's lines — do not
+            # parse them with orjson. The endswith guard keeps a truncated event line
+            # (crash mid-append) on the slow path so it is still recorded in _bad_lines
+            # and sets _needs_compaction. Trade-offs: event lines written with a
+            # different key order fall through to the (correct) slow path, and skipped
+            # events are excluded from the newer-version check below — acceptable, since
             # every dcat mutation that appends an event also appends an
-            # issue/dependency/link record carrying the same dcat_version.
+            # issue/dependency/link record with the same dcat_version.
             if (
                 not collect_event_issue_ids
                 and line.startswith(EVENT_LINE_PREFIX)
@@ -422,13 +419,13 @@ class JSONLStorage(EventEmitterMixin):
                 elif rtype == "dependency":
                     parse_dependency_record(data, dep_map)
                 elif rtype == "unknown":
-                    # An explicit record_type outside the known set: a kind a
-                    # newer dcat writes. Held verbatim and re-emitted by every
-                    # rewrite. Parsing it as an issue is what used to erase it
-                    # — it fails on the missing title, lands in _bad_lines,
-                    # and the next _append compacts it away (dogcat-68ij).
-                    # A record with NO record_type is field-sniffed into
-                    # issue/dependency/link and never reaches this branch.
+                    # An explicit record_type outside the known set: a record type a
+                    # newer dcat writes. Kept verbatim and re-emitted by every rewrite.
+                    # Parsing it as an issue is what used to erase it — it fails on the
+                    # missing title, is recorded in _bad_lines, and the next _append
+                    # compacts it away (dogcat-68ij). A record with NO record_type is
+                    # field-sniffed into issue/dependency/link and never reaches this
+                    # branch.
                     preserved.append(data)
                 else:
                     # Runs before precheck_issue_record so a record that fails
@@ -436,7 +433,8 @@ class JSONLStorage(EventEmitterMixin):
                     # matching the raw scan check_id_uniqueness used to do.
                     if rtype == "issue" and _is_id_collision(data, created_at_by_id):
                         id_collision = True
-                    # Default: treat as an issue record (last-write-wins).
+                    # Default: treat as an issue record (the last record for an id
+                    # is kept).
                     issues.set_raw(precheck_issue_record(data), data)
             except (
                 orjson.JSONDecodeError,
@@ -487,9 +485,9 @@ class JSONLStorage(EventEmitterMixin):
     def _rebuild_indexes(self) -> None:
         """Rebuild dependency, link, and parent indexes from the source lists.
 
-        The actual computation lives in :func:`dogcat._indexes.rebuild_indexes`;
-        this method is just a thin adapter that copies the resulting maps onto
-        ``self`` so existing attribute-style access keeps working.
+        The actual computation is in :func:`dogcat._indexes.rebuild_indexes`; this
+        method is just a thin adapter that copies the resulting maps onto ``self`` so
+        existing attribute-style access keeps working.
         """
         indexes = rebuild_indexes(
             self._issues.iter_id_parent(), self._dependencies, self._links
@@ -501,12 +499,12 @@ class JSONLStorage(EventEmitterMixin):
         self._children_by_parent = indexes.children_by_parent
 
     def _file_lock(self) -> AbstractContextManager[None]:
-        """Acquire an advisory file lock for exclusive writes."""
+        """Acquire an advisory lock for exclusive writes."""
         return advisory_file_lock(self._lock_path)
 
     @contextlib.contextmanager
     def _locked(self) -> Generator[None]:
-        """Hold the store lock; a nested call reuses the outer acquisition."""
+        """Hold the advisory lock; a nested call reuses the outer acquisition."""
         if self._lock_depth:
             self._lock_depth += 1
             try:
@@ -529,12 +527,14 @@ class JSONLStorage(EventEmitterMixin):
         held: every waiter polls at 50ms and aborts at 30s (dogcat-681d). A
         changed file may mean a ``git checkout`` moved this long-lived process
         to another branch, so the memo is dropped then (dogcat-2ag1). It is
-        warmed only when the store is within ``_BRANCH_WARM_SLACK`` lines of
+        warmed only when the store is within ``_BRANCH_CHECK_MARGIN_LINES`` lines of
         compacting, which keeps ordinary writes free of the fork.
         """
         if self._current_stat() != self._load_stat:
             self._default_branch_cache = None
-        if should_compact(self._base_lines, self._appended_lines + _BRANCH_WARM_SLACK):
+        if should_compact(
+            self._base_lines, self._appended_lines + _BRANCH_CHECK_MARGIN_LINES
+        ):
             self._is_default_branch()
 
     @contextlib.contextmanager
@@ -544,13 +544,13 @@ class JSONLStorage(EventEmitterMixin):
         A long-lived process (TUI, web) keeps the state it loaded at start or
         last refresh. Computing a write from that state and appending it would
         put back every field another process changed since: an external close
-        reverted, a tombstone revived, a comment dropped (dogcat-8cg1). So the
-        outermost mutation reloads under the lock when the file's fingerprint
-        has moved, and every check and record that follows sees current data.
+        reverted, a tombstone revived, a comment dropped (dogcat-8cg1). So the outermost
+        mutation reloads under the lock when the file's fingerprint has moved, and every
+        check and record that follows uses current data.
 
-        If the mutation raises, memory may hold a half-applied change that
-        never reached disk, so it is reloaded rather than left to leak into
-        reads and the next write.
+        If the mutation raises, memory may contain a half-applied change that was never
+        written to disk, so it is reloaded rather than left to appear in reads and the
+        next write.
         """
         if self._lock_depth == 0:
             self._warm_branch_memo()
@@ -606,7 +606,7 @@ class JSONLStorage(EventEmitterMixin):
         _rename_event_ids: dict[str, str] | None = None,
         _extra_records: list[dict[str, Any]] | None = None,
     ) -> None:
-        """Body of :meth:`_save` that assumes the file lock is already held.
+        """Body of :meth:`_save` that assumes the advisory lock is already held.
 
         Use this from inside an existing ``self._locked()`` context to
         avoid re-entering the advisory lock (which would deadlock since
@@ -634,19 +634,20 @@ class JSONLStorage(EventEmitterMixin):
         line_count = atomic_rewrite_jsonl(self.path, self.dogcats_dir, _write)
         self._base_lines = line_count
         self._appended_lines = 0
-        # The file now holds exactly what memory holds: bad lines are gone
-        # and nothing external is pending.
+        # The file now contains exactly what is in memory: malformed lines are gone and
+        # nothing external is pending.
         self._needs_compaction = False
         self._load_stat = self._current_stat()
 
-    def _vet_payload(self, payload: bytes) -> None:
+    def _run_pre_write_hook(self, payload: bytes) -> None:
         """Run the user's ``pre_write_hook`` before ``payload`` is appended.
 
-        Runs ahead of the corrupt-tail compaction in :meth:`_append`, which
-        would otherwise write the refused records to disk from memory. On
-        rejection the in-memory state is reloaded from disk: the mutation has
-        already been applied there, and a long-lived process (TUI, web) would
-        otherwise show the refused change and flush it with its next write.
+        Runs ahead of the compaction that drops a malformed last line in
+        :meth:`_append`, which would otherwise write the rejected records to
+        disk from memory. On rejection the in-memory state is reloaded from
+        disk: the mutation has already been applied there, and a long-lived
+        process (TUI, web) would otherwise show the rejected change and flush
+        it with its next write.
         """
         try:
             run_pre_write_hook(payload, self.path)
@@ -667,11 +668,11 @@ class JSONLStorage(EventEmitterMixin):
         so that a partial write (e.g. disk full) never leaves a truncated
         JSON line in the file.  If the file doesn't end with a newline
         (e.g. from a prior truncated write), a newline is prepended to
-        avoid concatenating with the corrupt trailing content.
+        avoid concatenating with the malformed last line.
 
-        When :meth:`batch` is active the records are buffered and written
-        when the batch context exits, so a multi-id ``dcat close`` only
-        pays one lock + one fsync + one compaction check.
+        When :meth:`batch` is active the records are buffered and written when the batch
+        context exits, so a multi-id ``dcat close`` only needs one lock + one fsync +
+        one compaction check.
 
         Args:
             records: List of dicts to serialize and append as JSONL lines.
@@ -680,17 +681,17 @@ class JSONLStorage(EventEmitterMixin):
             self._batch_records.extend(records)
             return
 
-        # Pre-serialize so the hook sees exactly the bytes that get written,
-        # and the file write is a single operation.
+        # Pre-serialize so the hook receives exactly the bytes that get written, and the
+        # file write is a single operation.
         payload = b"".join(orjson.dumps(r) + b"\n" for r in records)
-        self._vet_payload(payload)
+        self._run_pre_write_hook(payload)
 
         # Warm the default-branch memo before taking the lock: the check forks
         # `git rev-parse` (plus a second fork for init.defaultBranch), and every
-        # waiter polls at 50ms and aborts at 30s while we hold it. Outside a
-        # mutation the counts below are the exact ones the locked check sees,
-        # so the memo is warm by then (dogcat-681d). Inside one the lock is
-        # already held and _mutation warmed it on the way in.
+        # waiter polls at 50ms and aborts at 30s while we hold it. Outside a mutation
+        # the counts below are the exact ones the locked check uses, so the memo is warm
+        # by then (dogcat-681d). Inside one the lock is already held and _mutation
+        # warmed it on the way in.
         if self._lock_depth == 0 and should_compact(
             self._base_lines, self._appended_lines + len(records)
         ):
@@ -705,14 +706,13 @@ class JSONLStorage(EventEmitterMixin):
             self._appended_lines += len(records)
             if fresh:
                 self._load_stat = self._current_stat()
-            # A load that skipped a malformed line set _needs_compaction; the
-            # rewrite drops that line so it does not sit between valid
-            # records. Both rewrites reload from disk under this lock first,
-            # so they write the file's state (our append included), never
-            # this process's memory (dogcat-8cg1).
-            # Eligibility check + compaction must run under the same lock
-            # the append used. Otherwise two processes can both see counts
-            # that look stale-and-eligible and rewrite the file twice.
+            # A load that skipped a malformed line set _needs_compaction; the rewrite
+            # drops that line so it is not left between valid records. Both rewrites
+            # reload from disk under this lock first, so they write the file's state
+            # (our append included), never this process's memory (dogcat-8cg1).
+            # Eligibility check + compaction must run under the same lock the append
+            # used. Otherwise two processes can both read counts that look
+            # stale-and-eligible and rewrite the file twice.
             if self._needs_compaction or (
                 should_compact(self._base_lines, self._appended_lines)
                 and self._is_default_branch()
@@ -725,7 +725,7 @@ class JSONLStorage(EventEmitterMixin):
 
         Inside the block every mutation that goes through :meth:`_append` (or
         :meth:`_append_with_event`) records its serialized payload in memory
-        instead of acquiring the file lock and writing to disk. On exit the
+        instead of acquiring the advisory lock and writing to disk. On exit the
         full buffer is appended in one locked write and the compaction check
         runs once. Re-entering an active batch is a no-op.
 
@@ -733,16 +733,16 @@ class JSONLStorage(EventEmitterMixin):
         records are still flushed in ``finally``. This is a best-effort
         save — the in-memory state already reflects the mutations, and
         flushing keeps disk consistent with memory rather than dropping
-        completed writes that happened before the exception. Callers
-        that want all-or-nothing semantics must roll back the in-memory
-        state themselves before re-raising.
+        completed writes that happened before the exception. Callers that need
+        all-or-nothing semantics must roll back the in-memory state themselves before
+        re-raising.
         """
         if self._batch_records is not None:
             yield
             return
-        # The whole batch runs as one mutation: the lock is held from the
-        # first read to the flush, so every buffered record is computed from
-        # current state and nothing lands in between.
+        # The whole batch runs as one mutation: the lock is held from the first read to
+        # the flush, so every buffered record is computed from current state and nothing
+        # is written in between.
         with self._mutation():
             self._batch_records = []
             try:
@@ -757,10 +757,10 @@ class JSONLStorage(EventEmitterMixin):
         """Return whether the working tree is on a default branch (memoized).
 
         Each ``dcat`` invocation forks ``git rev-parse`` per compaction check,
-        so a 26-id ``dcat close`` paid for 26 forks. The result can't change
+        so a 26-id ``dcat close`` ran 26 forks. The result can't change
         mid-command (we're not switching branches under our own feet), so we
-        memoize it on the instance — fresh storage per CLI invocation. The
-        detection itself lives in :mod:`dogcat._branch`.
+        memoize it on the instance — fresh storage per CLI invocation. The detection
+        itself is in :mod:`dogcat._branch`.
         """
         if self._default_branch_cache is None:
             from dogcat._branch import is_default_branch
@@ -768,8 +768,8 @@ class JSONLStorage(EventEmitterMixin):
             self._default_branch_cache = is_default_branch(self.dogcats_dir)
         return self._default_branch_cache
 
-    # _build_event_record / _append_with_event are provided by
-    # EventEmitterMixin (dogcat._events), shared with InboxStorage.
+    # _build_event_record / _append_with_event are defined in EventEmitterMixin
+    # (dogcat._events), shared with InboxStorage.
 
     def _tracked_changes(
         self,
@@ -808,8 +808,8 @@ class JSONLStorage(EventEmitterMixin):
         if issue.parent:
             self._children_by_parent.setdefault(issue.parent, []).append(issue.full_id)
 
-        # Build creation event alongside the issue record so we pay one lock
-        # + one fsync instead of two.
+        # Build creation event alongside the issue record so this takes one
+        # lock + one fsync instead of two.
         changes: dict[str, dict[str, Any]] = {}
         for field_name in TRACKED_FIELDS:
             value = getattr(issue, field_name, None)
@@ -849,10 +849,10 @@ class JSONLStorage(EventEmitterMixin):
     ) -> Issue:
         """Generate an ID, build an :class:`Issue`, and persist it.
 
-        Owns the whole construction step — namespace lookup, IDGenerator,
-        ``generate_issue_id``, building the Issue, ``create`` — so a caller
-        never mints an id itself. Wiring dependencies and validating
-        references stay with the caller.
+        Does the whole construction step — namespace lookup, IDGenerator,
+        ``generate_issue_id``, building the Issue, ``create`` — so a caller never
+        generates an id itself. Wiring dependencies and validating references stay with
+        the caller.
 
         Every parameter maps onto the :class:`~dogcat.models.Issue` field of
         the same name; see that class for field semantics and defaults
@@ -904,17 +904,16 @@ class JSONLStorage(EventEmitterMixin):
         )
         return self.create(issue)
 
-    def _refuse_parent_loop(self, issue_id: str, parent_id: str) -> None:
-        """Raise if making ``parent_id`` the parent of ``issue_id`` closes a loop.
+    def _refuse_parent_cycle(self, issue_id: str, parent_id: str) -> None:
+        """Raise if making ``parent_id`` the parent of ``issue_id`` creates a cycle.
 
         The new parent may not be the issue itself or any of its descendants,
         so the walk goes up from ``parent_id`` and fails if it reaches
-        ``issue_id``. A loop already further up the chain (from a merge or a
-        hand edit) ends the walk rather than hanging it; ``dcat doctor``
-        reports that one.
+        ``issue_id``. A cycle already further up the chain (from a merge or a hand edit)
+        ends the walk rather than hanging it; ``dcat doctor`` reports that one.
 
         Raises:
-            ValueError: If the new parent link would create a parent loop.
+            ValueError: If the new parent link would create a parent cycle.
         """
         if parent_id == issue_id:
             msg = f"Cannot set parent of {issue_id} to itself"
@@ -926,7 +925,7 @@ class JSONLStorage(EventEmitterMixin):
                 msg = (
                     f"Cannot set parent of {issue_id} to {parent_id}: "
                     f"{parent_id} is a descendant of {issue_id}, so this "
-                    "would create a parent loop"
+                    "would create a parent cycle"
                 )
                 raise ValueError(msg)
             seen.add(node)
@@ -941,8 +940,8 @@ class JSONLStorage(EventEmitterMixin):
         Walks the three reference collections (issues for parent /
         duplicate_of, dependency endpoints, link endpoints) and mutates
         each touched record in place. Returns the list of JSONL records
-        the caller should append to persist the cascade. Caller is
-        responsible for re-keying the issue map and rebuilding indexes.
+        the caller should append to persist the cascade. The caller must re-key the
+        issue map and rebuild the indexes.
         """
         records: list[dict[str, Any]] = []
         now = datetime.now().astimezone()
@@ -1003,7 +1002,7 @@ class JSONLStorage(EventEmitterMixin):
         Supports multiple formats:
         - Full ID: "dc-3hup" -> "dc-3hup"
         - Hash only: "3hup" -> "dc-3hup"
-        - Short hash: "hup" -> matches if unique
+        - End of the hash: "hup" -> matches if unique
 
         Args:
             partial_id: Full or partial issue ID
@@ -1023,10 +1022,10 @@ class JSONLStorage(EventEmitterMixin):
             issue_id: The ID of the issue to retrieve (supports partial IDs)
 
         Returns:
-            The issue, or None if not found. This is the *live* object held
-            in ``LazyIssueMap``, not a copy — mutating a field on it changes
-            in-memory store state with nothing written to disk, so the next
-            reader sees the edit and a fresh process does not. Go through
+            The issue, or None if not found. This is the *live* object stored in
+            ``LazyIssueMap``, not a copy — mutating a field on it changes in-memory
+            store state with nothing written to disk, so the next read in this process
+            returns the edit and a fresh process does not. Go through
             :meth:`update` to persist, or ``copy.deepcopy`` to experiment.
         """
         resolved_id = self.resolve_id(issue_id)
@@ -1035,7 +1034,7 @@ class JSONLStorage(EventEmitterMixin):
         return None
 
     def is_empty(self) -> bool:
-        """Report whether the store holds no issue records.
+        """Report whether the store contains no issue records.
 
         Counts tombstoned and closed records, matching ``list()`` with no
         filters, so ``is_empty()`` is false exactly when ``list()`` is
@@ -1151,9 +1150,9 @@ class JSONLStorage(EventEmitterMixin):
                 ``parent`` is the issue itself or one of its descendants.
 
         Note:
-            A plain-dict ``updates`` is not validated for field names here:
-            keys outside ``UPDATABLE_FIELDS`` are silently skipped, so a
-            mistyped field name is dropped rather than raising. Pass an
+            A plain-dict ``updates`` is not validated for field names here: keys outside
+            ``UPDATABLE_FIELDS`` are skipped without an error, so a mistyped field name
+            is dropped rather than raising. Pass an
             :class:`~dogcat.models.UpdateRequest` to have unknown field
             names rejected — that check runs at its construction, before
             this call.
@@ -1178,16 +1177,16 @@ class JSONLStorage(EventEmitterMixin):
                 new_status_value = getattr(new_status, "value", new_status)
             if new_status_value != Status.TOMBSTONE.value:
                 msg = (
-                    f"Issue {issue.full_id} is tombstoned; "
+                    f"Issue {issue.full_id} is deleted; "
                     f"refusing to update status to {new_status_value!r}. "
-                    f"Tombstoned issues are immutable."
+                    f"The status of a deleted issue cannot be changed."
                 )
                 raise ValueError(msg)
 
         if "parent" in updates:
             new_parent = self._coerce_update_value("parent", updates["parent"])
             if new_parent:
-                self._refuse_parent_loop(resolved_id, new_parent)
+                self._refuse_parent_cycle(resolved_id, new_parent)
 
         # Track old parent for index maintenance
         old_parent = issue.parent
@@ -1293,10 +1292,9 @@ class JSONLStorage(EventEmitterMixin):
             )
             raise ValueError(msg)
 
-        # Acquire the lock first, then reload to capture any concurrent
-        # appends (a long-lived web/TUI process can hold a stale view that
-        # predates a competing CLI mutation). _save_locked re-uses the
-        # already-acquired lock.
+        # Acquire the lock first, then reload to capture any concurrent appends (a
+        # long-lived web/TUI process can have a stale view that predates a competing CLI
+        # mutation). _save_locked re-uses the already-acquired lock.
         with self._locked():
             if self.path.exists():
                 self._load()
@@ -1338,7 +1336,7 @@ class JSONLStorage(EventEmitterMixin):
             records = [issue_to_dict(issue), *changed]
             if event is not None:
                 records.append(event)
-            self._vet_payload(b"".join(orjson.dumps(r) + b"\n" for r in records))
+            self._run_pre_write_hook(b"".join(orjson.dumps(r) + b"\n" for r in records))
             self._save_locked(
                 _reload=False,
                 _rename_event_ids={old_full_id: new_full_id},
@@ -1467,7 +1465,7 @@ class JSONLStorage(EventEmitterMixin):
             records += [dependency_to_record(d) for d in changed_deps]
             records += [link_to_record(link) for link in changed_links]
             records += [event for event in events if event is not None]
-            self._vet_payload(b"".join(orjson.dumps(r) + b"\n" for r in records))
+            self._run_pre_write_hook(b"".join(orjson.dumps(r) + b"\n" for r in records))
             self._save_locked(
                 _reload=False,
                 _rename_event_ids=id_map,
@@ -1488,35 +1486,34 @@ class JSONLStorage(EventEmitterMixin):
         Args:
             issue_id: The ID of the issue to close (supports partial IDs)
             reason: Optional reason for closing
-            closed_by: Optional operator who closed the issue
+            closed_by: Optional user who closed the issue
 
         Returns:
             The closed issue
 
         Raises:
             ValueError: If the issue doesn't exist, or if it is tombstoned.
-                A tombstone is terminal — :meth:`reopen` gates on
-                ``Status.CLOSED``, so there is no route back from it.
-                Closing an already-closed issue is idempotent and does not
-                raise.
+                A tombstone is terminal — :meth:`reopen` accepts only ``Status.CLOSED``,
+                so there is no route back from it. Closing an already-closed issue is
+                idempotent and does not raise.
         """
         resolved_id = self._resolve_or_raise(issue_id)
 
         issue = self._issues[resolved_id]
-        # Refuse to resurrect a tombstoned issue. Without this guard, a
-        # ``dcat delete`` followed by ``dcat close`` flips status back to
-        # CLOSED but leaves ``deleted_at`` set — see reopen(), which has
-        # always gated on Status.CLOSED.
+        # Refuse to resurrect a tombstoned issue. Without this guard, a ``dcat delete``
+        # followed by ``dcat close`` flips status back to CLOSED but leaves
+        # ``deleted_at`` set — see reopen(), which has always accepted only
+        # Status.CLOSED.
         if issue.status == Status.TOMBSTONE:
             msg = (
-                f"Issue {issue.full_id} is deleted (tombstoned) and cannot be "
-                f"closed. A tombstone is permanent; no command restores it."
+                f"Issue {issue.full_id} is deleted and cannot be "
+                f"closed. No command restores a deleted issue."
             )
             raise ValueError(msg)
         if issue.status == Status.CLOSED:
             return issue  # idempotent close
 
-        # The raw string for a status this dcat does not know (dogcat-60zr).
+        # The raw string for a status this dcat does not recognize (dogcat-60zr).
         old_status = enum_wire_value(issue.status, issue.unknown_values, "status")
 
         now = datetime.now().astimezone()
@@ -1555,7 +1552,7 @@ class JSONLStorage(EventEmitterMixin):
         Args:
             issue_id: The ID of the issue to reopen (supports partial IDs)
             reason: Optional reason for reopening
-            reopened_by: Optional operator who reopened the issue
+            reopened_by: Optional user who reopened the issue
 
         Returns:
             The reopened issue
@@ -1570,7 +1567,7 @@ class JSONLStorage(EventEmitterMixin):
             msg = f"Issue {issue.full_id} is not closed (status: {issue.status.value})"
             raise ValueError(msg)
 
-        # The raw string for a status this dcat does not know (dogcat-60zr).
+        # The raw string for a status this dcat does not recognize (dogcat-60zr).
         old_status = enum_wire_value(issue.status, issue.unknown_values, "status")
 
         now = datetime.now().astimezone()
@@ -1601,12 +1598,12 @@ class JSONLStorage(EventEmitterMixin):
         reason: str | None = None,
         deleted_by: str | None = None,
     ) -> Issue:
-        """Soft delete an issue (create tombstone).
+        """Delete an issue: set its status to ``tombstone``.
 
         Args:
             issue_id: The ID of the issue to delete (supports partial IDs)
             reason: Optional reason for deletion
-            deleted_by: Optional operator who deleted the issue
+            deleted_by: Optional user who deleted the issue
 
         Returns:
             The tombstoned issue
@@ -1617,13 +1614,13 @@ class JSONLStorage(EventEmitterMixin):
         resolved_id = self._resolve_or_raise(issue_id)
 
         issue = self._issues[resolved_id]
-        # Idempotent delete: a second delete on a tombstone is a no-op so
-        # the original deleted_at / deleted_reason / deleted_by are not
-        # silently overwritten (forensic record loss).
+        # Idempotent delete: a second delete on a tombstone is a no-op so the original
+        # deleted_at / deleted_reason / deleted_by are not overwritten without an error
+        # (forensic record loss).
         if issue.status == Status.TOMBSTONE:
             return issue
 
-        # The raw string for a status this dcat does not know (dogcat-60zr).
+        # The raw string for a status this dcat does not recognize (dogcat-60zr).
         old_status = enum_wire_value(issue.status, issue.unknown_values, "status")
 
         now = datetime.now().astimezone()
@@ -1662,9 +1659,8 @@ class JSONLStorage(EventEmitterMixin):
         self._rebuild_indexes()
 
         # Append tombstone + removal records (instead of rewriting the file).
-        # The delete event ships in the same locked append to halve the
-        # write amplification (was issue+deps+links append, then a separate
-        # event append).
+        # The delete event is written in the same locked append to halve the write
+        # amplification (was issue+deps+links append, then a separate event append).
         records: list[dict[str, Any]] = [issue_to_dict(issue)]
         records.extend(dependency_to_record(d, op="remove") for d in removed_deps)
         records.extend(link_to_record(lnk, op="remove") for lnk in removed_links)
@@ -1699,7 +1695,7 @@ class JSONLStorage(EventEmitterMixin):
 
         Raises:
             ValueError: If either issue doesn't exist or if adding the dependency
-                would create a circular dependency
+                would create a dependency cycle
         """
         # Validate dependency type first
         try:
@@ -1720,13 +1716,13 @@ class JSONLStorage(EventEmitterMixin):
             ):
                 return dep
 
-        # Check for circular dependency
+        # Check for dependency cycle
         from dogcat.deps import would_create_cycle
 
         if would_create_cycle(self, resolved_issue_id, resolved_depends_on_id):
             msg = (
                 f"Cannot add dependency: {resolved_issue_id} -> "
-                f"{resolved_depends_on_id} would create a circular dependency"
+                f"{resolved_depends_on_id} would create a dependency cycle"
             )
             raise ValueError(msg)
 
@@ -1977,19 +1973,19 @@ class JSONLStorage(EventEmitterMixin):
     def archivable_partition(self, candidates: list[Issue]) -> ArchivePartition:
         """Split ``candidates`` into archivable issues and skipped-with-reason.
 
-        The decision logic lives in :func:`dogcat._archive.partition_archivable`;
-        this store satisfies its :class:`~dogcat._archive.ArchiveQueries` graph
-        protocol, so it just forwards ``self``.
+        The decision logic is in :func:`dogcat._archive.partition_archivable`; this
+        store satisfies its :class:`~dogcat._archive.ArchiveQueries` graph protocol, so
+        it just forwards ``self``.
         """
         return partition_archivable(candidates, self)
 
     def archive(self, archivable_ids: set[str], archive_path: Path) -> ArchiveStats:
         """Move records for ``archivable_ids`` from storage to ``archive_path``.
 
-        Holds the storage file lock across the entire read+partition+rewrite so
+        Holds the advisory lock across the entire read+partition+rewrite so
         a concurrent ``dcat new`` cannot append between the read and the atomic
-        replace (which would silently overwrite the new record). Updates the
-        in-memory state via :meth:`remove_archived` after the rewrite lands.
+        replace (which would overwrite the new record without an error). Updates
+        the in-memory state via :meth:`remove_archived` after the rewrite is written.
 
         Args:
             archivable_ids: Issue IDs to move. Ids that are not in the store
@@ -2052,11 +2048,12 @@ class JSONLStorage(EventEmitterMixin):
             self._issues.pop(issue_id, None)
 
         # `or` is deliberate, not an `and` typo. classify_archived_line moves
-        # an edge to the archive only when BOTH endpoints are archived, so a
-        # half-archived edge is still in issues.jsonl and must stay in memory
-        # too; De Morgan turns that both-endpoints rule into this `or`. With
-        # `and`, every edge that kept a live endpoint is dropped here and
-        # memory no longer matches the file the archive just rewrote.
+        # a dependency or link to the archive only when BOTH endpoints are
+        # archived, so a record with one archived endpoint is still in
+        # issues.jsonl and must stay in memory too; De Morgan turns that
+        # both-endpoints rule into this `or`. With `and`, every record that
+        # kept a live endpoint is dropped here and memory no longer matches the
+        # file the archive just rewrote.
         self._dependencies = [
             dep
             for dep in self._dependencies
@@ -2097,7 +2094,7 @@ class JSONLStorage(EventEmitterMixin):
         """Check the JSONL log for hash-colliding issue records.
 
         Two distinct issues with the same ``full_id`` would collapse into
-        a single in-memory entry under last-write-wins replay, hiding the
+        a single in-memory entry when replay keeps the last record for an id, hiding the
         collision. We detect it by walking the raw log and verifying that
         every issue record sharing a ``full_id`` also shares a single
         ``created_at`` value.
@@ -2138,7 +2135,7 @@ class JSONLStorage(EventEmitterMixin):
             deps_to_remove: Dependencies to remove.
         """
 
-        # Key on the wire type, so two edges of different unknown types between
+        # Key on the wire type, so two dependencies of different unknown types between
         # one pair stay distinct instead of both reading as UNKNOWN.
         def key(d: Dependency) -> tuple[str, str, Any]:
             return (
@@ -2162,8 +2159,8 @@ class JSONLStorage(EventEmitterMixin):
 
         The reload asks for event issue_ids so the orphan scan below reads
         them off that pass instead of parsing the whole file again
-        (dogcat-3jxo). Unmodelled records ride through untouched: ``_load``
-        put them on ``_preserved`` and ``_save_locked`` re-emits them.
+        (dogcat-3jxo). Unmodelled records are kept unchanged: ``_load`` put them on
+        ``_preserved`` and ``_save_locked`` re-emits them.
 
         Returns:
             List of pruned issue IDs
@@ -2227,9 +2224,9 @@ def get_namespaces(
         Dictionary mapping namespace names to counts.
     """
     ns_counts: dict[str, NamespaceCounts] = {}
-    # Namespace counts need two fields per record, so they read the raw
-    # dicts rather than paying dict_to_issue for the whole store — this runs
-    # per Tab press on the namespace completer (dogcat-4qif).
+    # Namespace counts need two fields per record, so they read the raw dicts rather
+    # than running dict_to_issue on the whole store — this runs per Tab press on the
+    # namespace completer (dogcat-4qif).
     for fields in storage._issues.iter_completion_fields():
         if fields.status == Status.TOMBSTONE.value:
             continue
@@ -2246,8 +2243,8 @@ def get_namespaces(
                 counts = ns_counts.setdefault(p.namespace, NamespaceCounts())
                 counts.inbox += 1
         except (OSError, ValueError, RuntimeError):
-            # A corrupt/unreadable inbox.jsonl must not silently drop its
-            # namespaces from the counts — surface it.
+            # A corrupt/unreadable inbox.jsonl drop its namespaces from
+            # the counts without a log line.
             logging.getLogger(__name__).warning(
                 "Failed to load inbox proposals for namespace counts",
                 exc_info=True,
@@ -2263,8 +2260,8 @@ def get_namespaces(
         for ns in pinned:
             ns_counts.setdefault(ns, NamespaceCounts())
     except (OSError, ValueError):
-        # A corrupt config.toml must not silently drop pinned namespaces
-        # from the counts — surface it.
+        # A corrupt config.toml must not drop pinned namespaces from the counts without
+        # a message — log a warning.
         logging.getLogger(__name__).warning(
             "Failed to load config for pinned namespaces in namespace counts",
             exc_info=True,

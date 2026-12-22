@@ -238,7 +238,7 @@ class TestSaveGlobalConfigPermissionError:
         tmp_path: Path,
         monkeypatch: pytest.MonkeyPatch,
     ) -> None:
-        """Read-only XDG dir surfaces PermissionError, not a cryptic traceback."""
+        """A read-only XDG dir raises PermissionError, not a cryptic traceback."""
         from dogcat.global_config import save_global_config_value
 
         xdg = tmp_path / "xdg"

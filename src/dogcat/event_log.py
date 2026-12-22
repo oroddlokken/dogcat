@@ -62,10 +62,10 @@ EVENT_LINE_PREFIX = b'{"record_type":"event"'
 
 # Fallback for an event line whose keys are not in _serialize's order, so
 # EVENT_LINE_PREFIX misses it: the compact form orjson writes and the spaced
-# form json.dumps writes. EventLog.read skips a line carrying neither without
-# parsing it, which is how issue/dependency/link lines — most of a mature
-# issues.jsonl — stay off the orjson path. Arbitrary whitespace around the
-# colon is not covered; nothing that writes this file produces it.
+# form json.dumps writes. EventLog.read skips a line containing neither without parsing
+# it, which is how issue/dependency/link lines — most of a mature issues.jsonl — are not
+# parsed by orjson. Arbitrary whitespace around the colon is not covered; nothing that
+# writes this file produces it.
 _EVENT_RECORD_MARKERS = (b'"record_type":"event"', b'"record_type": "event"')
 
 
@@ -147,8 +147,7 @@ class _BaseEventLog:
         fsynced and guarded by the trailing-newline check, matching every
         other append to ``issues.jsonl`` / ``inbox.jsonl``. Without this an
         event could be lost on power loss even after the issue record was
-        fsynced, or concatenate onto a corrupt tail as one unparseable
-        line.
+        fsynced, or concatenate onto a malformed last line as one malformed line.
         """
         payload = orjson.dumps(_serialize(event)) + b"\n"
         with self._file_lock():
@@ -165,10 +164,9 @@ class _BaseEventLog:
     ) -> dict[str, Any] | None:
         """Build the JSONL dict for an event without writing it.
 
-        Used by callers that want to bundle the event record with another
-        record into a single locked append, halving lock acquisitions and
-        fsyncs for each mutation. Returns ``None`` when there are no
-        changes to record.
+        Used by callers that need to bundle the event record with another record into a
+        single locked append, halving lock acquisitions and fsyncs for each mutation.
+        Returns ``None`` when there are no changes to record.
         """
         if not changes:
             return None
@@ -213,11 +211,11 @@ class _BaseEventLog:
         if limit == 0 or not self.path.exists():
             return []
 
-        # Exact needle for the issue_id field as _serialize writes it. Both
-        # sides go through orjson, so the escaping matches byte for byte and
-        # a canonical line without the needle cannot carry this ID. A hit is
-        # not proof — the same bytes can sit inside an escaped title or
-        # change value — so the parse pass re-checks issue_id.
+        # Exact needle for the issue_id field as _serialize writes it. Both sides go
+        # through orjson, so the escaping matches byte for byte and a canonical line
+        # without the needle cannot contain this ID. A hit is not proof — the same bytes
+        # can be inside an escaped title or change value — so the parse pass re-checks
+        # issue_id.
         needle = None if issue_id is None else b'"issue_id":' + orjson.dumps(issue_id)
 
         candidates: deque[tuple[int, bytes]] = deque(maxlen=limit)
@@ -239,7 +237,7 @@ class _BaseEventLog:
         events: list[EventRecord] = []
         for line_idx, line in reversed(candidates):
             # Mirror :meth:`JSONLStorage._load`'s tolerance: a single
-            # corrupt line must not crash ``dcat history`` /
+            # malformed line must not crash ``dcat history`` /
             # ``dcat workflow`` / etc.
             try:
                 raw_data = orjson.loads(line)
@@ -272,7 +270,7 @@ class _BaseEventLog:
         return events
 
     def _file_lock(self) -> AbstractContextManager[None]:
-        """Create an advisory file lock context manager."""
+        """Create an advisory lock context manager."""
         return advisory_file_lock(self._lock_path)
 
 

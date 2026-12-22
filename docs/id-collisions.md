@@ -4,11 +4,11 @@ Background for `ID_LENGTH_THRESHOLDS` in `src/dogcat/constants.py` and the lengt
 `src/dogcat/idgen.py`. Read this before re-tuning a threshold; nothing here is needed to use the
 generator.
 
-## Address space
+## ID space
 
-IDs are base36 strings (alphabet `0-9a-z`), so the space for length L is `N = 36^L`:
+IDs are base36 strings (alphabet `0-9a-z`), so the ID space for length L is `N = 36^L`:
 
-| Length L | Address space N |
+| Length L | ID space N |
 | --- | --- |
 | 4 | 1,679,616 |
 | 5 | 60,466,176 |
@@ -22,17 +22,17 @@ the same length. Exact for uniform sampling while `k << N`:
 
     p_step(k, L) ≈ k / N
 
-Cumulative (birthday paradox) — the chance that *any* collision has been hit over the life of a
-database holding `k` IDs, i.e. that at least one `IDGenerator.generate_id` call has retried:
+Cumulative (birthday problem) — the chance that *any* collision has occurred over the life of a
+store with `k` IDs, i.e. that at least one `IDGenerator.generate_id` call has retried:
 
     p_all(k, L) ≈ 1 - exp(-k² / 2N)
 
 `collision_probability` and `cumulative_collision_probability` in `idgen.py` implement these two
 formulas respectively.
 
-## Why the thresholds sit where they do
+## Why the thresholds have these values
 
-Each band's upper bound was picked to hold `p_all` to a few percent:
+Each band's upper bound was picked to keep `p_all` to a few percent:
 
 | Boundary | L | p_step | p_all |
 | --- | --- | --- | --- |
@@ -45,5 +45,5 @@ The boundaries are empirical, not derived: each transition tightens `p_all` by r
 magnitude. Re-tuning is safe as long as both adjacent bands keep `p_all` under the target at the
 boundary (5% is the working figure).
 
-`dcat doctor --check-id-distribution` reports live `p_step` and `p_all` for the current database.
+`dcat doctor --check-id-distribution` reports `p_step` and `p_all` for the current store.
 Use it rather than these tables when judging whether a real store has drifted.

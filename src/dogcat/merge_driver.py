@@ -9,32 +9,31 @@ The merged result is written to the ours file (%A).
 
 Merge algebra
 -------------
-The merger is a state-based three-way merge per record kind. It is
+The merger is a state-based three-way merge per record type. It is
 *effectively* a CRDT — the same set of concurrent edits produces the
 same merged state regardless of which side is labeled "ours" — but
 the guarantees are informal: formal model-checking is out of scope, so
 the invariants below are what callers can rely on, backed by the test
 suite (``tests/test_merge.py``, ``tests/test_merge_driver.py``).
 
-**Issues** (LWW by status finality, then ``updated_at``)
+**Issues** (higher status rank, then last-writer-wins (LWW) by ``updated_at``)
 
 - Status order: ``draft < open/in_progress/in_review/blocked/deferred <
-  closed < tombstone``. A more final status wins over ``updated_at`` so a
-  concurrent edit that left the issue active on one branch cannot
-  silently revert a ``closed`` or ``tombstone`` from the other. The five
-  active statuses share one rank.
+  closed < tombstone``. The record with the higher status rank is kept whatever its
+  ``updated_at``, so a concurrent edit that left the issue active on one branch cannot
+  revert a ``closed`` or ``tombstone`` from the other. The five active statuses share
+  one rank.
 - *Idempotent*: merging a record set with itself returns the same set.
-- *Deterministic and order-independent*: within a status rank the later
-  ``updated_at`` wins. On an exact tie the winner is decided by a
-  canonical serialization of the two records, not by which side was
-  iterated first — so ``merge(base, ours, theirs)`` and
-  ``merge(base, theirs, ours)`` agree. The rule used to be
-  ``new_ts >= old_ts``, which resolved ties by arrival order and meant two
-  collaborators merging the same pair of branches in opposite directions
-  could end up with different content (dogcat-1xgi).
-- *Monotonic within a rank*: among edits at the same finality a later
+- *Deterministic and order-independent*: within a status rank the record with the later
+  ``updated_at`` is kept. On an exact tie the record to keep is decided by a canonical
+  serialization of the two records, not by which side was iterated first — so
+  ``merge(base, ours, theirs)`` and ``merge(base, theirs, ours)`` agree. The rule used
+  to be ``new_ts >= old_ts``, which resolved ties by arrival order and meant two
+  collaborators merging the same pair of branches in opposite directions could end up
+  with different content (dogcat-1xgi).
+- *Monotonic within a rank*: among edits at the same status rank a later
   edit can only ever be replaced by an even later edit; older versions
-  never resurrect. Across ranks a more final status always wins,
+  never resurrect. Across ranks the record with the higher status rank is always kept,
   regardless of ``updated_at``.
 
 **Proposals** (LWW by status finality, then ``updated_at``)
@@ -64,15 +63,14 @@ order. For each key (identity tuple) in the union of base, ours, and theirs:
 - Present in theirs, **not** in ours:
     - If also in base → ours deleted it; honor the deletion.
     - If not in base → theirs added it; keep it.
-- *A delete on either side wins over a no-op on the other side*. A
-  re-add by the other side wins over a delete (because the re-add is
-  observed as "present in that side, not in base"). This matches a
-  2P-Set-like semantic but without explicit tombstones — the base set
-  acts as the boundary between "present, then removed" and "added by
-  one side".
+- *A delete on either side is kept when the other side did not change the record*. A
+  re-add by the other side is kept over a delete (because the re-add is observed as
+  "present in that side, not in base"). This matches a 2P-Set-like semantic but without
+  explicit tombstones — the base set is the boundary between "present, then removed" and
+  "added by one side".
 - *Deterministic and order-independent*: the key union is iterated in
-  sorted order and both-sides conflicts resolve on content, so the rows
-  come out identical — same records, same lines — no matter which side
+  sorted order and both-sides conflicts resolve on content, so the records
+  come out identical — same content, same lines — no matter which side
   was labeled ours or which process ran the merge.
 
 **Events** (union, deduplicated by identity tuple)
@@ -82,68 +80,65 @@ order. For each key (identity tuple) in the union of base, ours, and theirs:
 - *Strictly grow-only*: events are never removed by merge; the
   resulting list is sorted by ``timestamp`` for stable output.
 
-**Unknown kinds** (union, deduplicated by exact content)
+**Unknown record types** (union, deduplicated by exact content)
 
 A record whose ``record_type`` is set to something outside
-``_KNOWN_RECORD_TYPES`` — most plausibly a kind written by a newer dcat
+``_KNOWN_RECORD_TYPES`` — most plausibly a record type written by a newer dcat
 — classifies as ``"unknown"``. Such records pass through the merge
 verbatim, appended after the events. They are deduplicated by canonical
-serialization, since an unknown kind has no identity fields this module
+serialization, since an unknown record type has no identity fields this module
 can key on, and sorted by that same serialization so the output does not
 depend on argument order.
 
 - *Never deleted by this merger*: ``base`` is not consulted, so
   "present in base, absent from one side" is **not** honored as a
   deletion the way it is for deps and links. An older tool cannot tell
-  an edit of a kind it does not understand from a delete of it, and
+  an edit of a record type it does not understand from a delete of it, and
   keeping a stale copy is recoverable where dropping the only copy is
   not (dogcat-68ij).
 - The cost of that choice: if one side edits an unknown record, both the
-  pre-edit and post-edit copies survive the merge. The tool that owns
-  the kind has to reconcile them.
+  pre-edit and post-edit copies survive the merge. The tool that defines the record type
+  has to reconcile them.
 
-**Invariants that hold across all kinds**
+**Invariants that hold across all record types**
 
 - *No data loss for additive edits*: any ``add``/``create`` present on
   exactly one side and not in base survives the merge.
-- *Deletes win against silence*: a delete (issue tombstone, ``op=remove``
-  for deps/links, status finality bump for proposals) is preserved
-  even if the other side made no observation.
-- *Last-line-wins is bounded by base*: for deps/links, "last write
-  wins" only applies among records *both* sides observed; truly
-  concurrent adds and deletes resolve via the three-way comparison
-  above, not by timestamp.
+- *A delete is kept when the other side did not change the record*: a delete (issue
+  tombstone, ``op=remove`` for deps/links, status rank increase for proposals) is
+  preserved even if the other side has no record of a change.
+- *The order of lines matters only within base*: for deps/links, the last record for a
+  key is used only among records *both* sides observed; truly concurrent adds and
+  deletes resolve via the three-way comparison above, not by timestamp.
 
 **Scope notes**
 
 - Issue/proposal merge is whole-record LWW: concurrent edits to
   *different* fields of one record keep only the newer-``updated_at``
-  side and drop the other. Per-field merging is out of scope (it would
-  need per-field timestamps or event-log-derived state); ``dcat doctor
-  --post-merge`` surfaces the dropped edit so the loss is visible.
+  side and drop the other. Per-field merging is out of scope (it would need per-field
+  timestamps or event-log-derived state); ``dcat doctor --post-merge`` reports the
+  dropped edit.
 - *The three-way merge is only as three-way as its caller.* ``merge_jsonl``
   trusts ``base_records``; it has no way to tell a genuinely empty common
-  ancestor from one the caller could not find. ``dcat git merge-driver``
-  is handed a real base file by git. ``dcat git rebase`` has to recover
-  one — from a ``|||||||`` section, which git writes only under
-  ``merge.conflictStyle=diff3``/``zdiff3``, or from index stage 1 while
-  the conflicted operation is still in progress. Where it can do neither
-  it passes an empty base, every row reads as "added by one side", and a
-  dependency or link deleted on one branch comes back. That command
-  reports the case per file rather than resolving it silently
-  (dogcat-5cvm).
-- *A merge can close a parent loop.* The parent link is a field of the
+  ancestor from one the caller could not find. ``dcat git merge-driver`` receives a real
+  base file from git. ``dcat git rebase`` has to recover one — from a ``|||||||``
+  section, which git writes only under ``merge.conflictStyle=diff3``/``zdiff3``, or from
+  index stage 1 while the conflicted operation is still in progress. Where it can do
+  neither it passes an empty base, every record reads as "added by one side", and a
+  dependency or link deleted on one branch comes back. That command reports the case per
+  file rather than resolving it without a message (dogcat-5cvm).
+- *A merge can create a parent cycle.* The parent link is a field of the
   issue record, and issue records merge one id at a time. Two branches
   that each make a valid change — A under B on one, B under A on the
   other — therefore merge into a store where A and B are each other's
   parent, although ``dcat update`` would have refused either change on
   the other's branch. The merger does not pick a side: both records
   stay as the LWW rules leave them, since dropping one parent change
-  would discard an edit nobody asked to lose. Both callers name each
-  loop the merge itself produced — one neither side held before it —
-  together with the ``dcat update <id> --parent ""`` that breaks it
-  (``find_new_parent_loops``). A loop one side already carried is not
-  repeated at every merge: readers stop on a loop, and ``dcat doctor``
+  would discard an edit nobody asked to lose. Both callers name each cycle the
+  merge itself produced — one that was on neither side before it — together
+  with the ``dcat update <id> --parent ""`` that breaks it
+  (``find_new_parent_cycles``). A cycle that was already on one side is not
+  reported at every merge: readers stop on a cycle, and ``dcat doctor``
   reports every one of them (dogcat-3v2f).
 - *Octopus merges are not supported.* Git's octopus strategy
   (``git merge a b c``) bypasses per-file merge drivers when any
@@ -158,15 +153,13 @@ depend on argument order.
   decided by content, not by side, so both collaborators keep the same
   one.
 - *This module and the storage layer break an exact tie differently.*
-  Here, two records for one id with equal ``updated_at`` resolve on
-  canonical serialization; ``JSONLStorage._load`` resolves
-  two lines for one issue id by file position, so the last line wins
-  whatever it contains. A store holding such a pair would have ``dcat
-  show`` and this merger name different winners. Nothing observed
-  produces one — ``datetime.now().astimezone()`` is microsecond
-  resolution and the paths that share a single ``now`` compact rather
-  than append — so the two rules are documented rather than unified
-  (dogcat-4ol3).
+  Here, two records for one id with equal ``updated_at`` resolve on canonical
+  serialization; ``JSONLStorage._load`` resolves two lines for one issue id by file
+  position, so the last line is kept whatever it contains. With a store that contains
+  such a pair, ``dcat show`` and this merger would each keep a different record. Nothing
+  observed produces one — ``datetime.now().astimezone()`` is microsecond resolution and
+  the paths that share a single ``now`` compact rather than append — so the two rules
+  are documented rather than unified (dogcat-4ol3).
 """
 
 from __future__ import annotations
@@ -215,12 +208,11 @@ def parse_conflicted_jsonl(
     Returns:
         (base_records, ours_records, theirs_records).
 
-        ``([], [], [])`` when ``raw`` carries no ``<<<<<<<`` marker at all —
-        indistinguishable from a genuinely conflicted but empty file, and
-        ``git_rebase`` relies on exactly that conflation in its
-        ``if not ours and not theirs: continue`` guard. Callers that need to
-        tell the two apart must test for the marker themselves before
-        calling.
+        ``([], [], [])`` when ``raw`` contains no ``<<<<<<<`` marker at all —
+        indistinguishable from a genuinely conflicted but empty file, and ``git_rebase``
+        relies on exactly that conflation in its ``if not ours and not theirs:
+        continue`` guard. Callers that need to tell the two apart must test for the
+        marker themselves before calling.
     """
     # States: "outside", "ours", "base", "theirs"
     state = "outside"
@@ -292,8 +284,8 @@ def parse_conflicted_jsonl(
 def parse_jsonl_bytes(raw_bytes: bytes, source: str) -> list[dict[str, Any]]:
     """Parse JSONL bytes into a list of dicts, skipping invalid lines.
 
-    Logs warnings for malformed lines and git conflict markers so that
-    silent data loss during merges is visible in ``git merge`` output.
+    Logs warnings for malformed lines and git conflict markers so that a line lost
+    during a merge is reported in the ``git merge`` output.
 
     ``source`` names the origin in those warnings. It is a path for a file
     on disk and a git ref (``:1:.dogcats/issues.jsonl``) for a blob read out
@@ -326,8 +318,8 @@ def parse_jsonl_bytes(raw_bytes: bytes, source: str) -> list[dict[str, Any]]:
 def _parse_jsonl(path: Path) -> list[dict[str, Any]]:
     """Parse a JSONL file into a list of dicts, skipping invalid lines.
 
-    Returns an empty list for a path that does not exist — the merge driver
-    is handed a base file that git leaves absent for an add/add conflict.
+    Returns an empty list for a path that does not exist — the merge driver receives the
+    path of a base file that git leaves absent for an add/add conflict.
     """
     if not path.exists():
         return []
@@ -347,8 +339,8 @@ def _parse_iso_ts(value: str) -> datetime:
     naive timestamps as UTC, and normalize to UTC for comparison so the
     LWW rule reflects absolute time.
 
-    Returns ``_MIN_AWARE`` for unparseable / empty strings so older or
-    legacy records always lose any tie-break against a parseable peer.
+    Returns ``_MIN_AWARE`` for unparseable / empty strings so older or legacy records
+    are never kept in a tie-break against a parseable peer.
     """
     if not value:
         return _MIN_AWARE
@@ -386,11 +378,10 @@ _PROPOSAL_STATUS_RANK: dict[str, int] = {
 }
 
 
-# Issue statuses ordered by finality. tombstone is final because a deletion
-# must never be reverted by a concurrent edit on a feature branch. closed is
-# "final-ish" — branches can still reopen, but a
-# concurrent edit that left the issue OPEN should not silently overwrite
-# a CLOSED record from the other side.
+# Issue statuses ordered by status rank. tombstone is final because a deletion
+# must never be reverted by a concurrent edit on a feature branch. closed is "final-ish"
+# — branches can still reopen, but a concurrent edit that left the issue OPEN should not
+# overwrite a CLOSED record from the other side.
 _ISSUE_STATUS_RANK: dict[str, int] = {
     "draft": 0,
     "open": 1,
@@ -447,17 +438,17 @@ _MERGE_KINDS = ("issue", "proposal", "dependency", "link", "event", "unknown")
 
 
 def _bucket_by_kind(records: list[dict[str, Any]]) -> dict[str, list[dict[str, Any]]]:
-    """Split records into one list per :func:`classify_record` kind.
+    """Split records into one list per :func:`classify_record` record type.
 
     Each merger below consumes its own bucket, so a record is classified
     once per merge instead of once per merger. Input order is preserved
     within a bucket, which is what keeps issue and proposal LWW resolving
     the same way it did when every merger rescanned the full list.
 
-    A kind outside :data:`_MERGE_KINDS` gets a bucket nothing reads, so a
-    record type added to ``_KNOWN_RECORD_TYPES`` without a merger here is
-    dropped from the merged output exactly as it was before — a
-    ``KeyError`` would turn that silent gap into a failed merge.
+    A record type outside :data:`_MERGE_KINDS` gets a bucket nothing reads, so a record
+    type added to ``_KNOWN_RECORD_TYPES`` without a merger here is dropped from the
+    merged output exactly as it was before — a ``KeyError`` would turn that unlogged gap
+    into a failed merge.
 
     ``classify_record`` logs one warning per unrecognised ``record_type``,
     so the warning count for such a record drops from once per merger to
@@ -474,10 +465,10 @@ def _replay_with_ops(
     *,
     key_fn: Callable[[dict[str, Any]], tuple[str, ...]],
 ) -> dict[tuple[str, ...], dict[str, Any]]:
-    """Replay add/remove records of one kind to get effective state.
+    """Replay add/remove records of one record type to get effective state.
 
     ``records`` is one bucket from :func:`_bucket_by_kind`, so every entry
-    is already of the caller's kind.
+    is already of the caller's record type.
     """
     state: dict[tuple[str, ...], dict[str, Any]] = {}
     for record in records:
@@ -496,8 +487,8 @@ def _tie_break_key(record: dict[str, Any]) -> bytes:
     the same way every time matters, since that is what makes
     ``merge(base, ours, theirs)`` and ``merge(base, theirs, ours)`` agree.
     See the module docstring for the ``new_ts >= old_ts`` bug this replaced
-    (dogcat-1xgi). ``full_id`` cannot serve as the key: on an exact tie it is
-    equal on both sides by construction.
+    (dogcat-1xgi). ``full_id`` cannot be the key: on an exact tie it is equal on both
+    sides by construction.
     """
     return orjson.dumps(record, option=orjson.OPT_SORT_KEYS)
 
@@ -505,11 +496,10 @@ def _tie_break_key(record: dict[str, Any]) -> bytes:
 class _TieBreakCache:
     """Memoize :func:`_tie_break_key` for the span of one merge call.
 
-    Keyed by ``id(record)`` because a record is an unhashable dict. That is
-    sound only while every record stays alive for the whole call — the
-    caller's three lists and the buckets built from them hold every one, so
-    no id is freed and reused mid-merge. Do not hold an instance past the
-    call that made it.
+    Keyed by ``id(record)`` because a record is an unhashable dict. That is sound only
+    while every record stays alive for the whole call — the caller's three lists and the
+    buckets built from them contain every one, so no id is freed and reused mid-merge.
+    Do not keep an instance past the call that made it.
     """
 
     __slots__ = ("_cache",)
@@ -530,44 +520,43 @@ def _merge_issues_lww(
     records: Iterable[dict[str, Any]],
     tie_break: Callable[[dict[str, Any]], bytes],
 ) -> dict[str, dict[str, Any]]:
-    """Merge issues by status finality, then ``updated_at``.
+    """Merge issues by status rank, then ``updated_at``.
 
-    Ranks come from :data:`_ISSUE_STATUS_RANK`; the module docstring has the
-    finality argument. ``records`` is the ours bucket followed by the theirs
-    bucket, so the winner of an exact tie is still decided by ``tie_break``
-    rather than by arrival order.
+    Ranks come from :data:`_ISSUE_STATUS_RANK`; the module docstring explains the order.
+    ``records`` is the ours bucket followed by the theirs bucket, so the record kept on
+    an exact tie is still decided by ``tie_break`` rather than by arrival order.
 
-    ``held`` carries the rank and the parsed ``updated_at`` of the record
-    currently winning each id, so a contended id parses each timestamp once
+    ``best_so_far`` contains the rank and the parsed ``updated_at`` of the record
+    currently kept for each id, so a contended id parses each timestamp once
     instead of once per challenger.
     """
     issues: dict[str, dict[str, Any]] = {}
-    held: dict[str, tuple[int, datetime]] = {}
+    best_so_far: dict[str, tuple[int, datetime]] = {}
     for record in records:
         fid = _issue_full_id(record)
-        # The 1 is the rank of "open" here: an unrecognised status — a
-        # Status.UNKNOWN sentinel from a newer dcat — merges as active, so it
-        # never overrides a close or tombstone and never loses to a draft.
-        # _merge_proposals uses 0 for the same rule; the literals differ only
-        # because that table has no draft tier below open, not because the two
-        # kinds are treated differently. Keep them tied to their own "open".
+        # The 1 is the rank of "open" here: an unrecognised status — a Status.UNKNOWN
+        # sentinel from a newer dcat — merges as active, so it never overrides a close
+        # or tombstone and is never replaced by a draft. _merge_proposals uses 0 for the
+        # same rule; the literals differ only because that table has no draft tier below
+        # open, not because the two record types are treated differently. Keep them
+        # tied to their own "open".
         new_rank = _ISSUE_STATUS_RANK.get(record.get("status", "open"), 1)
         existing = issues.get(fid)
         if existing is None:
             issues[fid] = record
-            held[fid] = (new_rank, _parse_iso_ts(record.get("updated_at", "")))
+            best_so_far[fid] = (new_rank, _parse_iso_ts(record.get("updated_at", "")))
             continue
-        old_rank, old_ts = held[fid]
+        old_rank, old_ts = best_so_far[fid]
         if new_rank > old_rank:
             issues[fid] = record
-            held[fid] = (new_rank, _parse_iso_ts(record.get("updated_at", "")))
+            best_so_far[fid] = (new_rank, _parse_iso_ts(record.get("updated_at", "")))
         elif new_rank == old_rank:
             new_ts = _parse_iso_ts(record.get("updated_at", ""))
             if new_ts > old_ts or (
                 new_ts == old_ts and tie_break(record) > tie_break(existing)
             ):
                 issues[fid] = record
-                held[fid] = (new_rank, new_ts)
+                best_so_far[fid] = (new_rank, new_ts)
     return issues
 
 
@@ -579,8 +568,8 @@ def _merge_proposals(
 
     Ranks come from :data:`_PROPOSAL_STATUS_RANK`; the module docstring has
     the finality argument. The ``created_at`` fallback covers legacy records
-    written before proposals carried ``updated_at``. ``held`` caches the
-    winner's rank and parsed timestamp, as in :func:`_merge_issues_lww`.
+    written before proposals had ``updated_at``. ``held`` caches the
+    kept record's rank and parsed timestamp, as in :func:`_merge_issues_lww`.
     """
 
     def _stamp(record: dict[str, Any]) -> datetime:
@@ -593,7 +582,7 @@ def _merge_proposals(
         # 0 is the rank of "open" in _PROPOSAL_STATUS_RANK — same
         # unknown-merges-as-open rule as _merge_issues_lww, which spells it 1
         # because its table starts at draft. Normalising the two literals to
-        # match would change which record wins.
+        # match would change which record is kept.
         new_rank = _PROPOSAL_STATUS_RANK.get(record.get("status", "open"), 0)
         existing = proposals.get(fid)
         if existing is None:
@@ -628,18 +617,17 @@ def _merge_unknown(
     records: Iterable[dict[str, Any]],
     tie_break: Callable[[dict[str, Any]], bytes],
 ) -> list[dict[str, Any]]:
-    """Union records of unrecognised kinds, deduplicated by exact content.
+    """Union records of unrecognised record types, deduplicated by exact content.
 
     ``classify_record`` returns ``"unknown"`` only for an explicit
     ``record_type`` outside its known set; a record with no ``record_type``
     at all is field-sniffed into issue/dependency/link and never reaches
     here.
 
-    Identity is the canonical serialization: an unknown kind exposes no
-    identity fields this module can key on, so byte-equal records are one
-    record and everything else is two. That over-keeps and never
-    over-deletes, which is the whole point — see the module docstring for
-    why ``base_records`` is not a parameter (dogcat-68ij).
+    Identity is the canonical serialization: an unknown record type has no identity
+    fields this module can key on, so byte-equal records are one record and everything
+    else is two. That over-keeps and never over-deletes, which is the whole point — see
+    the module docstring for why ``base_records`` is not a parameter (dogcat-68ij).
 
     Returns:
         The records sorted by canonical serialization, so the output is
@@ -662,10 +650,10 @@ def _merge_three_way(
     """Three-way merge for add/remove records (deps, links).
 
     Replays each side to its effective state, then for each key in the union:
-    a deletion by one side wins over a no-op on the other; an add not in base
-    is kept; an add by both sides collapses to the record that ranks higher
-    under :func:`_tie_break_key`, so the surviving audit metadata does not
-    depend on which side was labeled theirs.
+    a deletion by one side is kept when the other side did not change the
+    record; an add not in base is kept; an add by both sides collapses to the
+    record that ranks higher under :func:`_tie_break_key`, so the surviving
+    audit metadata does not depend on which side was labeled theirs.
 
     Returns:
         The merged records keyed by identity tuple, iterating in sorted key
@@ -695,24 +683,24 @@ def _merge_three_way(
     return merged
 
 
-def find_parent_loops(records: Iterable[dict[str, Any]]) -> list[list[str]]:
-    """Return each parent loop among the issue records in ``records``.
+def find_parent_cycles_in_records(records: Iterable[dict[str, Any]]) -> list[list[str]]:
+    """Return each parent cycle among the issue records in ``records``.
 
-    Works on a merged result and on one side of a merge alike. A side is an
-    append-only log that can hold several records for one id; the last one
-    in the list decides its parent, as file position does when the store
-    loads. Nothing here changes a record.
+    Works on a merged result and on one side of a merge alike. A side is an append-only
+    log that can contain several records for one id; the last one in the list decides
+    its parent, as file position does when the store loads. Nothing here changes a
+    record.
 
     Total on purpose: it runs after a merge that already succeeded, so it
     must not be the thing that fails it. A ``parent`` that is not a string
     is treated as no parent, and a parent missing from ``records`` ends the
-    walk. Each loop comes back once, as full ids in walk order: every id's
-    parent is the id after it, and the last one's parent is the first.
+    walk. Each cycle is returned once, as full ids in walk order: every id's parent is
+    the id after it, and the last one's parent is the first.
     """
     parent_of: dict[str, str | None] = {}
     for record in records:
-        # Records that name another kind are skipped before classify_record,
-        # which would log its unknown-kind warning a second time for them.
+        # Records that name another record type are skipped before classify_record,
+        # which would log its unknown-record-type warning a second time for them.
         if record.get("record_type", "issue") != "issue":
             continue
         if classify_record(record) != "issue":
@@ -722,47 +710,46 @@ def find_parent_loops(records: Iterable[dict[str, Any]]) -> list[list[str]]:
     return find_parent_cycles(parent_of)
 
 
-def _loop_edges(cycle: list[str]) -> frozenset[tuple[str, str]]:
-    """Identify a loop by its child -> parent links, whatever id it starts at."""
+def _cycle_links(cycle: list[str]) -> frozenset[tuple[str, str]]:
+    """Identify a cycle by its child -> parent links, whatever id it starts at."""
     return frozenset(zip(cycle, [*cycle[1:], cycle[0]], strict=True))
 
 
-def find_new_parent_loops(
+def find_new_parent_cycles(
     merged_records: Iterable[dict[str, Any]],
     ours_records: Iterable[dict[str, Any]],
     theirs_records: Iterable[dict[str, Any]],
 ) -> list[list[str]]:
-    """Return the parent loops in the merged result that neither side held.
+    """Return the parent cycles in the merged result that were on neither side.
 
-    ``merge_jsonl`` resolves issues one id at a time, so it can join two
-    valid parent changes into a loop (see *A merge can close a parent loop*
-    in the module docstring). Those are the loops the callers warn about.
-    A loop that ours or theirs already carried was not made by this merge,
-    and saying so at every merge until someone breaks it would be both
-    wrong and noise; ``dcat doctor`` reports those.
+    ``merge_jsonl`` resolves issues one id at a time, so it can combine two valid parent
+    changes into a cycle (see *A merge can create a parent cycle* in the module
+    docstring). Those are the cycles the callers warn about. A cycle that was already in
+    ours or theirs was not made by this merge, and reporting it at every merge until
+    someone breaks it would be wrong and repetitive; ``dcat doctor`` reports those.
 
-    The two sides are only read when the merged result holds a loop, so an
-    ordinary merge pays for one pass over the merged issues and no more.
+    The two sides are only read when the merged result has a cycle, so an ordinary merge
+    makes one pass over the merged issues and no more.
     """
-    loops = find_parent_loops(merged_records)
-    if not loops:
+    cycles = find_parent_cycles_in_records(merged_records)
+    if not cycles:
         return []
     already_there = {
-        _loop_edges(cycle)
+        _cycle_links(cycle)
         for side in (ours_records, theirs_records)
-        for cycle in find_parent_loops(side)
+        for cycle in find_parent_cycles_in_records(side)
     }
-    return [cycle for cycle in loops if _loop_edges(cycle) not in already_there]
+    return [cycle for cycle in cycles if _cycle_links(cycle) not in already_there]
 
 
-def describe_parent_loop(cycle: list[str]) -> str:
-    """Render one loop from :func:`find_new_parent_loops` with the fix for it.
+def describe_parent_cycle(cycle: list[str]) -> str:
+    """Render one cycle from :func:`find_new_parent_cycles` with the fix for it.
 
     Shared by ``dcat git merge-driver`` and ``dcat git rebase`` so the two
     callers say the same thing.
     """
     return (
-        f"parent loop {' -> '.join([*cycle, cycle[0]])}. "
+        f"parent cycle {' -> '.join([*cycle, cycle[0]])}. "
         f"Break it with 'dcat update {cycle[0]} --parent \"\"'."
     )
 
@@ -774,31 +761,32 @@ def merge_jsonl(
 ) -> list[dict[str, Any]]:
     """Merge three sets of JSONL records using JSONL-aware semantics.
 
-    Index of what each kind does; the module docstring is the merge algebra.
+    Index of what each record type does; the module docstring is the merge algebra.
 
-    - Issues: union by full_id, status finality then latest ``updated_at`` wins.
-    - Proposals: union by full_id, status finality then latest timestamp wins.
+    - Issues: union by full_id; the record with the higher status rank, then the later
+    ``updated_at``, is kept.
+    - Proposals: union by full_id, the higher status rank, then the latest timestamp.
     - Events: union (deduplicated by identity tuple).
     - Dependencies & Links: proper three-way merge using base records.
       A deletion by either side (present in base, absent from that side)
       is honored unless the other side also re-added it.
-    - Unknown kinds: union of both sides, deduplicated by exact content
+    - Unknown record types: union of both sides, deduplicated by exact content
       and never deleted. Base is not consulted for them.
 
     Returns:
         The merged records, assembled in compaction order: issues,
         proposals, dependencies, links, events sorted by absolute
-        timestamp, then records of unrecognised kinds sorted by canonical
+        timestamp, then records of unrecognised record types sorted by canonical
         serialization. This list *is* the file content — both callers
         (``dcat git merge-driver`` and ``dcat git rebase``) write it over
         the target verbatim.
 
-        A record the five known kinds do not cover — most plausibly a
+        A record the five known record types do not cover — most plausibly a
         ``record_type`` written by a newer dcat — survives verbatim
         rather than being dropped. Because the callers overwrite the
         file, dropping it here would erase it from the store rather than
         merely leave it unmerged (dogcat-68ij). Unknown records go last
-        so the known kinds keep the byte-for-byte layout compaction
+        so the known record types keep the byte-for-byte layout compaction
         produces.
     """
     base = _bucket_by_kind(base_records)
@@ -825,7 +813,7 @@ def merge_jsonl(
     )
 
     # Assemble: issues, proposals, deps, links, events (matches compaction order),
-    # then unknown kinds. Events are sorted by absolute time so cross-timezone
+    # then unknown record types. Events are sorted by absolute time so cross-timezone
     # records come out in the right order.
     result: list[dict[str, Any]] = []
     result.extend(issues.values())

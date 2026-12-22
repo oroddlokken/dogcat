@@ -19,7 +19,7 @@ async def wait_for_workers(app: App[Any]) -> None:
     reports a partially unknown member at each call site. Routing every wait
     through here keeps that one suppression out of the tests themselves.
 
-    Wrap the call in ``asyncio.wait_for`` when a test holds the store lock —
+    Wrap the call in ``asyncio.wait_for`` when a test holds the advisory lock —
     an unbounded wait there hangs the suite instead of failing it.
     """
     await app.workers.wait_for_complete()  # pyright: ignore[reportUnknownMemberType]
@@ -51,11 +51,10 @@ async def wait_until(
 ) -> None:
     """Pause until ``condition()`` holds, failing after ``tries`` pauses.
 
-    A worker finishing does not mean the messages it posts have been handled:
-    a save hops through ``_SaveComplete`` and ``Saved`` before the app's
-    handler runs, and that handler awaits a re-render before touching split
-    mode. One pause after ``wait_for_workers`` loses that race on a slow
-    runner (dogcat-1nav).
+    A worker finishing does not mean the messages it posts have been handled: a save
+    posts ``_SaveComplete`` and then ``Saved`` before the app's handler runs, and that
+    handler awaits a re-render before changing split-pane mode. One pause after
+    ``wait_for_workers`` loses that race on a slow runner (dogcat-1nav).
     """
     for _ in range(tries):
         await pilot.pause()

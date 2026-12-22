@@ -85,7 +85,7 @@ class TestGitBisect:
         repo.switch_branch("main")
 
     def test_rapid_checkout_operations(self, git_repo: GitRepo) -> None:
-        """Rapid checkout operations maintain valid JSONL state."""
+        """The JSONL is valid after each of several rapid checkouts."""
         repo = git_repo
         _install_merge_driver(repo)
 

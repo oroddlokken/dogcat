@@ -1,9 +1,9 @@
 """Guards on what a plain CLI startup is allowed to import.
 
-`cli/__init__.py` imports every `_cmd_*` module eagerly, so a module-scope
-import in any one command module is paid by every `dcat` invocation. rich is
-the expensive one — importing it costs roughly a sixth of `import dogcat.cli`
-— and only `dcat chart` and `dcat config --table` need it.
+`cli/__init__.py` imports every `_cmd_*` module eagerly, so a module-scope import in any
+one command module adds to the startup time of every `dcat` invocation. rich is the
+expensive one — importing it costs roughly a sixth of `import dogcat.cli` — and only
+`dcat chart` and `dcat config --table` need it.
 """
 
 from __future__ import annotations
@@ -26,5 +26,5 @@ def test_cli_import_does_not_pull_in_rich() -> None:
         check=True,
     )
     assert result.stdout.strip() == "[]", (
-        f"dogcat.cli pulled in rich modules: {result.stdout.strip()}"
+        f"dogcat.cli imported rich modules: {result.stdout.strip()}"
     )

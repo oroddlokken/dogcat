@@ -34,15 +34,14 @@ def _make_storage(
 ) -> MagicMock:
     """Create a mock storage backend bound to ``JSONLStorage``.
 
-    ``spec=JSONLStorage`` makes MagicMock raise ``AttributeError`` on
-    references to methods the real class does not have, so a TUI/storage
-    rename surfaces here instead of silently passing.
+    ``spec=JSONLStorage`` makes MagicMock raise ``AttributeError`` on references to
+    methods the real class does not have, so a TUI/storage rename makes these tests fail
+    instead of pass.
 
     ``dogcats_dir`` is pointed at a real on-disk path (an empty
-    ``.dogcats`` directory) when ``tmp_path`` is provided. Without this,
-    the dashboard's namespace/prefix config silently falls back to
-    defaults because the path lookup short-circuits on a missing dir.
-    (dogcat-wgjf)
+    ``.dogcats`` directory) when ``tmp_path`` is provided. Without this, the dashboard's
+    namespace config falls back to defaults without a message because the path lookup
+    short-circuits on a missing dir. (dogcat-wgjf)
     """
     from dogcat.storage import JSONLStorage
 
@@ -191,7 +190,7 @@ class TestDashboardNewAction:
                 patch("dogcat.config.get_namespace", return_value="myns"),
                 patch(
                     "dogcat.cli._helpers.get_default_operator",
-                    return_value="alice@test.com",
+                    return_value="alice@example.com",
                 ),
             ):
                 app.action_new_issue()
@@ -363,9 +362,9 @@ class TestDashboardDeleteAction:
     async def test_confirm_hint_does_not_promise_recovery(self) -> None:
         """The hint above Delete must not name a command that undoes it.
 
-        ``storage.delete`` writes ``Status.TOMBSTONE`` and ``reopen`` gates on
-        ``Status.CLOSED``, so the dialog's earlier "recoverable with dcat
-        reopen" hint sent the user after a command that raises. (dogcat-2k0k)
+        ``storage.delete`` writes ``Status.TOMBSTONE`` and ``reopen`` accepts only
+        ``Status.CLOSED``, so the dialog's earlier "recoverable with dcat reopen" hint
+        named a command that raises. (dogcat-2k0k)
         """
         issue = _make_issue(id="abc1", title="Deletable issue")
         storage = _make_storage([issue])
@@ -440,7 +439,7 @@ class TestDashboardDeleteAction:
 
     @pytest.mark.asyncio
     async def test_confirm_default_focus_is_cancel(self) -> None:
-        """Cancel must own initial focus so reflexive Enter does not delete."""
+        """Cancel must have initial focus so reflexive Enter does not delete."""
         issue = _make_issue(id="abc1", title="Safe default")
         storage = _make_storage([issue])
         app = DogcatTUI(storage)
@@ -567,17 +566,17 @@ class TestTUIWithRealStorage:
             with storage_path.open("ab") as f:
                 f.write(orjson.dumps(external) + b"\n")
 
-            # Refresh should pick up the new issue
+            # Refresh should load the new issue
             await app.action_refresh()
             await pilot.pause()
             assert option_list.option_count == 2
 
 
 class TestStaleDataRevalidation:
-    """Surface deleted-out-from-under-us issues (dogcat-4g9i).
+    """Report issues that another process deleted (dogcat-4g9i).
 
-    Refresh and panel re-mount must not silently re-show stale data when
-    the issue was tombstoned by another process.
+    Refresh and panel re-mount must not re-show stale data without a warning when the
+    issue was tombstoned by another process.
     """
 
     @pytest.mark.asyncio
@@ -585,7 +584,7 @@ class TestStaleDataRevalidation:
         self,
         tmp_path: Path,
     ) -> None:
-        """If the highlighted issue is gone after reload, surface a warning."""
+        """If the highlighted issue is gone after reload, show a warning."""
         from dogcat.storage import JSONLStorage
 
         storage_path = tmp_path / ".dogcats" / "issues.jsonl"
@@ -742,7 +741,7 @@ class TestInlineEditDataLossGuards:
             app.post_message(Resize(shrunk, shrunk))
             await wait_for_app_size(pilot, shrunk)
 
-            # Panel must still be present and still hold the typed text
+            # Panel must still be present and still contain the typed text
             still_editing = app._is_panel_editing()
             assert still_editing, "panel was cleared by sub-threshold resize"
             assert (
@@ -755,7 +754,7 @@ class TestInlineEditDataLossGuards:
         self,
         tmp_path: Path,
     ) -> None:
-        """After save, a sub-threshold terminal collapses out of split mode."""
+        """After save, a sub-threshold terminal collapses out of split-pane mode."""
         from textual.events import Resize
         from textual.geometry import Size
 
@@ -775,13 +774,13 @@ class TestInlineEditDataLossGuards:
             panel.enter_edit()
             await pilot.pause()
 
-            # Shrink — the guard preserves split mode mid-edit
+            # Shrink — the guard preserves split-pane mode mid-edit
             shrunk = Size(80, 24)
             app.post_message(Resize(shrunk, shrunk))
             await wait_for_app_size(pilot, shrunk)
             assert app._split_mode
 
-            # Save — the post-save reapply must now collapse split mode
+            # Save — the post-save reapply must now collapse split-pane mode
             panel.do_save()
             # The save runs on a worker thread (dogcat-46i8).
             await wait_for_workers(app)

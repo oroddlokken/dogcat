@@ -28,10 +28,9 @@ def _c_locale_env() -> dict[str, str]:
     return {**os.environ, "LC_ALL": "C", "LANG": "C"}
 
 
-# Default timeout (seconds) for every ``git`` subprocess. Without a
-# timeout, a stalled NFS ``$HOME``, a dead credential helper, or a
-# broken LFS smudge wedges every dcat invocation indefinitely. Override
-# via ``DCAT_GIT_TIMEOUT_SECS`` for slow networks.
+# Default timeout (seconds) for every ``git`` subprocess. Without a timeout, a stalled
+# NFS ``$HOME``, a hung credential helper, or a broken LFS smudge blocks every dcat
+# invocation indefinitely. Override via ``DCAT_GIT_TIMEOUT_SECS`` for slow networks.
 _GIT_TIMEOUT_DEFAULT = 10.0
 
 
@@ -64,9 +63,9 @@ def _run(
     missing binary so callers degrade gracefully. ``env`` is overlaid on
     the C-locale environment (e.g. ``GIT_INDEX_FILE`` for a scratch index).
 
-    S603/S607 are silenced throughout: argv is a fixed list (never a shell
-    string), and resolving "git" off PATH is the point — dcat must use whichever
-    git the user's environment provides, not one pinned at install time.
+    S603/S607 are silenced throughout: argv is a fixed list (never a shell string), and
+    resolving "git" off PATH is the point — dcat must use the git that is first on the
+    user's PATH, not one pinned at install time.
     """
     env = {**_c_locale_env(), **(env or {})}
     timeout = _git_timeout()
@@ -179,8 +178,8 @@ def check_attr(
     ``paths`` are resolved relative to ``cwd``, so pass the repo root to get
     repo-root-relative matching — the same relative path resolves differently
     from a subdirectory. A path need not exist: ``git check-attr`` applies the
-    .gitattributes rules to any name, which is what lets a caller probe a
-    directory holding no files yet.
+    .gitattributes rules to any name, which is what lets a caller probe a directory
+    containing no files yet.
 
     Values are git's own spelling, so a path with no rule reads
     ``"unspecified"`` rather than being absent from the mapping.
@@ -274,7 +273,7 @@ def merge_parents(
 def merge_base(
     parent1: str, parent2: str, *, cwd: str | Path | None = None
 ) -> str | None:
-    """Return the merge base SHA of two commits, or None on failure."""
+    """Return the SHA of the common ancestor of two commits, or None on failure."""
     result = _run(["merge-base", parent1, parent2], cwd=cwd)
     if result is None or result.returncode != 0:
         return None

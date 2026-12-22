@@ -38,7 +38,7 @@ def _git_init(path: Path) -> None:
 class TestGlobalConfigStorageFallback:
     """Storage resolution priority: local .dogcats > .dogcatrc > global."""
 
-    def test_local_dogcats_wins_over_global(
+    def test_local_dogcats_takes_precedence_over_global(
         self,
         tmp_path: Path,
         monkeypatch: pytest.MonkeyPatch,
@@ -55,7 +55,7 @@ class TestGlobalConfigStorageFallback:
         monkeypatch.chdir(repo)
         assert find_dogcats_dir() == str(local_store)
 
-    def test_rc_wins_over_global(
+    def test_rc_takes_precedence_over_global(
         self,
         tmp_path: Path,
         monkeypatch: pytest.MonkeyPatch,
@@ -98,7 +98,7 @@ class TestGlobalConfigStorageFallback:
         monkeypatch: pytest.MonkeyPatch,
         capsys: pytest.CaptureFixture[str],
     ) -> None:
-        """Falling back to the global store is announced on stderr, once."""
+        """Using the global default store prints one notice on stderr."""
         global_store = tmp_path / "shared" / ".dogcats"
         global_store.mkdir(parents=True)
         save_global_config_value("default_storage", str(global_store))
@@ -155,14 +155,14 @@ class TestGlobalConfigStorageFallback:
 
 
 class TestGlobalConfigNamespace:
-    """Namespace derivation when storage resolves via the global fallback."""
+    """Namespace derivation when the global default store is used."""
 
     def test_namespace_uses_cwd_dir_slug(
         self,
         tmp_path: Path,
         monkeypatch: pytest.MonkeyPatch,
     ) -> None:
-        """Resolved via global fallback → namespace is the cwd folder slug."""
+        """Global default store used → namespace is the cwd folder slug."""
         global_store = tmp_path / "shared" / ".dogcats"
         global_store.mkdir(parents=True)
         save_global_config_value("default_storage", str(global_store))
@@ -175,12 +175,12 @@ class TestGlobalConfigNamespace:
         assert resolved == str(global_store)
         assert get_namespace(resolved) == "laering"
 
-    def test_cwd_slug_beats_shared_store_config_namespace(
+    def test_cwd_slug_takes_precedence_over_shared_store_config_namespace(
         self,
         tmp_path: Path,
         monkeypatch: pytest.MonkeyPatch,
     ) -> None:
-        """Shared store's own namespace must not leak into cwd-derived mode."""
+        """The shared store's own namespace must not be used in cwd-derived mode."""
         global_store = tmp_path / "shared" / ".dogcats"
         global_store.mkdir(parents=True)
         (global_store / "config.toml").write_text('namespace = "shared"\n')
@@ -235,9 +235,9 @@ class TestGlobalConfigNamespace:
 class TestFallbackNamespaceUsesRepoRoot:
     """Inside a git repo the fallback namespace comes from the repo root.
 
-    dcat from myrepo/src/ must not mint a 'src' namespace — generic
-    subdirectory names would become magnet namespaces collecting issues
-    across unrelated repos. (dogcat-mbk1)
+    dcat run from myrepo/src/ must not create a 'src' namespace — with generic
+    subdirectory names, issues from unrelated repos would be stored under one shared
+    namespace. (dogcat-mbk1)
     """
 
     def _setup_store(self, tmp_path: Path) -> Path:
@@ -282,7 +282,7 @@ class TestFallbackNamespaceUsesRepoRoot:
         monkeypatch: pytest.MonkeyPatch,
         capsys: pytest.CaptureFixture[str],
     ) -> None:
-        """The fallback notice announces the repo-root namespace."""
+        """The notice about the global default store names the repo-root namespace."""
         self._setup_store(tmp_path)
         repo = tmp_path / "myrepo"
         (repo / "src").mkdir(parents=True)
@@ -312,7 +312,7 @@ class TestFallbackNamespaceUsesRepoRoot:
         assert not ns_filter("tests")
 
 
-class TestGlobalFallbackDoesNotLeak:
+class TestGlobalDefaultStoreUsedOnlyWithoutLocalStore:
     """Repos NOT resolved via the fallback keep pre-global-config semantics.
 
     Regression tests for the path-equality detection the first version

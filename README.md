@@ -39,12 +39,12 @@ Install `uv`, then run `./dcat.py`.
 
 ## Usage
 
-Run `dcat init` to initialize the program. Then you can run `dcat prime` to see the information an AI agent should use.  
+Run `dcat init` to create a dogcat store in your repository. Then you can run `dcat prime` to see the information an AI agent should use.  
 For a guide more suited for humans, run `dcat guide`.
 
 If you don't want to store issues in git, use `dcat init --no-git`.
 
-### Sharing a dogcat database between multiple repos
+### Sharing a dogcat store between multiple repos
 
 Three setups, in order of scope:
 
@@ -52,7 +52,7 @@ Three setups, in order of scope:
 
 2. **A few repos sharing one store:** `dcat init --use-existing-folder /path/to/.dogcats` writes a `.dogcatrc` in the repo pointing at the shared directory. Each repo can set its own namespace with `dcat config set --local namespace <name>`.
 
-3. **Machine-wide default:** Set a global default store that any new repo without its own `.dogcats/` or `.dogcatrc` will fall back to:
+3. **Global default store:** Set a store that dcat uses in every repo without its own `.dogcats/` or `.dogcatrc`:
 
    ```bash
    dcat config set --global default_storage ~/dev/issues/.dogcats
@@ -60,7 +60,7 @@ Three setups, in order of scope:
 
 See [docs/sharing-a-database.md](docs/sharing-a-database.md) for the namespace rules, the resolution order, and the config precedence chain.
 
-Use optional [write hooks](docs/write-hooks.md) to validate pending records with your own local policies before writes.
+Use optional [write hooks](docs/write-hooks.md) to validate records with your own command before dcat writes them.
 
 ### Telling your agent to use dogcat
 
@@ -72,8 +72,9 @@ dcat example-md >> AGENTS.md
 
 This is only a starting point - it's up to you to decide how dogcat fits best in your workflow!
 
-`dcat prime` mainly concerns itself on how to use the dcat CLI, not how your workflow should be.  
-`dcat prime --opinionated` is a more opinionated version of the guide for agents, with stricter guidelines.  
+`dcat prime` mainly describes how to use the dcat CLI, not how your workflow should be.  
+`dcat prime --opinionated` prints the opinionated workflow guide: it adds rules for creating, updating and
+committing issues.
 
 You can run `diff <(dcat prime) <(dcat prime --opinionated)` to see the differences.
 
@@ -86,22 +87,22 @@ You can run `diff <(dcat prime) <(dcat prime --opinionated)` to see the differen
 | **Creating** | |
 | `dcat create "My first bug" -t bug -p 0` | Create a bug issue, with priority 0 |
 | `dcat c b 0 "My first bug"` | Same as above, using `dcat c` shorthands for type and priority |
-| `dcat create "Turn off the lights" --manual` | Create a manual issue (not for agents) |
+| `dcat create "Turn off the lights" --manual` | Create a manual issue (needs a person for at least one step) |
 | **Viewing** | |
-| `dcat list` | List all open issues |
+| `dcat list` | List issues (closed, deleted and snoozed ones are hidden) |
 | `dcat list --tree` | List issues as a parent-child tree |
 | `dcat show $id` | Show full details about an issue |
-| `dcat show $id1 $id2` | Show several issues, separated by a rule (NDJSON with `--json`) |
-| `dcat show $id --include-history` | Show an issue with its full event history appended |
+| `dcat show $id1 $id2` | Show several issues, with a separator line between them (JSONL with `--json`) |
+| `dcat show $id --include-history` | Show an issue with its full history appended |
 | `dcat search "login"` | Search issues across all fields |
 | `dcat search "bug" --type bug` | Search with type filter |
 | `dcat labels` | List all labels with counts |
 | **Visualizing** | |
-| `dcat graph` | Show the full dependency graph as ASCII |
+| `dcat graph` | Show all dependencies and parent-child relationships as a text diagram |
 | `dcat graph $id` | Show the subgraph reachable from an issue |
 | **Filtering** | |
-| `dcat ready` | List issues not blocked by other issues |
-| `dcat blocked` | List all blocked issues |
+| `dcat ready` | List issues that are ready to work on (not blocked by a dependency) |
+| `dcat blocked` | List issues blocked by a dependency |
 | `dcat in-progress` | List issues currently in progress |
 | `dcat in-review` | List issues currently in review |
 | `dcat pr` | List issues in progress and in review |
@@ -112,12 +113,12 @@ You can run `diff <(dcat prime) <(dcat prime --opinionated)` to see the differen
 | `dcat update $id --status in_progress` | Update an issue's status |
 | `dcat close $id --reason "Fixed the bug"` | Close an issue with reason |
 | `dcat reopen $id` | Reopen a closed issue |
-| `dcat delete $id` | Delete an issue (soft delete) |
+| `dcat delete $id` | Delete an issue (no command restores it) |
 | `dcat create "Title" --branch main` | Commit the issue onto another local branch without checking it out (works on every mutating command; nothing is pushed) |
 | **TUI** | |
 | `dcat tui` | Launch the interactive TUI dashboard |
-| `dcat new` | Interactive TUI for creating a new issue |
-| `dcat edit [$id]` | Interactive TUI for editing an issue |
+| `dcat new` | Open the TUI editor to create a new issue |
+| `dcat edit [$id]` | Open the TUI editor to edit an issue |
 | **Proposals & web** | |
 | `dcat web propose` | Start the proposal web form (blocks until you stop it) |
 | `dcat propose --to /path/to/repo "Title"` | Send a proposal to another repo's inbox |
@@ -128,7 +129,7 @@ You can run `diff <(dcat prime) <(dcat prime --opinionated)` to see the differen
 | `dcat git setup` | Install the JSONL merge driver for git |
 | `dcat git check` | Check that the merge driver is installed in this clone |
 | `dcat repair-jsonl` | Move malformed lines out of the JSONL stores |
-| `dcat history` | Show change history timeline |
+| `dcat history` | Show issue history |
 | `dcat diff` | Show uncommitted issue changes |
 | `dcat stage $id` | Stage one issue's records for `git commit`, leaving other issues' uncommitted writes in the working tree |
 | `dcat doctor` | Run health checks on issue data |
@@ -137,19 +138,19 @@ You can run `diff <(dcat prime) <(dcat prime --opinionated)` to see the differen
 | `dcat config` | Manage dogcat configuration |
 | `dcat stream` | Stream issue changes in real-time (JSONL) |
 
-### Git Workflows: Merges and Field-Level Conflicts
+### Git Workflows: Merges and Concurrent Edits
 
-Dogcat uses a custom merge driver (`dcat git setup` installs it) to automatically resolve JSONL conflicts. The driver implements a state-based merge algebra:
+dcat has a custom merge driver (`dcat git setup` installs it) that resolves most JSONL conflicts automatically. The driver merges the file record by record, with one rule for each record type:
 
-- **Issues**: LWW by status finality first, then `updated_at`. Status rank is `draft` < the active statuses (`open`, `in_progress`, `in_review`, `blocked`, `deferred`) < `closed` < `tombstone`; a more final status wins regardless of timestamp, so a branch that closes or deletes an issue is never silently reverted by a later edit that left it open elsewhere. Within one rank the later `updated_at` wins **entirely** — concurrent edits to different fields on the same issue may result in data loss. For example, if branch A edits the title and branch B edits the priority (with a later timestamp) and both leave the issue open, B's entire record wins and A's title edit is lost.
+- **Issues**: the record with the higher status rank is kept; between statuses of the same rank, last-writer-wins (LWW) by `updated_at`. Status rank is `draft` < the active statuses (`open`, `in_progress`, `in_review`, `blocked`, `deferred`) < `closed` < `tombstone`; the record with the higher rank is kept regardless of timestamp, so a close or delete on one branch is never reverted by a later edit that left the issue open elsewhere. Within one rank the **entire** record with the later `updated_at` is kept — concurrent edits to different fields on the same issue may result in data loss. For example, if branch A edits the title and branch B edits the priority (with a later timestamp) and both leave the issue open, B's entire record is kept and A's title edit is lost.
 
 - **Proposals**: LWW by status finality (`open < closed < tombstone`), then by `updated_at`. Once a proposal is closed or tombstoned, it cannot be reverted.
 
-- **Dependencies & Links**: Three-way merge with add/remove semantics. Deletes on one side win over silent no-ops on the other.
+- **Dependencies & Links**: Three-way merge with add/remove semantics. A dependency or link deleted on one side stays deleted when the other side did not change it.
 
-- **Events**: Append-only, deduplicated by identity.
+- **Events**: The union of both sides' records, deduplicated by identity.
 
-**Detecting field-level conflicts:** After a merge, run `dcat doctor --post-merge` to detect concurrent edits. The output shows which fields were affected and their values on each branch. If you detect unexpected conflicts, coordinate edits across branches or use `dcat update` to manually restore lost changes.
+**Detecting concurrent edits:** After a merge, run `dcat doctor --post-merge` to list the issues that both branches edited. The output shows which fields were affected and their values on each branch. If the merge dropped an edit you want, set the field again with `dcat update`. To avoid this, coordinate edits across branches.
 
 See [docs/merge-coverage.md](docs/merge-coverage.md) for the claim-to-test matrix and the known limitations.
 
@@ -170,13 +171,13 @@ Ready issues (`dcat ready`):
 Issue details (`dcat show $id`):  
 ![Issue Details](static/dcat-show-issueid.png)
 
-TUI for creating new issues (`dcat new`):  
+TUI editor for a new issue (`dcat new`):  
 ![New issue](static/dcat-new.png)
 
-TUI for editing issues, select the one you want to edit (`dcat edit`):  
+Picker for the issue to open in the TUI editor (`dcat edit`):  
 ![Select issue to edit](static/dcat-edit.png)
 
-TUI for editing issues (`dcat edit $id`):  
+TUI editor for one issue (`dcat edit $id`):  
 ![Edit issue](static/dcat-edit-id.png)
 
 List issues in progress:  

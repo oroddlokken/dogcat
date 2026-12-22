@@ -152,8 +152,8 @@ class TestGitCheck:
 
         result = runner.invoke(app, ["git", "check"], catch_exceptions=False)
         assert result.exit_code == 0
-        # Should say "shared with team", NOT "in .gitignore"
-        assert "shared with team" in result.stdout
+        # Should say "is not in .gitignore"
+        assert "✓ .dogcats/ is not in .gitignore" in result.stdout
         assert "not shared with team" not in result.stdout
 
     def test_check_dogcats_in_gitignore_shows_warning(
@@ -229,12 +229,11 @@ class TestGitCheck:
         git_repo: GitRepo,
         monkeypatch: pytest.MonkeyPatch,
     ) -> None:
-        """A pre-widening .gitattributes must not pass green.
+        """A pre-widening .gitattributes must not pass the check.
 
-        The narrow pattern still spells 'merge=dcat-jsonl', so the old
-        substring test called it configured while every
-        .dogcats/archive/*.jsonl merged with git's default text driver.
-        (dogcat-3lnu)
+        The narrow pattern still contains 'merge=dcat-jsonl', so the old substring test
+        reported it as configured while every .dogcats/archive/*.jsonl merged with git's
+        default text driver. (dogcat-3lnu)
         """
         repo = git_repo
         monkeypatch.chdir(repo.path)
@@ -288,7 +287,7 @@ class TestGitCheck:
 
         result = runner.invoke(app, ["git", "check"], catch_exceptions=False)
         assert result.exit_code == 0
-        assert "Git tracking is disabled" in result.stdout
+        assert "Git checks are disabled" in result.stdout
 
     def test_check_skipped_json_when_git_tracking_disabled(
         self,
@@ -338,13 +337,13 @@ class TestGitSetup:
         git_repo: GitRepo,
         monkeypatch: pytest.MonkeyPatch,
     ) -> None:
-        """The written pattern must reach .dogcats/archive/*.jsonl.
+        """The written pattern must match .dogcats/archive/*.jsonl.
 
-        A gitattributes glob without `**` does not cross a directory
-        separator, so the old `.dogcats/*.jsonl` left the tracked archive
-        files on git's default text merge, free to take conflict markers.
-        `git check-attr` is the only thing that proves the pattern, since
-        the file contents look plausible either way. (dogcat-1xgi)
+        A gitattributes glob without `**` does not match across a directory separator,
+        so with the old `.dogcats/*.jsonl` the tracked archive files were merged by
+        git's default text merge, which can write conflict markers into them. `git
+        check-attr` is the only thing that proves the pattern, since the file contents
+        look plausible either way. (dogcat-1xgi)
         """
         repo = git_repo
         monkeypatch.chdir(repo.path)
@@ -380,7 +379,7 @@ class TestGitSetup:
         git_repo: GitRepo,
         monkeypatch: pytest.MonkeyPatch,
     ) -> None:
-        """The closing line must not promise unconditional auto-resolution.
+        """The closing line must not say that every conflict is auto-resolved.
 
         It read "The merge driver will auto-resolve JSONL conflicts."
         `dcat git guide` says *most* conflicts and that a rebase does not
@@ -440,9 +439,9 @@ class TestGitSetup:
     ) -> None:
         """Upgrading leaves one entry, the widened one — not two.
 
-        The guard tested the NEW string for membership, so a file holding
-        the old narrow line never matched and setup appended beside it,
-        accumulating a stale line per upgrade. (dogcat-12v8)
+        The guard tested the NEW string for membership, so a file containing the old
+        narrow line never matched and setup appended beside it, accumulating a stale
+        line per upgrade. (dogcat-12v8)
         """
         repo = git_repo
         monkeypatch.chdir(repo.path)
@@ -464,11 +463,10 @@ class TestGitSetup:
         git_repo: GitRepo,
         monkeypatch: pytest.MonkeyPatch,
     ) -> None:
-        """A checkout already carrying both lines comes back with one.
+        """A .gitattributes that already contains both lines contains one after setup.
 
-        This is the state the append bug left behind, so setup has to be
-        the way out of it and not just refuse to make it worse.
-        (dogcat-12v8)
+        This is the state the append bug left behind, so setup has to repair it and not
+        just avoid adding another line. (dogcat-12v8)
         """
         repo = git_repo
         monkeypatch.chdir(repo.path)
@@ -489,9 +487,9 @@ class TestGitSetup:
     ) -> None:
         """Only dcat's own old spelling is rewritten; the user's line stays.
 
-        Setup adds its entry beside a broader hand-written rule rather
-        than replacing it — an extra visible line beats deleting a rule
-        the user may be relying on for other paths. (dogcat-12v8)
+        Setup adds its entry beside a broader hand-written rule rather than replacing it
+        — an extra visible line is better than deleting a rule the user may be relying
+        on for other paths. (dogcat-12v8)
         """
         repo = git_repo
         monkeypatch.chdir(repo.path)
@@ -529,7 +527,7 @@ class TestGitSetup:
         git_repo: GitRepo,
         monkeypatch: pytest.MonkeyPatch,
     ) -> None:
-        """A CRLF .gitattributes comes back CRLF, one line changed.
+        """A CRLF .gitattributes is still CRLF after setup, with one line changed.
 
         The rewrite went through `splitlines()` and rejoined on LF, so every
         line of a CRLF file changed and the user reviewed a whole-file diff
@@ -796,7 +794,7 @@ class TestGitMergeDriver:
 
 
 def _archive_issue_line(issue_id: str) -> bytes:
-    """Serialize one closed issue record the way an archive file holds it."""
+    """Serialize one closed issue record the way it is stored in an archive file."""
     import orjson
 
     return (
@@ -819,12 +817,11 @@ def _archive_issue_line(issue_id: str) -> bytes:
 class TestArchiveFileMerging:
     """End-to-end coverage for .dogcats/archive/*.jsonl (dogcat-5tc1).
 
-    The widened .gitattributes pattern and `dcat git rebase`'s switch to
-    rglob both exist to bring tracked archive files under dogcat's merge
-    driver. Everything below the archive line in the rest of the suite
-    exercises issues.jsonl, which the pre-widening pattern already covered,
-    so these are the only tests that would fail if the widening were
-    reverted.
+    The widened .gitattributes pattern and `dcat git rebase`'s switch to rglob both
+    exist so that conflicts in tracked archive files are resolved by dogcat's merge
+    logic. Everything below the archive line in the rest of the suite exercises
+    issues.jsonl, which the pre-widening pattern already covered, so these are the only
+    tests that would fail if the widening were reverted.
     """
 
     def test_conflicted_archive_file_merges_without_markers(
@@ -863,7 +860,7 @@ class TestArchiveFileMerging:
         ids = {json.loads(line)["id"] for line in content.splitlines() if line.strip()}
         assert ids == {"seed", "aaa", "bbb"}
 
-    def test_rebase_reaches_an_archive_file(
+    def test_rebase_resolves_an_archive_file(
         self,
         git_repo: GitRepo,
         monkeypatch: pytest.MonkeyPatch,
@@ -898,7 +895,7 @@ class TestArchiveFileMerging:
 
 
 class TestPrimeGitHealth:
-    """Test git health checks in dcat prime."""
+    """Test git checks in dcat prime."""
 
     def test_prime_in_git_repo_shows_git_health(
         self,
@@ -997,7 +994,7 @@ class TestPrimeGitHealth:
         git_repo: GitRepo,
         monkeypatch: pytest.MonkeyPatch,
     ) -> None:
-        """--opinionated flag injects prescriptive rules into Rules section."""
+        """--opinionated flag adds the opinionated rules to the Rules section."""
         monkeypatch.chdir(git_repo.path)
         result = runner.invoke(
             app,

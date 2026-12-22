@@ -121,7 +121,7 @@ class TestAtomicAppend:
 
 
 class TestMalformedLastLineTolerance:
-    """Verify _load() tolerates a corrupt last line but rejects corrupt middle lines."""
+    """_load() tolerates a malformed last line but rejects malformed middle lines."""
 
     def test_truncated_json_last_line_recovers_all_valid(
         self, temp_workspace: Path
@@ -151,7 +151,7 @@ class TestMalformedLastLineTolerance:
         assert len(s.list()) == 1
 
     def test_corrupt_middle_line_skipped(self, temp_workspace: Path) -> None:
-        """A corrupt line in the middle is logged, skipped, and tracked."""
+        """A malformed line in the middle is logged, skipped, and tracked."""
         storage_path = temp_workspace / ".dogcats" / "issues.jsonl"
         storage_path.parent.mkdir(parents=True, exist_ok=True)
 
@@ -165,7 +165,7 @@ class TestMalformedLastLineTolerance:
         assert s._needs_compaction is True
 
     def test_corrupt_second_to_last_line_skipped(self, temp_workspace: Path) -> None:
-        """A corrupt second-to-last line is also skipped (not just very-last)."""
+        """A malformed second-to-last line is also skipped (not just very-last)."""
         storage_path = temp_workspace / ".dogcats" / "issues.jsonl"
         storage_path.parent.mkdir(parents=True, exist_ok=True)
 
@@ -205,7 +205,7 @@ class TestMalformedLastLineTolerance:
         assert any("Skipping malformed JSONL line" in msg for msg in caplog.messages)
 
     def test_operations_after_recovery_work(self, temp_workspace: Path) -> None:
-        """After recovering from a corrupt last line, normal operations still work."""
+        """After recovering from a malformed last line, normal operations still work."""
         storage_path = temp_workspace / ".dogcats" / "issues.jsonl"
         storage_path.parent.mkdir(parents=True, exist_ok=True)
 
@@ -253,12 +253,12 @@ class TestUpdatableFields:
             )
 
     def test_manual_not_in_updatable_fields(self) -> None:
-        """'manual' should not be in UPDATABLE_FIELDS (it lives in metadata)."""
+        """'manual' should not be in UPDATABLE_FIELDS (it is stored in metadata)."""
         assert "manual" not in JSONLStorage.UPDATABLE_FIELDS
 
 
 class TestCompactionWithCorruptFile:
-    """Verify _save() (compaction) handles corrupt lines in the existing file."""
+    """Verify _save() (compaction) handles malformed lines in the existing file."""
 
     def test_save_skips_corrupt_lines_when_preserving_events(
         self, temp_workspace: Path
@@ -268,15 +268,15 @@ class TestCompactionWithCorruptFile:
         s = JSONLStorage(str(storage_path), create_dir=True)
         s.create(Issue(id="i1", title="First"))
 
-        # Inject a corrupt line
+        # Inject a malformed line
         with storage_path.open("a") as f:
             f.write("CORRUPT_LINE\n")
 
-        # Reload (tolerates corrupt last line)
+        # Reload (tolerates malformed last line)
         s2 = JSONLStorage(str(storage_path))
         assert len(s2.list()) == 1
 
-        # Compaction should succeed — not crash on the corrupt line
+        # Compaction should succeed — not crash on the malformed line
         s2._save()
 
         # File is clean after compaction
@@ -286,7 +286,7 @@ class TestCompactionWithCorruptFile:
     def test_events_survive_compaction_with_corrupt_line(
         self, temp_workspace: Path
     ) -> None:
-        """Event records are preserved even when the file has a corrupt line."""
+        """Event records are preserved even when the file has a malformed line."""
         storage_path = temp_workspace / ".dogcats" / "issues.jsonl"
         s = JSONLStorage(str(storage_path), create_dir=True)
         s.create(Issue(id="i1", title="First"))
@@ -334,7 +334,7 @@ class TestCrashRecoveryRoundTrip:
         assert s2.get("i2").status.value == "closed"  # type: ignore[union-attr]
 
     def test_compaction_after_recovery_cleans_up(self, temp_workspace: Path) -> None:
-        """After recovering from corrupt last line, compaction produces a clean file."""
+        """After recovery from a malformed last line, compaction writes a clean file."""
         storage_path = temp_workspace / ".dogcats" / "issues.jsonl"
         s = JSONLStorage(str(storage_path), create_dir=True)
 
@@ -344,7 +344,7 @@ class TestCrashRecoveryRoundTrip:
         with storage_path.open("a") as f:
             f.write("GARBAGE\n")
 
-        # Reload (tolerates corrupt last line)
+        # Reload (tolerates malformed last line)
         s2 = JSONLStorage(str(storage_path))
         assert len(s2.list()) == 1
 
@@ -406,7 +406,7 @@ class TestCompactionMergesDisk:
         with storage_path.open("ab") as f:
             f.write(orjson.dumps(external_issue) + b"\n")
 
-        # Our in-memory state doesn't know about "ext".
+        # Our in-memory state does not contain "ext".
         assert s.get("ext") is None
 
         # Force compaction — should reload from disk and preserve "ext".
