@@ -9,6 +9,16 @@ default:
 var:
     @just --evaluate
 
+# The first HTML, CSS or JavaScript file under src/dogcat/web, or empty. There is
+# none until the new web UI (dogcat-5mar), and oxlint and oxfmt fail on a missing path.
+web_file := `find src/dogcat/web \( -name '*.html' -o -name '*.css' -o -name '*.js' \) 2>/dev/null | head -n 1`
+
+# run formatters
+fmt:
+    uv run ruff format src tests dcat.py benchmark.py tabcomp.py
+    uv run ruff check --fix --unsafe-fixes src tests dcat.py benchmark.py tabcomp.py
+    [ -z "{{web_file}}" ] || just fmt-web
+
 # oxlint --fix and oxfmt rewrite the same JS files, so they run chained rather
 # than side by side: a fix oxlint makes after oxfmt has run leaves JS that
 # `just lint` rejects. djlint and stylelint have trees of their own. The trap
@@ -16,13 +26,11 @@ var:
 # ignores SIGINT, so without it all three keep rewriting the tree after Ctrl-C
 # hands the prompt back. `trap -` first, because dash re-enters the handler on
 # the TERM its own `kill 0` sends and dies of a segfault.
-# run formatters
-fmt:
-    uv run ruff format src tests dcat.py benchmark.py tabcomp.py
-    uv run ruff check --fix --unsafe-fixes src tests dcat.py benchmark.py tabcomp.py
+# format the web files
+fmt-web:
     # djlint --reformat exits non-zero whenever it rewrites a file, so `|| true`
-    # keeps `fmt` (an apply step) green. Genuine djlint issues are still caught
-    # by `lint`, which runs djlint in check mode. The `rc` loop below is what makes a
+    # keeps `fmt-web` (an apply step) green. Genuine djlint issues are still caught
+    # by `lint-web`, which runs djlint in check mode. The `rc` loop below is what makes a
     # failing branch fail the recipe — a bare `wait` returned only the last job's
     # status, so the recipe ignored failures in the others.
     trap 'trap - INT TERM; kill 0' INT TERM; \
@@ -39,6 +47,10 @@ fmt-all:
 lint:
     uv run ruff format --check --diff src tests dcat.py benchmark.py tabcomp.py
     uv run ruff check src tests dcat.py benchmark.py tabcomp.py
+    [ -z "{{web_file}}" ] || just lint-web
+
+# lint the web files
+lint-web:
     uv run djlint src/dogcat/web & d=$!; \
     pnpm run --silent oxfmt & o=$!; \
     pnpm run --silent oxlint & l=$!; \

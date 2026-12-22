@@ -1,6 +1,6 @@
 """A long-lived JSONLStorage must not write back state other processes changed.
 
-The TUI and web UI use one storage instance for as long as they run. Before
+The TUI uses one storage instance for as long as it runs. Before
 dogcat-8cg1 every mutation computed its record from the memory loaded at
 start (or last refresh) and appended it, so a field another process had
 changed since was written back stale. Each test here opens two instances on
@@ -265,7 +265,7 @@ class TestReload:
 
 
 class TestInboxStaleCompaction:
-    """The web UI's long-lived inbox must not rewrite from stale memory."""
+    """A long-lived inbox must not rewrite from stale memory."""
 
     def test_malformed_line_rewrite_keeps_external_proposal(
         self, temp_dogcats_dir: Path

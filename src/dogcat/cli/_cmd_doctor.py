@@ -18,6 +18,7 @@ from dogcat.config import (
     migrate_config_keys,
     save_config,
 )
+from dogcat.constants import INBOX_FILENAME
 from dogcat.idgen import (
     collision_probability,
     cumulative_collision_probability,
@@ -34,7 +35,6 @@ from ._list_options import (
 from ._validate import (
     ValidationError,
     detect_concurrent_edits,
-    validate_inbox_jsonl,
     validate_jsonl,
 )
 
@@ -191,46 +191,6 @@ def register(app: typer.Typer) -> None:
                 ),
             ),
         )
-
-        # Check 2-inbox: inbox.jsonl is valid JSON (if it exists)
-        inbox_file = dogcats_path / "inbox.jsonl"
-        inbox_bad_count = 0
-        inbox_valid = False
-        inbox_exists = inbox_file.exists()
-        if inbox_exists:
-            try:
-                with inbox_file.open() as f:
-                    for line in f:
-                        stripped = line.strip()
-                        if not stripped:
-                            continue
-                        try:
-                            payload = orjson.loads(stripped)
-                        except orjson.JSONDecodeError:
-                            inbox_bad_count += 1
-                            continue
-                        if not isinstance(payload, dict):
-                            inbox_bad_count += 1
-                inbox_valid = inbox_bad_count == 0
-            except OSError:
-                pass
-
-        if inbox_exists:
-            report.add(
-                "inbox_jsonl",
-                HealthCheck(
-                    description=f"{dogcats_dir}/inbox.jsonl is valid JSON",
-                    fail_description=(
-                        f"{dogcats_dir}/inbox.jsonl is valid JSON "
-                        f"({inbox_bad_count} malformed line(s))"
-                    ),
-                    passed=inbox_valid,
-                    fix=(
-                        "Run 'dcat repair-jsonl' to copy malformed lines "
-                        "to a .bad sidecar and compact the file"
-                    ),
-                ),
-            )
 
         # Check 2a: config.toml exists
         config_path = get_config_path(dogcats_dir)
@@ -397,35 +357,6 @@ def register(app: typer.Typer) -> None:
                 ),
             ),
         )
-
-        # Check 3b: Inbox data integrity
-        inbox_data_valid = True
-        inbox_error_count = 0
-        inbox_validation_details: list[ValidationError] = []
-        if inbox_exists and inbox_valid:
-            inbox_validation_details = validate_inbox_jsonl(inbox_file)
-            inbox_error_count = sum(
-                1 for e in inbox_validation_details if e.level == "error"
-            )
-            if inbox_error_count > 0:
-                inbox_data_valid = False
-
-        if inbox_exists:
-            report.add(
-                "inbox_data_integrity",
-                HealthCheck(
-                    description="Inbox data integrity (proposal fields)",
-                    fail_description=(
-                        f"Inbox data integrity: {inbox_error_count} error(s) found"
-                    ),
-                    passed=inbox_data_valid,
-                    fix=(
-                        "Fix each proposal named above with 'dcat inbox'. If a "
-                        "line fails to parse, run 'dcat repair-jsonl --dry-run' "
-                        "first. Do not edit inbox.jsonl by hand."
-                    ),
-                ),
-            )
 
         # Check 4: dcat in PATH
         report.add("dogcat_in_path", _check_dcat_in_path())
@@ -621,12 +552,12 @@ def register(app: typer.Typer) -> None:
             typer.echo(post_merge_skip_reason, err=True)
 
         # Output results
-        all_validation = validation_details + inbox_validation_details
+        inbox_file = dogcats_path / INBOX_FILENAME
         if is_json():
             _render_doctor_json(
                 checks,
                 all_passed=all_passed,
-                validation=all_validation,
+                validation=validation_details,
                 merge_warnings=merge_warnings,
                 post_merge_skip_reason=post_merge_skip_reason,
                 id_distribution=id_distribution,
@@ -635,9 +566,10 @@ def register(app: typer.Typer) -> None:
             _render_doctor_text(
                 checks,
                 all_passed=all_passed,
-                validation=all_validation,
+                validation=validation_details,
                 merge_warnings=merge_warnings,
                 id_distribution=id_distribution,
+                leftover_inbox=inbox_file if inbox_file.exists() else None,
             )
 
         raise typer.Exit(0 if all_passed else 1)
@@ -715,6 +647,7 @@ def _render_doctor_text(
     validation: list[ValidationError],
     merge_warnings: list[dict[str, Any]],
     id_distribution: list[IdDistributionRow],
+    leftover_inbox: Path | None,
 ) -> None:
     """Emit the human-readable ``dcat doctor`` report."""
     # Print validation detail errors first
@@ -772,6 +705,11 @@ def _render_doctor_text(
                     f" branch_1={diff['branch_1']!r}"
                     f"  branch_2={diff['branch_2']!r}",
                 )
+
+    if leftover_inbox is not None:
+        typer.echo(
+            f"Note: dcat no longer reads {leftover_inbox}. You can delete the file.",
+        )
 
     if all_passed:
         typer.echo(typer.style("\n✓ All checks passed", fg="green"))

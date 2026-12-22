@@ -20,43 +20,7 @@ from ._list_options import (
 )
 
 if TYPE_CHECKING:
-    from dogcat.event_log import EventRecord
     from dogcat.storage import JSONLStorage
-
-
-def _merge_events(
-    issue_events: list[EventRecord],
-    inbox_events: list[EventRecord],
-    limit: int,
-) -> list[EventRecord]:
-    """Merge two newest-first event lists into one newest-first list."""
-    merged: list[EventRecord] = []
-    i, j = 0, 0
-    while len(merged) < limit and (i < len(issue_events) or j < len(inbox_events)):
-        if i >= len(issue_events):
-            merged.append(inbox_events[j])
-            j += 1
-        elif (
-            j >= len(inbox_events)
-            or issue_events[i].timestamp >= inbox_events[j].timestamp
-        ):
-            merged.append(issue_events[i])
-            i += 1
-        else:
-            merged.append(inbox_events[j])
-            j += 1
-    return merged
-
-
-def _load_inbox_titles(dogcats_dir: str) -> dict[str, str]:
-    """Load proposal titles for filling in missing event titles."""
-    try:
-        from dogcat.inbox import InboxStorage
-
-        inbox = InboxStorage(dogcats_dir=dogcats_dir)
-        return {p.full_id: p.title for p in inbox.list(include_tombstones=True)}
-    except (ValueError, RuntimeError):
-        return {}
 
 
 def register(app: typer.Typer) -> None:
@@ -76,13 +40,8 @@ def register(app: typer.Typer) -> None:
             None,
             "--issue",
             "-i",
-            help="Filter events for a specific issue or proposal",
+            help="Filter events for a specific issue",
             autocompletion=complete_issue_ids,
-        ),
-        include_inbox: bool = typer.Option(
-            True,
-            "--include-inbox/--no-inbox",
-            help="Include inbox proposal events",
         ),
         limit: int | None = typer.Option(
             None,
@@ -101,7 +60,7 @@ def register(app: typer.Typer) -> None:
         """Show the most recent issue events, oldest first."""
         set_json(json_output)
         try:
-            from dogcat.event_log import EventLog, InboxEventLog, _serialize
+            from dogcat.event_log import EventLog, _serialize
 
             final_limit = limit_arg or limit or 20
             # The store is loaded only where one is needed — resolving a
@@ -124,38 +83,15 @@ def register(app: typer.Typer) -> None:
                 get_store()  # raises the canonical "run 'dcat init' first" error
             event_log = EventLog(dcats_path)
 
-            # Resolve partial issue ID if provided — try issues first, then inbox
+            # Resolve partial issue ID if provided
             resolved_issue = None
             if issue:
                 resolved_issue = get_store().resolve_id(issue)
                 if resolved_issue is None:
-                    # Try resolving as inbox proposal
-                    try:
-                        from dogcat.inbox import InboxStorage
-
-                        inbox = InboxStorage(
-                            dogcats_dir=str(dcats_path),
-                        )
-                        resolved_issue = inbox.resolve_id(issue)
-                    except (ValueError, RuntimeError):
-                        pass
-                if resolved_issue is None:
-                    echo_error(f"Issue or proposal {issue} not found")
+                    echo_error(f"Issue {issue} not found")
                     raise typer.Exit(1)
 
             events = event_log.read(issue_id=resolved_issue, limit=final_limit)
-
-            # Merge inbox events
-            if include_inbox:
-                try:
-                    inbox_log = InboxEventLog(dcats_path)
-                    inbox_events = inbox_log.read(
-                        issue_id=resolved_issue,
-                        limit=final_limit,
-                    )
-                    events = _merge_events(events, inbox_events, final_limit)
-                except (ValueError, RuntimeError):
-                    pass  # No inbox file: nothing to add
 
             # Apply namespace filter (skip if --all-namespaces)
             if not all_namespaces:
@@ -169,19 +105,12 @@ def register(app: typer.Typer) -> None:
 
             events.reverse()  # Display oldest-first (chronological)
 
-            # Fill in missing titles from storage (issues) and inbox (proposals)
-            inbox_cache: dict[str, str] | None = None
+            # Fill in missing titles from storage
             for event in events:
                 if not event.title:
                     issue_obj = get_store().get(event.issue_id)
                     if issue_obj:
                         event.title = issue_obj.title
-                    elif "inbox" in event.issue_id:
-                        if inbox_cache is None:
-                            inbox_cache = _load_inbox_titles(
-                                str(dcats_path),
-                            )
-                        event.title = inbox_cache.get(event.issue_id)
 
             if is_json():
                 output = [_serialize(e) for e in events]
@@ -213,13 +142,8 @@ def register(app: typer.Typer) -> None:
             None,
             "--issue",
             "-i",
-            help="Filter events for a specific issue or proposal",
+            help="Filter events for a specific issue",
             autocompletion=complete_issue_ids,
-        ),
-        include_inbox: bool = typer.Option(
-            True,
-            "--include-inbox/--no-inbox",
-            help="Include inbox proposal events",
         ),
         limit: int | None = typer.Option(
             None,
@@ -240,7 +164,6 @@ def register(app: typer.Typer) -> None:
             limit_arg=limit_arg,
             all_namespaces=all_namespaces,
             issue=issue,
-            include_inbox=include_inbox,
             limit=limit,
             json_output=json_output,
             verbose=verbose,

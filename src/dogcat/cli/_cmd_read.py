@@ -9,7 +9,7 @@ from typing import TYPE_CHECKING, Any
 import orjson
 import typer
 
-from dogcat.config import load_config
+from dogcat.config import get_namespace_filter, load_config
 from dogcat.constants import MAX_PREVIEW_CHILDREN, parse_labels
 
 from ._completions import (
@@ -29,16 +29,12 @@ from ._formatting import (
     format_issue_full,
     format_issue_table,
     format_issue_tree,
-    format_proposal_brief,
     get_event_legend,
     get_legend,
 )
 from ._helpers import (
-    NamespaceFilters,
     _make_alias,
     get_storage,
-    load_open_inbox_proposals,
-    load_remote_inbox_proposals,
     resolve_limit,
     with_ns_shim,
 )
@@ -339,13 +335,10 @@ def _filter_issues_for_list(
     has_comments: bool,
     without_comments: bool,
     include_snoozed: bool,
-    ns_filters: NamespaceFilters | None = None,
 ) -> list[Issue]:
     """Apply the same filter pipeline `dcat list` uses, sorted by priority then id.
 
     Shared by `list` and `random` so both commands draw from the same candidate set.
-    Pass ``ns_filters`` when the command also filters something else (the inbox) by
-    namespace, so the resolution runs once.
     """
     from ._helpers import apply_common_filters
 
@@ -379,13 +372,10 @@ def _filter_issues_for_list(
     if no_parent:
         issues = [i for i in issues if i.parent is None]
 
-    if ns_filters is None:
-        ns_filters = NamespaceFilters(
-            str(storage.dogcats_dir), namespace, all_namespaces=all_namespaces
-        )
-    ns_filter = ns_filters.for_issues()
-    if ns_filter is not None:
-        issues = [i for i in issues if ns_filter(i.namespace)]
+    if not all_namespaces:
+        ns_filter = get_namespace_filter(str(storage.dogcats_dir), namespace)
+        if ns_filter is not None:
+            issues = [i for i in issues if ns_filter(i.namespace)]
 
     issues = _apply_default_visibility(
         issues,
@@ -754,11 +744,6 @@ def register(app: typer.Typer) -> None:
             "--expand",
             help="Show descendants of deferred parents (hidden by default)",
         ),
-        include_inbox: bool = typer.Option(
-            False,
-            "--include-inbox",
-            help="Show pending inbox proposals alongside issues",
-        ),
         json_output: JsonOpt = False,
         dogcats_dir: DogcatsDirOpt = ".dogcats",
     ) -> None:
@@ -779,9 +764,6 @@ def register(app: typer.Typer) -> None:
 
             storage = get_storage(dogcats_dir)
             actual_dogcats_dir = str(storage.dogcats_dir)
-            ns_filters = NamespaceFilters(
-                actual_dogcats_dir, namespace, all_namespaces=all_namespaces
-            )
 
             issues = _filter_issues_for_list(
                 storage,
@@ -806,7 +788,6 @@ def register(app: typer.Typer) -> None:
                 has_comments=has_comments,
                 without_comments=without_comments,
                 include_snoozed=include_snoozed,
-                ns_filters=ns_filters,
             )
 
             # In tree mode, re-include closed parents of visible children
@@ -839,58 +820,12 @@ def register(app: typer.Typer) -> None:
                     final_limit=final_limit,
                     config=config,
                 )
-                # Append inbox proposals if requested
-                if include_inbox:
-                    _show_inbox_proposals(
-                        actual_dogcats_dir,
-                        namespace,
-                        all_namespaces,
-                        config=config,
-                        ns_filters=ns_filters,
-                    )
 
         except typer.Exit:
             raise
         except Exception as e:
             echo_error(str(e))
             raise typer.Exit(1)
-
-    def _show_inbox_proposals(
-        dogcats_dir: str,
-        namespace: str | None,
-        all_namespaces: bool,
-        *,
-        config: DogcatConfig,
-        ns_filters: NamespaceFilters,
-    ) -> None:
-        """Show open inbox proposals as a section in list output.
-
-        Takes the config and namespace resolution the list command already
-        paid for; both loaders would otherwise redo them.
-        """
-        proposals = load_open_inbox_proposals(
-            dogcats_dir,
-            namespace,
-            all_namespaces=all_namespaces,
-            ns_filters=ns_filters,
-        )
-        if proposals:
-            typer.echo(f"\nInbox ({len(proposals)}):")
-            for proposal in proposals:
-                typer.echo(format_proposal_brief(proposal))
-
-        # Remote inbox proposals
-        remote_proposals, remote_path = load_remote_inbox_proposals(
-            dogcats_dir,
-            namespace,
-            all_namespaces=all_namespaces,
-            config=config,
-            ns_filters=ns_filters,
-        )
-        if remote_proposals and remote_path:
-            typer.echo(f"\nRemote Inbox ({len(remote_proposals)}) [{remote_path}]:")
-            for proposal in remote_proposals:
-                typer.echo(format_proposal_brief(proposal))
 
     @app.command()
     @with_ns_shim

@@ -43,11 +43,14 @@ which `get_storage` returns while the option is active, and the result is commit
 through git plumbing (`dogcat/branch_store.py`). That only works when the body gets its storage from
 `get_storage(dogcats_dir)`; a command that builds a `JSONLStorage` itself would write to the current
 checkout instead, without an error. Store-rewriting commands (`prune`, `archive`, `repair-jsonl`,
-`backfill-history`, `rename-namespace`) and the inbox commands deliberately lack the option.
+`backfill-history`, `rename-namespace`) deliberately lack the option.
 
 Any command accepting `--json` calls `set_json(json_output)` from `_json_state`. `--json` also exists
 as a global option before the subcommand (`dcat --json list`), and both paths write the same
 module-level flag that `is_json()` and the formatters read.
+
+When you rename or remove a command or option, follow [hidden-aliases.md](hidden-aliases.md): the old
+name usually stays as a hidden alias, and that file lists all of them.
 
 ## Tab completions
 

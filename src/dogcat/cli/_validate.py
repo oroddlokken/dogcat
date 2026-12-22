@@ -1,7 +1,7 @@
 """JSONL data validation functions.
 
 Pure validation logic with no CLI dependencies. Used by ``dcat doctor``
-to perform deep data integrity checks on issues.jsonl and inbox.jsonl.
+to perform deep data integrity checks on issues.jsonl.
 """
 
 from __future__ import annotations
@@ -16,14 +16,14 @@ import orjson
 
 from dogcat.constants import DEFAULT_NAMESPACE, TRACKED_FIELDS
 from dogcat.issue_queries import find_parent_cycles
-from dogcat.models import IssueType, ProposalStatus, Status, classify_record
+from dogcat.models import IssueType, Status, classify_record
 
 
 @dataclass(frozen=True)
 class ValidationError:
     """A typed validation error for a JSONL line.
 
-    Canonical shape for issue / proposal validation results — every
+    Canonical shape for issue validation results — every
     ``validate_*`` helper returns ``list[ValidationError]`` so Pyright
     catches field typos. :meth:`to_dict` serializes to the legacy
     ``{"level": ..., "message": ...}`` shape at the JSON-output boundary
@@ -90,13 +90,7 @@ _REQUIRED_ISSUE_FIELDS = frozenset(
     {"id", "namespace", "title", "status", "priority", "issue_type"},
 )
 
-# Fields required on every proposal record
-_REQUIRED_PROPOSAL_FIELDS = frozenset(
-    {"id", "namespace", "title", "status"},
-)
-
 _VALID_STATUSES = frozenset(s.value for s in Status)
-_VALID_PROPOSAL_STATUSES = frozenset(s.value for s in ProposalStatus)
 # Includes legacy values migrated on load (see models.dict_to_issue)
 _VALID_TYPES = frozenset(t.value for t in IssueType) | {"draft", "subtask"}
 _MIN_PRIORITY = 0
@@ -156,8 +150,7 @@ def validate_issue_record(
 ) -> list[ValidationError]:
     """Validate a single issue record from the JSONL log.
 
-    Mirrors :func:`validate_proposal_record` in this module — the
-    ``_record`` suffix disambiguates this from
+    The ``_record`` suffix disambiguates this from
     :func:`dogcat.models.validate_issue`, which validates an in-memory
     ``Issue`` dataclass instead of a raw dict, and would otherwise
     collide on import.
@@ -229,8 +222,8 @@ def _validate_timestamps(
 ) -> list[ValidationError]:
     """Validate ISO8601 timestamp fields on a record.
 
-    ``context`` is the human-readable subject (e.g. ``"issue dc-abc1"`` or
-    ``"proposal dc-inbox-4kzj"``) used in error messages.
+    ``context`` is the human-readable subject (e.g. ``"issue dc-abc1"``) used in error
+    messages.
     """
     errors: list[ValidationError] = []
     for ts_field in timestamp_fields:
@@ -378,64 +371,6 @@ def validate_jsonl(path: Path) -> list[ValidationError]:
             errors.extend(validate_issue_record(record, lineno))
 
     errors.extend(validate_references(records))
-    return errors
-
-
-def validate_proposal_record(
-    record: dict[str, Any],
-    lineno: int,
-) -> list[ValidationError]:
-    """Validate a single proposal record."""
-    errors: list[ValidationError] = []
-    full_id = f"{record.get('namespace', '?')}-inbox-{record.get('id', '?')}"
-
-    errors.extend(
-        ValidationError(
-            level="error",
-            message=(
-                f"Line {lineno}: proposal {full_id} missing required field '{field}'"
-            ),
-        )
-        for field in _REQUIRED_PROPOSAL_FIELDS
-        if field not in record
-    )
-
-    status = record.get("status")
-    if status is not None and status not in _VALID_PROPOSAL_STATUSES:
-        errors.append(
-            ValidationError(
-                level="error",
-                message=(
-                    f"Line {lineno}: proposal {full_id} has invalid status '{status}'"
-                ),
-            ),
-        )
-
-    errors.extend(
-        _validate_timestamps(
-            record,
-            ("created_at", "updated_at", "closed_at"),
-            context=f"proposal {full_id}",
-            lineno=lineno,
-        ),
-    )
-
-    return errors
-
-
-def validate_inbox_jsonl(path: Path) -> list[ValidationError]:
-    """Run validation checks on an inbox.jsonl file.
-
-    Returns a ``list[ValidationError]`` — access ``.level`` (``"error"`` or
-    ``"warning"``) and ``.message`` as attributes; call ``.to_dict()`` for
-    the legacy ``{"level", "message"}`` JSON shape.
-    """
-    records, errors = parse_raw_records(path)
-
-    for lineno, record in enumerate(records, start=1):
-        if classify_record(record) == "proposal":
-            errors.extend(validate_proposal_record(record, lineno))
-
     return errors
 
 

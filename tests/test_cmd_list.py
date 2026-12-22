@@ -2131,57 +2131,6 @@ class TestListSharedWork:
         assert result.exit_code == 0
         assert result.stdout.index("Critical top") < result.stdout.index("Low parent")
 
-    def test_include_inbox_resolves_namespace_and_inbox_once(
-        self,
-        tmp_path: Path,
-        monkeypatch: pytest.MonkeyPatch,
-    ) -> None:
-        """Issues and the inbox share one namespace resolution and one parse."""
-        import dogcat.config
-        import dogcat.inbox
-
-        dogcats_dir = tmp_path / ".dogcats"
-        runner.invoke(
-            app,
-            ["init", "--namespace", "test", "--dogcats-dir", str(dogcats_dir)],
-        )
-        runner.invoke(app, ["create", "An issue", "--dogcats-dir", str(dogcats_dir)])
-        runner.invoke(app, ["propose", "Listed proposal", "--to", str(tmp_path)])
-
-        ns_calls = {"n": 0}
-        real_ns_filter = dogcat.config.get_namespace_filter
-
-        def counting_ns_filter(
-            dogcats_path: str,
-            explicit_namespace: str | None = None,
-        ) -> object:
-            ns_calls["n"] += 1
-            return real_ns_filter(dogcats_path, explicit_namespace)
-
-        inbox_loads = {"n": 0}
-        real_init = dogcat.inbox.InboxStorage.__init__
-
-        def counting_init(
-            self: dogcat.inbox.InboxStorage,
-            *args: object,
-            **kwargs: object,
-        ) -> None:
-            inbox_loads["n"] += 1
-            real_init(self, *args, **kwargs)  # pyright: ignore[reportArgumentType]
-
-        monkeypatch.setattr(dogcat.config, "get_namespace_filter", counting_ns_filter)
-        monkeypatch.setattr(dogcat.inbox.InboxStorage, "__init__", counting_init)
-
-        result = runner.invoke(
-            app,
-            ["list", "--include-inbox", "--dogcats-dir", str(dogcats_dir)],
-        )
-        assert result.exit_code == 0
-        assert "Inbox (1):" in result.stdout
-        assert "Listed proposal" in result.stdout
-        assert ns_calls["n"] == 1
-        assert inbox_loads["n"] == 1
-
 
 class TestListWithParentCycle:
     """dcat list finishes when the store contains a parent cycle.

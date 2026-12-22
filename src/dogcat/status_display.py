@@ -1,4 +1,4 @@
-"""Shared status-symbol resolution for issue renderers (CLI, TUI, web).
+"""Shared status-symbol resolution for issue renderers (CLI, TUI).
 
 Which symbol and color an issue shows is a subtle rule: a dependency-blocked
 issue displays the blocked "■" symbol, UNLESS its status already says more

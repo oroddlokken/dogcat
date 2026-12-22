@@ -22,7 +22,7 @@ if TYPE_CHECKING:
     from rich.table import Table
 
     from dogcat.event_log import EventRecord
-    from dogcat.models import Issue, Proposal
+    from dogcat.models import Issue
 
 
 @dataclass
@@ -111,18 +111,6 @@ def get_legend(hidden_count: int = 0, *, color: bool = True) -> str:
             " — use --expand to show",
         )
     return "\n".join(legend_lines)
-
-
-def format_proposal_brief(proposal: Proposal) -> str:
-    """Format a proposal for brief display.
-
-    Returns:
-        Formatted string like: ● dc-inbox-4kzj: My proposal [inbox]
-    """
-    symbol = typer.style("●", fg="bright_cyan")
-    full_id = typer.style(proposal.full_id, fg="bright_cyan")
-    label = typer.style("[inbox]", fg="bright_black")
-    return f"{symbol} {full_id}: {sanitize_for_terminal(proposal.title)} {label}"
 
 
 # Date format in one-line listings and issue tables.

@@ -73,23 +73,6 @@ class TestRepairJsonl:
         assert len(compacted) == 2
         assert "GARBAGE" not in issues_path.read_text()
 
-    def test_repair_inbox_jsonl(self, tmp_path: Path) -> None:
-        """Repair also moves bad lines out of inbox.jsonl."""
-        dogcats_dir = _init(tmp_path)
-        inbox_path = dogcats_dir / "inbox.jsonl"
-        good = (
-            '{"record_type": "proposal", "id": "aaaa", "namespace": "test", '
-            '"title": "ok", "created_at": "2026-04-25T12:00:00+00:00", '
-            '"updated_at": "2026-04-25T12:00:00+00:00", "status": "open"}'
-        )
-        inbox_path.write_text(f"{good}\nnot json\n{good}\n")
-
-        result = runner.invoke(app, ["repair-jsonl", "--dogcats-dir", str(dogcats_dir)])
-        assert result.exit_code == 0, result.stdout
-        sidecar = inbox_path.with_suffix(inbox_path.suffix + ".bad")
-        assert sidecar.exists()
-        assert "not json" in sidecar.read_text()
-
     def test_json_output(self, tmp_path: Path) -> None:
         """Repair emits a JSON summary with --json."""
         dogcats_dir = _init(tmp_path)

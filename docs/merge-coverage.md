@@ -149,7 +149,7 @@ a claim in its own right.
 | `git stash` / `pop` / `apply` with pending .dogcats changes | `tests/test_git_stash.py` | green |
 | `git bisect`: detached HEAD and rapid checkouts | `tests/test_git_bisect.py` | green |
 | Linked worktree scenarios | `tests/test_git_worktrees.py::TestLinkedWorktrees::test_worktree_main_and_branch_share_dogcats`, `tests/test_git_worktrees.py::TestLinkedWorktrees::test_worktree_detached_head` | green |
-| Inbox proposal merge edge cases (local) | `tests/test_inbox_merge.py` | partial — local close/delete/create merge paths; accept/reject need a configured remote inbox and are out of scope here (covered by `tests/test_cmd_inbox.py`, `tests/test_merge_driver.py`) |
+| Inbox proposal merge edge cases (local) | `tests/test_inbox_merge.py` | partial — local close/delete/create merge paths |
 
 ## History
 

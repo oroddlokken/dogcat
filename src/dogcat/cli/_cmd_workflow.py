@@ -18,7 +18,6 @@ from ._formatting import (
     format_issue_brief,
     format_issue_table,
     format_issue_tree,
-    format_proposal_brief,
 )
 from ._helpers import (
     _make_alias,
@@ -28,7 +27,6 @@ from ._helpers import (
     get_default_operator,
     get_storage,
     is_since,
-    load_open_inbox_proposals,
     parse_duration,
     parse_since,
     resolve_limit,
@@ -89,11 +87,6 @@ def register(app: typer.Typer) -> None:
         ),
         tree: TreeOpt = False,
         table: TableOpt = False,
-        include_inbox: bool = typer.Option(
-            False,
-            "--include-inbox",
-            help="Show pending inbox proposals alongside ready issues",
-        ),
         json_output: JsonOpt = False,
         dogcats_dir: DogcatsDirOpt = ".dogcats",
     ) -> None:
@@ -145,33 +138,11 @@ def register(app: typer.Typer) -> None:
                     for issue in ready_issues:
                         typer.echo(format_issue_brief(issue))
 
-            # Append inbox proposals if requested
-            if include_inbox and not is_json():
-                _show_inbox_in_ready(
-                    str(storage.dogcats_dir), namespace, all_namespaces
-                )
-
         except typer.Exit:
             raise
         except Exception as e:
             echo_error(str(e))
             raise typer.Exit(1)
-
-    def _show_inbox_in_ready(
-        dogcats_dir: str,
-        namespace: str | None,
-        all_namespaces: bool,
-    ) -> None:
-        """Show open inbox proposals in ready output."""
-        proposals = load_open_inbox_proposals(
-            dogcats_dir,
-            namespace,
-            all_namespaces=all_namespaces,
-        )
-        if proposals:
-            typer.echo(f"\nInbox ({len(proposals)}):")
-            for proposal in proposals:
-                typer.echo(format_proposal_brief(proposal))
 
     @app.command()
     def blocked(

@@ -71,19 +71,6 @@ def register(app: typer.Typer) -> None:
                 old_namespace, new_namespace, updated_by=by
             )
 
-            # Rename inbox proposals
-            inbox_count = 0
-            try:
-                from dogcat.inbox import InboxStorage
-
-                inbox = InboxStorage(dogcats_dir=actual_dir)
-                inbox_count = inbox.rename_namespace(old_namespace, new_namespace)
-            except Exception:  # noqa: S110
-                # Renaming the issue store already succeeded; a missing or
-                # unreadable inbox must not fail the whole command, and there
-                # is no logger on this path to route the exception to.
-                pass
-
             # Update config references
             config = load_config(actual_dir)
             config_changed = False
@@ -121,15 +108,12 @@ def register(app: typer.Typer) -> None:
                     "old_namespace": old_namespace,
                     "new_namespace": new_namespace,
                     "issues_renamed": len(renamed_issues),
-                    "proposals_renamed": inbox_count,
                     "config_updated": config_changed,
                 }
                 typer.echo(orjson.dumps(result).decode())
             else:
                 typer.echo(f"✓ Renamed namespace '{old_namespace}' → '{new_namespace}'")
                 typer.echo(f"  {len(renamed_issues)} issue(s) renamed")
-                if inbox_count:
-                    typer.echo(f"  {inbox_count} proposal(s) renamed")
                 if config_changed:
                     typer.echo("  Config updated")
 

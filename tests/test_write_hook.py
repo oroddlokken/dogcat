@@ -207,7 +207,7 @@ class TestInboxStore:
     def test_rejected_proposal_writes_nothing(
         self, temp_dogcats_dir: Path, hook_log: Path
     ) -> None:
-        """Proposals from `dcat propose` and the web form are vetted too."""
+        """Writes to inbox.jsonl are vetted too."""
         inbox = InboxStorage(dogcats_dir=str(temp_dogcats_dir))
         inbox.create_proposal(title="fine")
         before = inbox.path.read_bytes()
@@ -322,35 +322,6 @@ class TestCli:
         assert result.stdout == ""
         assert "Reopened" not in result.stderr
         assert store.path.read_bytes() == before
-
-    @pytest.mark.parametrize(
-        ("command", "verb"),
-        [
-            (["inbox", "close", "--reason", "FORBIDDEN"], "Closed"),
-            (["inbox", "delete", "--by", "FORBIDDEN"], "Deleted"),
-        ],
-    )
-    def test_rejected_inbox_batch_prints_no_success(
-        self, temp_dogcats_dir: Path, command: list[str], verb: str
-    ) -> None:
-        """The inbox commands that batch also print success lines after the write."""
-        inbox = InboxStorage(dogcats_dir=str(temp_dogcats_dir), create_dir=True)
-        ids = [
-            inbox.create_proposal(title=t, namespace="test").full_id
-            for t in ("One", "Two")
-        ]
-        before = inbox.path.read_bytes()
-        self._install_rejecting_hook(temp_dogcats_dir)
-
-        result = runner.invoke(
-            app, [*command, *ids, "--dogcats-dir", str(temp_dogcats_dir)]
-        )
-
-        assert result.exit_code == 1
-        assert result.stdout == ""
-        assert "pre_write_hook rejected the write" in result.stderr
-        assert verb not in result.stderr
-        assert inbox.path.read_bytes() == before
 
     def test_accepted_batch_prints_every_success(self, temp_dogcats_dir: Path) -> None:
         """The success lines are printed once the flush succeeds."""
@@ -649,33 +620,6 @@ def test_inbox_batch_rejection(temp_dogcats_dir: Path, hook_log: Path) -> None:
     assert inbox.list() == []
     inbox.create_proposal(title="later")
     assert b"FORBIDDEN" not in inbox.path.read_bytes()
-    assert hook_log.exists()
-
-
-def test_web_proposal_rejection(temp_dogcats_dir: Path, hook_log: Path) -> None:
-    """The web form shows an error, not a success, for a refused proposal."""
-    from fastapi.testclient import TestClient
-
-    from dogcat.config import DogcatConfig, save_config
-    from dogcat.web.propose import create_app
-    from tests.test_web_propose import _csrf
-
-    (temp_dogcats_dir / "issues.jsonl").touch()
-    (temp_dogcats_dir / "inbox.jsonl").touch()
-    save_config(str(temp_dogcats_dir), DogcatConfig.from_dict({"namespace": "test"}))
-    client = TestClient(create_app(dogcats_dir=str(temp_dogcats_dir)))
-    token = _csrf(client)
-    response = client.post(
-        "/", data={"csrf_token": token, "namespace": "test", "title": "FORBIDDEN"}
-    )
-    assert "Could not save the proposal" in response.text
-    assert "Proposal submitted" not in response.text
-    assert (temp_dogcats_dir / "inbox.jsonl").read_bytes() == b""
-    response = client.post(
-        "/", data={"csrf_token": _csrf(client), "namespace": "test", "title": "clean"}
-    )
-    assert "Proposal submitted" in response.text
-    assert b"FORBIDDEN" not in (temp_dogcats_dir / "inbox.jsonl").read_bytes()
     assert hook_log.exists()
 
 

@@ -1,21 +1,15 @@
 """Tests for inbox proposal edge cases during merges.
 
 Exercises the merge driver on .dogcats/inbox.jsonl across git branches
-that mutate local proposals concurrently. Uses CLI commands that operate
-on the LOCAL inbox (propose --to, inbox close, inbox delete); accept/reject
-require a configured remote inbox and are out of scope here — see
-test_cmd_inbox.py and test_merge_driver.py for those paths.
+that mutate local proposals concurrently, through ``InboxStorage``.
 """
 
 from __future__ import annotations
 
-import json
 from typing import TYPE_CHECKING
 
-from typer.testing import CliRunner
-
-from dogcat.cli import app
 from dogcat.constants import MERGE_DRIVER_CMD
+from dogcat.inbox import InboxStorage
 from dogcat.models import Issue
 from dogcat.storage import JSONLStorage
 
@@ -33,40 +27,18 @@ def _install_merge_driver(repo: GitRepo) -> None:
 
 def _propose(repo: GitRepo, title: str) -> str:
     """Create a proposal in the test repo's local inbox. Returns full proposal id."""
-    runner = CliRunner()
-    result = runner.invoke(
-        app,
-        ["propose", title, "--to", str(repo.path), "--json"],
-        catch_exceptions=False,
-    )
-    assert result.exit_code == 0, f"propose failed: {result.stdout}\n{result.stderr}"
-    data = json.loads(result.stdout)
-    return f"{data['namespace']}-inbox-{data['id']}"
+    inbox = InboxStorage(dogcats_dir=str(repo.dogcats_dir))
+    return inbox.create_proposal(title=title, namespace="test").full_id
 
 
 def _inbox_close(repo: GitRepo, proposal_id: str, reason: str | None = None) -> None:
     """Close a local proposal."""
-    runner = CliRunner()
-    args = ["inbox", "close", proposal_id, "--dogcats-dir", str(repo.dogcats_dir)]
-    if reason is not None:
-        args.extend(["--reason", reason])
-    result = runner.invoke(app, args, catch_exceptions=False)
-    assert result.exit_code == 0, (
-        f"inbox close failed: {result.stdout}\n{result.stderr}"
-    )
+    InboxStorage(dogcats_dir=str(repo.dogcats_dir)).close(proposal_id, reason=reason)
 
 
 def _inbox_delete(repo: GitRepo, proposal_id: str) -> None:
     """Tombstone a local proposal."""
-    runner = CliRunner()
-    result = runner.invoke(
-        app,
-        ["inbox", "delete", proposal_id, "--dogcats-dir", str(repo.dogcats_dir)],
-        catch_exceptions=False,
-    )
-    assert result.exit_code == 0, (
-        f"inbox delete failed: {result.stdout}\n{result.stderr}"
-    )
+    InboxStorage(dogcats_dir=str(repo.dogcats_dir)).delete(proposal_id)
 
 
 class TestInboxMergeEdgeCases:

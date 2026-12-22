@@ -43,7 +43,7 @@ DOGCATS_DIR_NAME = ".dogcats"
 # press calls them as often again; the boundary forks git and each load re-parses 2-3
 # TOML files (dogcat-2s9r). The memos below are keyed on a stat signature rather than on
 # the path alone, so a config edit made by another process is returned by the next read
-# — that matters for `dcat tui` and `dcat web`, which are still running after an edit.
+# — that matters for `dcat tui`, which is still running after an edit.
 #
 # Path -> (stat signature, value). One entry per path, so a long-running process has a
 # bounded number of them.
@@ -263,10 +263,10 @@ _LIST_OF_STR_CONFIG_KEYS = (
     "pinned_namespaces",
 )
 # Keys whose value MUST be a string.
-_STR_CONFIG_KEYS = ("namespace", "issue_prefix", "inbox_remote")
+_STR_CONFIG_KEYS = ("namespace", "issue_prefix")
 # Keys whose value MUST be a bool. A string here ("false" / "no" / "0") would be truthy
 # under ``bool(...)`` and turn on a security-sensitive toggle without an error.
-_BOOL_CONFIG_KEYS = ("allow_creating_namespaces", "git_tracking")
+_BOOL_CONFIG_KEYS = ("git_tracking",)
 
 # Every config key the runtime reads, in a stable order. Drives the typed
 # DogcatConfig fields below; anything outside this set is forward-compat data
@@ -297,8 +297,6 @@ class DogcatConfig:
 
     namespace: str | None = None
     issue_prefix: str | None = None
-    inbox_remote: str | None = None
-    allow_creating_namespaces: bool | None = None
     git_tracking: bool | None = None
     visible_namespaces: list[str] | None = None
     hidden_namespaces: list[str] | None = None

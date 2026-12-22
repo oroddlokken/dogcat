@@ -25,8 +25,7 @@ applies would look like protection that is not there. It would also block the ma
 four rewrite commands on the rare occasion they are wanted. Treat every rule here as binding on you,
 not on the harness (dogcat-1xgi).
 
-Make every issue and proposal mutation through a `dcat` command. Editing the JSONL by any other
-route corrupts the event log, which the merge driver and compaction both read in order. The routes
+Make every issue mutation through a `dcat` command. Editing the JSONL by any other route corrupts the event log, which the merge driver and compaction both read in order. The routes
 that count as editing it directly: a Python or `jq` one-liner that appends a line, `sed -i`, opening
 the file in an editor, hand-resolving a merge conflict inside it, restoring it with
 `git checkout`/`git restore`/`git stash`, and pasting records out of `.dogcats/archive/` back into
@@ -53,8 +52,8 @@ Four commands rewrite the store rather than appending to it. Run each only when 
 it by name, and preview with `--dry-run` first: `dcat prune` (erases every tombstoned record and
 prompts for nothing), `dcat repair-jsonl`, `dcat backfill-history`, `dcat archive`.
 
-Five commands block until a human quits them and will hang the session: `dcat tui`, `dcat new`,
-`dcat edit`, `dcat web propose`, `dcat stream`. Verify that behavior with a test instead
+Four commands block until a human quits them and will hang the session: `dcat tui`, `dcat new`,
+`dcat edit`, `dcat stream`. Verify that behavior with a test instead
 (see `docs/testing.md`), or ask the user to run the command when a visual check is needed.
 
 ## Issue workflow
@@ -115,10 +114,9 @@ when a command in the middle fails.
 `record_type` this dcat does not model — a record type written by a newer release.
 `JSONLStorage._preserved` contains them and every rewrite writes them back, so a line you do not
 recognise is data, not debris: do not delete it, and make any new code that rewrites the file write
-them back too (dogcat-68ij). `.dogcats/inbox.jsonl` has `proposal` records submitted from the web
-UI or `dcat propose --to`, managed by `src/dogcat/inbox.py`; a proposal moves `open` → `closed` →
-`tombstone` and never back. Triage them with `dcat inbox`, whose reference `dcat prime --opinionated
---inbox` prints.
+them back too (dogcat-68ij). `.dogcats/inbox.jsonl` has `proposal` records from an older
+release. Only `dcat stream` still reads the file, and dogcat-68p7 removes that and
+`src/dogcat/inbox.py`.
 
 The store is not permanently append-only. Once appended lines exceed `COMPACTION_RATIO`, `_append`
 rewrites the whole file with current state only, and that rewrite runs on a default branch alone
@@ -127,7 +125,7 @@ rewrites the whole file with current state only, and that rewrite runs on a defa
 compaction, not corruption — leave it. Writes take an advisory lock, so concurrent `dcat` processes
 are safe and concurrent hand-edits are not. A new `JSONLStorage` mutator needs `@_mutating` (or must
 run inside `_mutation()`): that reloads under the lock when another process has written, and without
-it a long-lived TUI or web process writes back fields that process changed (dogcat-8cg1).
+it a long-lived TUI process writes back fields that process changed (dogcat-8cg1).
 
 ## Version control
 
@@ -154,9 +152,9 @@ Run `just test-changed` during development for fast feedback and `just test-all`
 Run `just lint` to check, `just fmt` to fix formatting, and `just lint-all` (adds pyright) before
 committing — CI runs the same recipe, so a lint failure there reproduces locally.
 
-`just lint` covers Python, Jinja templates, JavaScript and CSS, and shells out to pnpm for three of
-those. Run `pnpm install --frozen-lockfile` once per checkout; without it `just lint` fails on the
-pnpm branches even when you touched no JavaScript, and `just lint-all` never reaches pyright.
+`just lint` covers Python. It also runs the Jinja, JavaScript and CSS linters when `src/dogcat/web`
+contains such files, which it does not today; three of those need `pnpm install --frozen-lockfile`
+once per checkout (see `docs/web-ui.md`).
 Use uv for Python dependencies and pnpm for the node ones — pip and npm are not used here.
 
 Write tests for new features and for changed functionality. `docs/testing.md` covers the isolation
@@ -170,9 +168,10 @@ split matters — see `docs/cli-conventions.md` before adding a status, config k
 Read the matching file before working in that area, and update it in the same change:
 
 - `docs/cli-conventions.md` — adding a command, tab completions, where constants are defined
-- `docs/testing.md` — test isolation, single tests, CI parity, TUI and web tests
+- `docs/hidden-aliases.md` — old names kept for compatibility, shortcuts, how to add or remove an alias
+- `docs/testing.md` — test isolation, single tests, CI parity, TUI tests
 - `docs/releasing.md` — `just release-prep`, PyPI, the Homebrew formula
-- `docs/web-ui.md` — CSP, static assets, deferred imports, the node toolchain
+- `docs/web-ui.md` — deferred imports, the node toolchain
 - `docs/merge-coverage.md` — the claim-to-test matrix for `src/dogcat/merge_driver.py`
 - `docs/sharing-a-database.md` — store resolution, namespaces, environment overrides
 - `docs/id-collisions.md` — the math behind `ID_LENGTH_THRESHOLDS`, read before re-tuning one

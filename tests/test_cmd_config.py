@@ -350,7 +350,7 @@ class TestConfigLocal:
 
         result = runner.invoke(
             app,
-            ["config", "set", "inbox_remote", "~/git/inbox", "--local"],
+            ["config", "set", "disable_legend_colors", "true", "--local"],
         )
         assert result.exit_code == 0
         assert "(local)" in result.stdout
@@ -358,33 +358,10 @@ class TestConfigLocal:
         from dogcat.config import load_local_config, load_shared_config
 
         local = load_local_config(str(dogcats_dir))
-        assert local["inbox_remote"] == "~/git/inbox"
+        assert local["disable_legend_colors"] is True
 
         shared = load_shared_config(str(dogcats_dir))
-        assert "inbox_remote" not in shared
-
-    def test_config_set_local_only_key_auto_redirects(
-        self,
-        tmp_path: Path,
-        monkeypatch: pytest.MonkeyPatch,
-    ) -> None:
-        """Setting a local_only key without --local auto-redirects to local."""
-        monkeypatch.chdir(tmp_path)
-        dogcats_dir = tmp_path / ".dogcats"
-        runner.invoke(app, ["init", "--dogcats-dir", str(dogcats_dir)])
-
-        result = runner.invoke(
-            app,
-            ["config", "set", "inbox_remote", "~/git/inbox"],
-        )
-        assert result.exit_code == 0
-        assert "local config setting" in result.stdout
-        assert "(local)" in result.stdout
-
-        from dogcat.config import load_local_config
-
-        local = load_local_config(str(dogcats_dir))
-        assert local["inbox_remote"] == "~/git/inbox"
+        assert "disable_legend_colors" not in shared
 
     def test_config_list_shows_local_indicator(
         self,
@@ -398,12 +375,12 @@ class TestConfigLocal:
 
         runner.invoke(
             app,
-            ["config", "set", "inbox_remote", "~/git/inbox", "--local"],
+            ["config", "set", "disable_legend_colors", "true", "--local"],
         )
 
         result = runner.invoke(app, ["config", "list"])
         assert result.exit_code == 0
-        assert "inbox_remote = ~/git/inbox (local)" in result.stdout
+        assert "disable_legend_colors = True (local)" in result.stdout
         # namespace should NOT have (local)
         for line in result.stdout.splitlines():
             if line.startswith("namespace"):
@@ -421,12 +398,12 @@ class TestConfigLocal:
 
         runner.invoke(
             app,
-            ["config", "set", "inbox_remote", "~/git/inbox", "--local"],
+            ["config", "set", "disable_legend_colors", "true", "--local"],
         )
 
-        result = runner.invoke(app, ["config", "get", "inbox_remote"])
+        result = runner.invoke(app, ["config", "get", "disable_legend_colors"])
         assert result.exit_code == 0
-        assert "~/git/inbox" in result.stdout
+        assert result.stdout.strip() == "true"
 
     def test_config_set_local_warns_when_not_gitignored(
         self,
@@ -453,7 +430,7 @@ class TestConfigLocal:
 
         result = runner.invoke(
             app,
-            ["config", "set", "inbox_remote", "~/git/inbox", "--local"],
+            ["config", "set", "disable_legend_colors", "true", "--local"],
         )
         assert result.exit_code == 0
         output = result.stdout + (result.stderr or "")
@@ -566,11 +543,9 @@ class TestConfigKeys:
 
         `dcat config keys` states the default for a user reading a
         table; `dcat config get` now reports the same value for an unset key
-        (dogcat-1w21, dogcat-4uy5), so a wrong row here is wrong twice. The
-        allow_creating_namespaces row printed `true` while every consumer
-        resolved it to False.
+        (dogcat-1w21, dogcat-4uy5), so a wrong row here is wrong twice.
 
-        The three bool keys each resolve through their own idiom, and they
+        The two bool keys each resolve through their own idiom, and they
         do not agree: git_tracking treats unset as *enabled*. So this pins
         them one at a time rather than assuming a shared rule. (dogcat-2l8k)
         """
@@ -581,10 +556,6 @@ class TestConfigKeys:
         _init_with_namespace(dogcats_dir, "proj")
         config = load_config(str(dogcats_dir))
 
-        # _cmd_web.py — `config.allow_creating_namespaces is True`
-        assert _KNOWN_KEYS["allow_creating_namespaces"]["default"] == (
-            config.allow_creating_namespaces is True
-        )
         # _cmd_docs.py, `if config.git_tracking is False` — unset means enabled
         assert _KNOWN_KEYS["git_tracking"]["default"] == (
             config.git_tracking if config.git_tracking is not None else True
@@ -596,7 +567,6 @@ class TestConfigKeys:
 
         # The machine-readable twin `dcat config get` reports must agree.
         for key in (
-            "allow_creating_namespaces",
             "git_tracking",
             "disable_legend_colors",
         ):
@@ -605,9 +575,7 @@ class TestConfigKeys:
         # And the value actually rendered to the user.
         result = runner.invoke(app, ["config", "keys", "--json"])
         assert result.exit_code == 0
-        assert (
-            json.loads(result.stdout)["allow_creating_namespaces"]["default"] is False
-        )
+        assert json.loads(result.stdout)["disable_legend_colors"]["default"] is False
 
     def test_every_known_key_declares_how_it_resolves_when_unset(
         self,
@@ -627,7 +595,7 @@ class TestConfigKeys:
         monkeypatch.chdir(tmp_path)
         _init_with_namespace(tmp_path / ".dogcats", "proj")
 
-        no_value_keys = {"inbox_remote", "default_storage", "pre_write_hook"}
+        no_value_keys = {"default_storage", "pre_write_hook"}
         for key, info in _KNOWN_KEYS.items():
             if key in no_value_keys:
                 assert "unset_value" not in info
@@ -917,7 +885,7 @@ class TestConfigGetUnsetKnownKey:
         monkeypatch.chdir(tmp_path)
         _init_with_namespace(tmp_path / ".dogcats", "proj")
 
-        result = runner.invoke(app, ["config", "get", "allow_creating_namespaces"])
+        result = runner.invoke(app, ["config", "get", "disable_legend_colors"])
         assert result.exit_code == 0
         assert result.stdout == "false\n"
         assert "unset" in result.stderr
@@ -930,11 +898,11 @@ class TestConfigGetUnsetKnownKey:
         _init_with_namespace(tmp_path / ".dogcats", "proj")
 
         result = runner.invoke(
-            app, ["config", "get", "allow_creating_namespaces", "--json"]
+            app, ["config", "get", "disable_legend_colors", "--json"]
         )
         assert result.exit_code == 0
         data = json.loads(result.stdout)
-        assert data == {"allow_creating_namespaces": False, "set": False}
+        assert data == {"disable_legend_colors": False, "set": False}
 
     def test_unknown_key_still_errors(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
@@ -1002,22 +970,22 @@ class TestConfigGetUnsetKnownKey:
     def test_unset_key_with_no_resolvable_value_prints_nothing(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        """`inbox_remote` has no fallback, so no value is invented for it.
+        """`default_storage` has no fallback, so no value is invented for it.
 
         stdout stays empty so `$(...)` captures nothing rather than the
-        table's "(none)"; the explanation goes to stderr.
+        table's "(unset)"; the explanation goes to stderr.
         """
         monkeypatch.chdir(tmp_path)
         _init_with_namespace(tmp_path / ".dogcats", "proj")
 
-        result = runner.invoke(app, ["config", "get", "inbox_remote"])
+        result = runner.invoke(app, ["config", "get", "default_storage"])
         assert result.exit_code == 0
         assert result.stdout == ""
         assert "no resolved value" in result.stderr
 
-        result = runner.invoke(app, ["config", "get", "inbox_remote", "--json"])
+        result = runner.invoke(app, ["config", "get", "default_storage", "--json"])
         assert result.exit_code == 0
-        assert json.loads(result.stdout) == {"inbox_remote": None, "set": False}
+        assert json.loads(result.stdout) == {"default_storage": None, "set": False}
 
 
 class TestConfigGetShapeSymmetry:

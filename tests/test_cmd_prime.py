@@ -302,14 +302,14 @@ class TestEnumOptionHelpMatchesTheParsers:
             for _label, value in STATUS_OPTIONS:
                 assert value in flat, f"dcat {command} --help omits status {value!r}"
 
-    def test_type_help_lists_every_type_on_all_three_commands(self) -> None:
-        """create, update and inbox accept must agree on the type list."""
+    def test_type_help_lists_every_type_on_both_commands(self) -> None:
+        """Create and update must agree on the type list."""
         from dogcat.constants import TYPE_OPTIONS
 
-        for args in (["create"], ["update"], ["inbox", "accept"]):
-            flat = self._help(*args)
+        for command in ("create", "update"):
+            flat = self._help(command)
             for _label, value in TYPE_OPTIONS:
-                assert value in flat, f"dcat {' '.join(args)} --help omits {value!r}"
+                assert value in flat, f"dcat {command} --help omits {value!r}"
 
     def test_priority_help_lists_the_named_forms(self) -> None:
         """`dcat update -p high` works, so --help must say so."""

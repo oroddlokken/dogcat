@@ -30,9 +30,7 @@ config_app = typer.Typer(
 )
 
 # Keys that should be coerced to bool
-_BOOL_KEYS = frozenset(
-    {"git_tracking", "disable_legend_colors", "allow_creating_namespaces"}
-)
+_BOOL_KEYS = frozenset({"git_tracking", "disable_legend_colors"})
 
 # Keys whose values are stored as arrays (list[str])
 _ARRAY_KEYS = frozenset(
@@ -93,24 +91,6 @@ _KNOWN_KEYS: dict[str, dict[str, Any]] = {
         "default": False,
         "unset_value": False,
         "values": "true, false (also: 1/0, yes/no, on/off)",
-    },
-    "allow_creating_namespaces": {
-        "type": "bool",
-        "description": "Allow creating new namespaces in web propose form",
-        # Unset resolves to False, not True: _cmd_web.py reads it as
-        # ``config.allow_creating_namespaces is True`` and create_app's
-        # parameter defaults to False. Pinned by
-        # test_config_keys_bool_defaults_match_resolution.
-        "default": False,
-        "unset_value": False,
-        "values": "true, false (also: 1/0, yes/no, on/off)",
-    },
-    "inbox_remote": {
-        # No ``unset_value``: there is no fallback inbox path to report.
-        "type": "str",
-        "description": "Path to shared remote inbox .dogcats directory",
-        "default": "(none)",
-        "local_only": True,
     },
     "default_storage": {
         # No ``unset_value``: without this key there is no global default
@@ -291,13 +271,6 @@ def register(app: typer.Typer) -> None:
 
         dogcats_dir = find_dogcats_dir()
 
-        if key_info.get("local_only") and not local:
-            typer.echo(
-                f"Note: '{key}' is a local config setting. "
-                f"Saving to config.local.toml.",
-            )
-            local = True
-
         if local:
             config = load_local_config(dogcats_dir)
             config[key] = coerced
@@ -339,8 +312,8 @@ def register(app: typer.Typer) -> None:
 
         # A known key that is merely unset is not an error: it resolves to
         # something, and `dcat config keys` used to be the only surface
-        # saying what — which is how the wrong allow_creating_namespaces
-        # default went unnoticed. An unknown key still errors. (dogcat-1w21)
+        # saying what — which is how a wrong default
+        # went unnoticed. An unknown key still errors. (dogcat-1w21)
         if global_:
             global_data = load_global_config_raw()
             if key in global_data:

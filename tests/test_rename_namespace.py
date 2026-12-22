@@ -142,53 +142,6 @@ class TestRenameNamespace:
         assert child.parent == "new-par1"
 
 
-# ── Inbox tests ──────────────────────────────────────────────────────
-
-
-class TestInboxRenameNamespace:
-    """Test InboxStorage.rename_namespace()."""
-
-    def test_basic_rename(self, temp_dogcats_dir: Path) -> None:
-        """Proposals in the old namespace get the new namespace."""
-        from dogcat.inbox import InboxStorage
-        from dogcat.models import Proposal
-
-        inbox = InboxStorage(dogcats_dir=str(temp_dogcats_dir))
-        inbox.create(Proposal(id="p1", title="Prop 1", namespace="old"))
-        inbox.create(Proposal(id="p2", title="Prop 2", namespace="old"))
-
-        count = inbox.rename_namespace("old", "new")
-
-        assert count == 2
-        # Proposal full_id is "{namespace}-inbox-{id}"
-        assert inbox.get("new-inbox-p1") is not None
-        assert inbox.get("new-inbox-p2") is not None
-
-    def test_no_proposals(self, temp_dogcats_dir: Path) -> None:
-        """Returns 0 when no proposals match."""
-        from dogcat.inbox import InboxStorage
-
-        inbox = InboxStorage(dogcats_dir=str(temp_dogcats_dir))
-
-        count = inbox.rename_namespace("nonexistent", "new")
-
-        assert count == 0
-
-    def test_only_affects_target_namespace(self, temp_dogcats_dir: Path) -> None:
-        """Proposals in other namespaces are untouched."""
-        from dogcat.inbox import InboxStorage
-        from dogcat.models import Proposal
-
-        inbox = InboxStorage(dogcats_dir=str(temp_dogcats_dir))
-        inbox.create(Proposal(id="p1", title="Rename me", namespace="old"))
-        inbox.create(Proposal(id="p2", title="Leave me", namespace="other"))
-
-        inbox.rename_namespace("old", "new")
-
-        assert inbox.get("new-inbox-p1") is not None
-        assert inbox.get("other-inbox-p2") is not None
-
-
 # ── CLI tests ────────────────────────────────────────────────────────
 
 
@@ -332,7 +285,7 @@ class TestSaveReloadRace:
         s1 = JSONLStorage(str(storage_path), create_dir=True)
         s1.create(Issue(id="abc1", title="Original", namespace="dc"))
 
-        # A second long-lived storage instance (simulating a web server), loaded before
+        # A second long-lived storage instance (simulating the TUI), loaded before
         # the next append.
         s2 = JSONLStorage(str(storage_path))
         # Concurrent process appends a brand-new record via s1.
@@ -347,33 +300,6 @@ class TestSaveReloadRace:
         ids = {i.full_id for i in s3.list()}
         assert "proj-abc1" in ids, "renamed issue not present"
         assert "dc-abc2" in ids, "concurrent append was lost"
-
-    def test_inbox_rename_namespace_preserves_concurrent_append(
-        self, tmp_path: Path
-    ) -> None:
-        """A concurrent inbox append done before rename_namespace survives."""
-        from dogcat.inbox import InboxStorage
-        from dogcat.models import Proposal
-
-        dogcats_dir = tmp_path / ".dogcats"
-        dogcats_dir.mkdir(parents=True)
-
-        i1 = InboxStorage(dogcats_dir=str(dogcats_dir))
-        i1.create(Proposal(id="aaaa", title="Original", namespace="old"))
-
-        # Long-lived inbox (e.g. web server) with stale state.
-        i2 = InboxStorage(dogcats_dir=str(dogcats_dir))
-
-        # Concurrent process appends a brand-new proposal.
-        i1.create(Proposal(id="bbbb", title="Concurrent", namespace="other"))
-
-        # Stale i2 renames "old" → "new"; under the bug this clobbered bbbb.
-        i2.rename_namespace("old", "new")
-
-        i3 = InboxStorage(dogcats_dir=str(dogcats_dir))
-        ids = {p.full_id for p in i3.list()}
-        assert "new-inbox-aaaa" in ids, "renamed proposal not present"
-        assert "other-inbox-bbbb" in ids, "concurrent proposal append was lost"
 
     def test_prune_tombstones_preserves_concurrent_append(self, tmp_path: Path) -> None:
         """A concurrent append done before prune_tombstones rewrite survives."""

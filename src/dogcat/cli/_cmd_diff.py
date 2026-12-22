@@ -2,14 +2,13 @@
 
 from __future__ import annotations
 
-from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 import orjson
 import typer
 
 import dogcat.git as git_helpers
-from dogcat.constants import TRACKED_FIELDS, TRACKED_PROPOSAL_FIELDS
+from dogcat.constants import TRACKED_FIELDS
 
 from ._formatting import format_event, get_event_legend
 from ._helpers import get_storage
@@ -60,26 +59,6 @@ def _parse_issues_from_bytes(raw: bytes) -> dict[str, dict[str, Any]]:
     return states
 
 
-def _parse_proposals_from_bytes(raw: bytes) -> dict[str, dict[str, Any]]:
-    """Parse proposal records from raw JSONL bytes."""
-    from dogcat.models import classify_record, dict_to_proposal, proposal_to_dict
-
-    states: dict[str, dict[str, Any]] = {}
-    for raw_line in raw.splitlines():
-        line = raw_line.strip()
-        if not line:
-            continue
-        try:
-            data = orjson.loads(line)
-            rtype = classify_record(data)
-            if rtype == "proposal":
-                proposal = dict_to_proposal(data)
-                states[proposal.full_id] = proposal_to_dict(proposal)
-        except (orjson.JSONDecodeError, ValueError, KeyError):
-            continue
-    return states
-
-
 def _get_git_issues(
     storage_path: Path,
     git_root: Path,
@@ -92,18 +71,6 @@ def _get_git_issues(
     return _parse_issues_from_bytes(raw)
 
 
-def _get_git_proposals(
-    inbox_path: Path,
-    git_root: Path,
-    ref: str = "HEAD",
-) -> dict[str, dict[str, Any]]:
-    """Get proposal states from a git ref."""
-    raw = _get_git_file(inbox_path, git_root, ref)
-    if raw is None:
-        return {}
-    return _parse_proposals_from_bytes(raw)
-
-
 def _get_current_issues(
     dogcats_dir: str,
 ) -> dict[str, dict[str, Any]]:
@@ -114,20 +81,6 @@ def _get_current_issues(
     return {issue.full_id: issue_to_dict(issue) for issue in storage.list()}
 
 
-def _get_current_proposals(
-    dogcats_dir: str,
-) -> dict[str, dict[str, Any]]:
-    """Get current proposal states from inbox storage."""
-    from dogcat.inbox import InboxStorage
-    from dogcat.models import proposal_to_dict
-
-    inbox_path = Path(dogcats_dir) / "inbox.jsonl"
-    if not inbox_path.exists():
-        return {}
-    inbox = InboxStorage(dogcats_dir)
-    return {p.full_id: proposal_to_dict(p) for p in inbox.list(include_tombstones=True)}
-
-
 from dogcat._diff import field_value as _field_value  # noqa: E402  (re-export)
 
 # ``_field_value`` is now an alias for the canonical helper in ``dogcat._diff``.
@@ -135,7 +88,7 @@ from dogcat._diff import field_value as _field_value  # noqa: E402  (re-export)
 # duplicate here was the third copy.
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable
+    from pathlib import Path
 
     from dogcat.event_log import EventRecord
 
@@ -144,7 +97,7 @@ def _classify_event_type(status_new: str | None, *, is_new: bool) -> str:
     """Map a record's (new) status value to a diff event type.
 
     Single source for the closed / tombstone / created-or-updated ladder
-    that the issue and proposal, new and updated paths each repeated inline.
+    that the new and updated paths each repeated inline.
     """
     if status_new == "closed":
         return "closed"
@@ -156,18 +109,8 @@ def _classify_event_type(status_new: str | None, *, is_new: bool) -> str:
 def _diff_records(
     old: dict[str, dict[str, Any]],
     new: dict[str, dict[str, Any]],
-    tracked_fields: Iterable[str],
-    *,
-    created_by_field: str,
-    updated_by_field: str,
-    include_metadata: bool,
 ) -> list[EventRecord]:
-    """Diff two record maps into created/updated/closed/deleted events.
-
-    Shared by the issue and proposal paths, which differ only in their tracked-field
-    set, the author field names (created_by/proposed_by, updated_by/closed_by), and
-    whether records have metadata.
-    """
+    """Diff two issue maps into created/updated/closed/deleted events."""
     from dogcat.event_log import EventRecord, diff_metadata
 
     events: list[EventRecord] = []
@@ -175,12 +118,11 @@ def _diff_records(
         if rec_id not in old:
             # New record.
             changes: dict[str, dict[str, Any]] = {}
-            for field_name in tracked_fields:
+            for field_name in TRACKED_FIELDS:
                 value = new_state.get(field_name)
                 if value is not None and value not in ([], ""):
                     changes[field_name] = {"old": None, "new": _field_value(value)}
-            if include_metadata:
-                changes.update(diff_metadata(None, new_state.get("metadata")))
+            changes.update(diff_metadata(None, new_state.get("metadata")))
             event_type = _classify_event_type(
                 _field_value(new_state.get("status")),
                 is_new=True,
@@ -190,7 +132,7 @@ def _diff_records(
                     event_type=event_type,
                     issue_id=rec_id,
                     timestamp=new_state.get("created_at", ""),
-                    by=new_state.get(created_by_field),
+                    by=new_state.get("created_by"),
                     title=new_state.get("title"),
                     changes=changes,
                 ),
@@ -199,18 +141,14 @@ def _diff_records(
             # Existing record — field-level diff.
             old_state = old[rec_id]
             changes = {}
-            for field_name in tracked_fields:
+            for field_name in TRACKED_FIELDS:
                 old_val = _field_value(old_state.get(field_name))
                 new_val = _field_value(new_state.get(field_name))
                 if old_val != new_val:
                     changes[field_name] = {"old": old_val, "new": new_val}
-            if include_metadata:
-                changes.update(
-                    diff_metadata(
-                        old_state.get("metadata"),
-                        new_state.get("metadata"),
-                    ),
-                )
+            changes.update(
+                diff_metadata(old_state.get("metadata"), new_state.get("metadata")),
+            )
             if changes:
                 status_new = changes["status"]["new"] if "status" in changes else None
                 events.append(
@@ -218,7 +156,7 @@ def _diff_records(
                         event_type=_classify_event_type(status_new, is_new=False),
                         issue_id=rec_id,
                         timestamp=new_state.get("updated_at", ""),
-                        by=new_state.get(updated_by_field),
+                        by=new_state.get("updated_by"),
                         title=new_state.get("title"),
                         changes=changes,
                     ),
@@ -265,11 +203,11 @@ def register(app: typer.Typer) -> None:
         ),
         dogcats_dir: DogcatsDirOpt = ".dogcats",
     ) -> None:
-        """Show issue and proposal changes in the git working tree.
+        """Show issue changes in the git working tree.
 
-        Compares the current .dogcats/issues.jsonl and .dogcats/inbox.jsonl
-        against the last committed version (HEAD), showing created, updated,
-        and closed issues/proposals with field-level changes.
+        Compares the current .dogcats/issues.jsonl against the last committed
+        version (HEAD), showing created, updated, and closed issues with
+        field-level changes.
 
         Use --staged to compare the index (staged) against HEAD.
         Use --unstaged to compare the working tree against the index.
@@ -284,7 +222,6 @@ def register(app: typer.Typer) -> None:
 
             storage = get_storage(dogcats_dir)
             storage_path = storage.path
-            inbox_path = Path(dogcats_dir) / "inbox.jsonl"
 
             git_root = _get_git_root(cwd=storage.dogcats_dir)
             if git_root is None:
@@ -294,40 +231,14 @@ def register(app: typer.Typer) -> None:
             if staged:
                 old = _get_git_issues(storage_path, git_root, ref="HEAD")
                 new = _get_git_issues(storage_path, git_root, ref="")
-                old_proposals = _get_git_proposals(inbox_path, git_root, ref="HEAD")
-                new_proposals = _get_git_proposals(inbox_path, git_root, ref="")
             elif unstaged:
                 old = _get_git_issues(storage_path, git_root, ref="")
                 new = _get_current_issues(dogcats_dir)
-                old_proposals = _get_git_proposals(inbox_path, git_root, ref="")
-                new_proposals = _get_current_proposals(dogcats_dir)
             else:
                 old = _get_git_issues(storage_path, git_root, ref="HEAD")
                 new = _get_current_issues(dogcats_dir)
-                old_proposals = _get_git_proposals(inbox_path, git_root, ref="HEAD")
-                new_proposals = _get_current_proposals(dogcats_dir)
 
-            events: list[EventRecord] = []
-            events.extend(
-                _diff_records(
-                    old,
-                    new,
-                    TRACKED_FIELDS,
-                    created_by_field="created_by",
-                    updated_by_field="updated_by",
-                    include_metadata=True,
-                ),
-            )
-            events.extend(
-                _diff_records(
-                    old_proposals,
-                    new_proposals,
-                    TRACKED_PROPOSAL_FIELDS,
-                    created_by_field="proposed_by",
-                    updated_by_field="closed_by",
-                    include_metadata=False,
-                ),
-            )
+            events = _diff_records(old, new)
 
             # Sort oldest first (chronological)
             events.sort(key=lambda e: e.timestamp)

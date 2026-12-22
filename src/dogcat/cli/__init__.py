@@ -42,8 +42,8 @@ def _global_options(
        ``-C`` changes its own cwd unless it restores it.
     2. ``--json`` resets and then sets the module-global state in
        ``._json_state`` that every command reads back through ``is_json()``.
-       It is global, not per-invocation: in-process runners (CliRunner, the
-       web app) inherit whatever the previous invocation set until the next
+       It is global, not per-invocation: in-process runners (CliRunner)
+       inherit whatever the previous invocation set until the next
        call resets it.
     3. A bare ``dcat`` with no subcommand prints help and exits 0.
     """
@@ -95,10 +95,8 @@ _COMMAND_MODULES: tuple[str, ...] = (
     "_cmd_features",
     "_cmd_graph",
     "_cmd_history",
-    "_cmd_inbox",
     "_cmd_init",
     "_cmd_label",
-    "_cmd_propose",
     "_cmd_read",
     "_cmd_rename_namespace",
     "_cmd_reopen",
@@ -107,7 +105,6 @@ _COMMAND_MODULES: tuple[str, ...] = (
     "_cmd_stale",
     "_cmd_tui",
     "_cmd_update",
-    "_cmd_web",
     "_cmd_workflow",
 )
 

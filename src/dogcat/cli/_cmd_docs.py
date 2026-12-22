@@ -82,7 +82,7 @@ _GIT_GUIDE_TEXT = """\
 
 ── Merge Semantics & Concurrent Edits ─────────────────────────────────────
 
-  For issues and proposals the merge driver keeps one whole record: the one with the
+  For issues the merge driver keeps one whole record: the one with the
   higher status rank, or, when both statuses have the same rank, the one with the later
   updated_at (last-writer-wins, LWW). The rule for each record type:
 
@@ -92,9 +92,6 @@ _GIT_GUIDE_TEXT = """\
     issue active. The entire record is kept: if branch A edits the title and branch B
     edits the priority (with a later timestamp), B's entire record is kept and A's title
     edit is lost.
-
-  • Proposals: LWW by status finality (open < closed < tombstone), then
-    by updated_at. Once closed/tombstoned, it cannot be reverted.
 
   • Dependencies & Links: Three-way merge with add/remove semantics.
 
@@ -126,7 +123,7 @@ _GIT_GUIDE_TEXT = """\
   ancestor. The command reads it from index stage 1 while the rebase is conflicted, or
   from the ||||||| section if you run with merge.conflictStyle=diff3. Where neither
   exists it merges both sides as a union — which puts a deleted dependency back — and
-  says so per file. Issues, proposals and events are unaffected.
+  says so per file. Issues and events are unaffected.
 
 ── Using .gitignore ────────────────────────────────────────────────────────
 
@@ -1139,10 +1136,11 @@ def register(app: typer.Typer) -> None:
             "--opinionated",
             help="Add workflow rules for creating, updating and committing issues.",
         ),
-        inbox: bool = typer.Option(
+        inbox: bool = typer.Option(  # noqa: ARG001
             False,
             "--inbox",
-            help="Include inbox/proposal commands in the output.",
+            help="Does nothing; accepted so that existing hooks do not fail.",
+            hidden=True,
         ),
         tokens: bool = typer.Option(
             False,
@@ -1186,11 +1184,10 @@ def register(app: typer.Typer) -> None:
         if replay:
             saved = _load_prime_flags(dogcats_dir)
             opinionated = saved.get("opinionated", opinionated)
-            inbox = saved.get("inbox", inbox)
 
         # Save current flags for --replay (used by PreCompact hook)
         if not replay:
-            _save_prime_flags(dogcats_dir, opinionated=opinionated, inbox=inbox)
+            _save_prime_flags(dogcats_dir, opinionated=opinionated)
 
         # When the global default store is used, the store and namespace are invisible
         # from the filesystem; name them so agents know where issues go
@@ -1409,36 +1406,10 @@ when the snooze period expires.
 
 """
 
-        inbox_section = """\
-## Inbox
-
-Proposals are lightweight (cross-repo) requests (accept, reject, or ignore).
-
-  dcat propose "Title" -d <details>                        - Send a proposal
-  dcat propose "Title" -d "Details" --to ~/git/other-repo  - Send to specific repo
-  dcat inbox list                                          - List open proposals
-  dcat inbox show <id>                                     - View proposal details
-  dcat inbox close <id> --reason "Done" --issue <issue_id> - Close a proposal
-"""
-        if inbox:
-            guide += inbox_section
         output_parts: list[str] = [guide]
 
-        # Remote inbox section — shown when inbox_remote is configured
-        config = load_config(dogcats_dir)
-        inbox_remote = config.inbox_remote
-        if inbox_remote:
-            remote_section = f"""\
-## Remote Inbox ({inbox_remote})
-
-  dcat inbox list                - Show proposals for this project
-  dcat inbox accept <id>         - Promote proposal to local issue
-  dcat inbox accept <id> -p 1 -l cli  - Accept with priority/labels
-  dcat inbox reject <id> -r "reason"  - Reject proposal with reason
-"""
-            output_parts.append(remote_section)
-
         # Git checks — always run unless git_tracking is disabled
+        config = load_config(dogcats_dir)
         git_tracking = config.git_tracking if config.git_tracking is not None else True
 
         if git_tracking is not False:

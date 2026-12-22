@@ -541,7 +541,7 @@ class JSONLStorage(EventEmitterMixin):
     def _mutation(self) -> Generator[None]:
         """Hold the lock with memory brought up to date, for one mutation.
 
-        A long-lived process (TUI, web) keeps the state it loaded at start or
+        A long-lived process (the TUI) keeps the state it loaded at start or
         last refresh. Computing a write from that state and appending it would
         put back every field another process changed since: an external close
         reverted, a tombstone revived, a comment dropped (dogcat-8cg1). So the outermost
@@ -646,7 +646,7 @@ class JSONLStorage(EventEmitterMixin):
         :meth:`_append`, which would otherwise write the rejected records to
         disk from memory. On rejection the in-memory state is reloaded from
         disk: the mutation has already been applied there, and a long-lived
-        process (TUI, web) would otherwise show the rejected change and flush
+        process (the TUI) would otherwise show the rejected change and flush
         it with its next write.
         """
         try:
@@ -1237,7 +1237,7 @@ class JSONLStorage(EventEmitterMixin):
         issue.updated_at = datetime.now().astimezone()
 
         # Re-validate after applying updates so length / namespace / control-char
-        # rules are enforced symmetrically with create() and the web form.
+        # rules are enforced symmetrically with create().
         from dogcat.models import validate_issue
 
         validate_issue(issue)
@@ -1293,7 +1293,7 @@ class JSONLStorage(EventEmitterMixin):
             raise ValueError(msg)
 
         # Acquire the lock first, then reload to capture any concurrent appends (a
-        # long-lived web/TUI process can have a stale view that predates a competing CLI
+        # long-lived TUI process can have a stale view that predates a competing CLI
         # mutation). _save_locked re-uses the already-acquired lock.
         with self._locked():
             if self.path.exists():
@@ -1949,7 +1949,7 @@ class JSONLStorage(EventEmitterMixin):
         """Reload storage from disk.
 
         This re-reads the JSONL file and updates the in-memory state. The
-        default-branch memo is dropped too: a long-lived process (TUI, web)
+        default-branch memo is dropped too: a long-lived process (the TUI)
         calls this after the user may have run ``git checkout`` (dogcat-2ag1).
         A missing file reads as an empty store, the state a fresh instance
         would have; a read that fails leaves the previous state in place.

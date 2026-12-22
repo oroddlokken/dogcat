@@ -9,8 +9,6 @@ from pathlib import Path
 import orjson
 import typer
 
-from dogcat._jsonl_io import split_and_rewrite_jsonl
-from dogcat.constants import DEFAULT_NAMESPACE
 from dogcat.models import Status
 
 from ._completions import complete_durations, complete_namespaces
@@ -57,75 +55,6 @@ def _discard_empty_archive(path: Path) -> None:
     with contextlib.suppress(OSError):
         if path.stat().st_size == 0:
             path.unlink()
-
-
-def _archive_inbox(
-    dogcats_dir: str,
-    archive_dir: Path,
-    timestamp: str,
-    namespace: str | None,
-    days: int | None,
-) -> int:
-    """Archive closed inbox proposals to archive/inbox-closed-<ts>.jsonl.
-
-    Returns the number of proposals archived.
-    """
-    from datetime import timedelta
-
-    from dogcat.inbox import InboxStorage
-    from dogcat.models import ProposalStatus
-
-    try:
-        inbox = InboxStorage(dogcats_dir=dogcats_dir)
-    except (ValueError, RuntimeError):
-        return 0
-
-    proposals = inbox.list(include_tombstones=False)
-    closed = [p for p in proposals if p.status == ProposalStatus.CLOSED]
-
-    if namespace is not None:
-        closed = [p for p in closed if p.namespace == namespace]
-
-    if days is not None:
-        cutoff = datetime.now(timezone.utc) - timedelta(days=days)
-        closed = [
-            p
-            for p in closed
-            if p.closed_at and p.closed_at.astimezone(timezone.utc) <= cutoff
-        ]
-
-    if not closed:
-        return 0
-
-    closed_ids = {p.full_id for p in closed}
-    inbox_path = inbox.get_file_path()
-    archive_path = _reserve_archive_path(archive_dir, f"inbox-closed-{timestamp}")
-
-    def classify(stripped: bytes) -> bool:
-        try:
-            data = orjson.loads(stripped)
-        except orjson.JSONDecodeError:
-            return False
-        ns = data.get("namespace", DEFAULT_NAMESPACE)
-        pid = data.get("id", "")
-        return f"{ns}-inbox-{pid}" in closed_ids
-
-    # Hold the inbox file lock across read+rewrite so a concurrent
-    # ``dcat propose`` append cannot race the atomic-replace and lose data.
-    with inbox._file_lock():
-        archived_count, _ = split_and_rewrite_jsonl(
-            inbox_path,
-            inbox_path.parent,
-            archive_path,
-            archive_dir,
-            classify,
-        )
-
-    if archived_count == 0:
-        _discard_empty_archive(archive_path)
-        return 0
-
-    return len(closed)
 
 
 def register(app: typer.Typer) -> None:
@@ -269,22 +198,12 @@ def register(app: typer.Typer) -> None:
             stats = storage.archive({i.full_id for i in archivable}, archive_path)
             _discard_empty_archive(archive_path)
 
-            inbox_archived = _archive_inbox(
-                actual_dogcats_dir,
-                archive_dir,
-                timestamp,
-                namespace,
-                days,
-            )
-
             if is_json():
                 output: dict[str, object] = {
                     "archived": stats.issues,
                     "skipped": len(skipped),
                     "archive_path": str(stats.archive_path),
                 }
-                if inbox_archived:
-                    output["inbox_archived"] = inbox_archived
                 typer.echo(orjson.dumps(output).decode())
             else:
                 typer.echo(
@@ -294,8 +213,6 @@ def register(app: typer.Typer) -> None:
                     typer.echo(f"  Including {stats.dependencies} dependency record(s)")
                 if stats.links:
                     typer.echo(f"  Including {stats.links} link record(s)")
-                if inbox_archived:
-                    typer.echo(f"  Archived {inbox_archived} inbox proposal(s)")
 
         except typer.Exit:
             raise

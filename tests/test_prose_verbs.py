@@ -39,16 +39,8 @@ EXCLUDED = (
     # Lists the banned words.
     "tests/test_prose_verbs.py",
     # Deleted by epic dogcat-11ue (inbox, proposals and web form).
-    "docs/web-ui.md",
     "src/dogcat/inbox.py",
-    "src/dogcat/web/*",
-    "src/dogcat/cli/_cmd_inbox.py",
-    "src/dogcat/cli/_cmd_propose.py",
-    "src/dogcat/cli/_cmd_web.py",
     "tests/test_inbox*.py",
-    "tests/test_cmd_inbox.py",
-    "tests/test_cmd_propose.py",
-    "tests/test_web_propose.py",
 )
 # May match no tracked file: a run log is written only after a review, and this
 # file is untracked until its first commit.

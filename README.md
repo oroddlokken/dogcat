@@ -119,16 +119,10 @@ You can run `diff <(dcat prime) <(dcat prime --opinionated)` to see the differen
 | `dcat tui` | Launch the interactive TUI dashboard |
 | `dcat new` | Open the TUI editor to create a new issue |
 | `dcat edit [$id]` | Open the TUI editor to edit an issue |
-| **Proposals & web** | |
-| `dcat web propose` | Start the proposal web form (blocks until you stop it) |
-| `dcat propose --to /path/to/repo "Title"` | Send a proposal to another repo's inbox |
-| `dcat inbox list` | List inbox proposals |
-| `dcat inbox accept $id` | Accept a proposal and create a local issue from it |
-| `dcat inbox reject $id` | Reject a proposal |
 | **Git & maintenance** | |
 | `dcat git setup` | Install the JSONL merge driver for git |
 | `dcat git check` | Check that the merge driver is installed in this clone |
-| `dcat repair-jsonl` | Move malformed lines out of the JSONL stores |
+| `dcat repair-jsonl` | Move malformed lines out of `issues.jsonl` |
 | `dcat history` | Show issue history |
 | `dcat diff` | Show uncommitted issue changes |
 | `dcat stage $id` | Stage one issue's records for `git commit`, leaving other issues' uncommitted writes in the working tree |

@@ -285,14 +285,6 @@ STATUS_SYMBOLS: dict[str, str] = {
     "tombstone": "\u2620",  # ☠
 }
 
-# Web server defaults. Overridable via DCAT_WEB_HOST / DCAT_WEB_PORT env vars
-# (CLI flags still win).
-WEB_DEFAULT_HOST = "127.0.0.1"
-WEB_DEFAULT_PORT = 48042
-WEB_HOST_ENV_VAR = "DCAT_WEB_HOST"
-WEB_PORT_ENV_VAR = "DCAT_WEB_PORT"
-
-
 # JSONL filenames + .dogcats directory layout
 # Single source of truth for the on-disk layout. JSONLStorage / InboxStorage /
 # event_log default arguments compose paths from these constants instead of
@@ -313,20 +305,16 @@ LOCK_FILENAME = ".issues.lock"
 DEFAULT_BRANCH_NAMES: frozenset[str] = frozenset({"main", "master"})
 
 
-# Web propose validation limits + namespace rule
-# These are the only namespace shape rules in the codebase. Promoted out of
-# the route module so the CLI / IDGenerator / config can reuse the same
-# regex when we extend strict-namespace enforcement to other surfaces.
+# Validation limits + namespace rule
+# These are the only namespace shape rules in the codebase.
 # All three magnitudes were chosen by feel, not measured — no benchmark or
 # incident set them, so they are movable. What is not movable is their reach:
-# validate_issue, the TUI save path and the web propose form all enforce them,
-# so raising one widens what every surface accepts at once.
+# validate_issue and the TUI save path both enforce them, so raising one widens
+# what every surface accepts at once.
 #
 # What each bounds: a title is a one-line summary that has to stay legible in
 # `dcat list`; a description is free-form prose that ends up on a single JSONL
-# line; a namespace is an ID prefix. MAX_NAMESPACE_LEN additionally derives the
-# ``* 4`` pre-normalization reject in web/propose/routes.py (that multiplier's
-# own rationale is at that site), so changing it moves two limits.
+# line; a namespace is an ID prefix.
 MAX_TITLE_LEN = 500
 MAX_DESC_LEN = 50_000
 MAX_NAMESPACE_LEN = 64
@@ -336,23 +324,15 @@ NAMESPACE_PATTERN = re.compile(r"^[A-Za-z0-9_-]+$")
 def is_valid_namespace(value: str) -> bool:
     """Return True if ``value`` is a well-formed namespace identifier.
 
-    Allowed: ASCII letters, digits, underscore, hyphen, 1-64 chars. The
-    web propose form NFKC-normalizes input before calling this; CLI / API
-    callers should do the same when accepting user input.
+    Allowed: ASCII letters, digits, underscore, hyphen, 1-64 chars.
+    This function does not NFKC-normalize ``value``; a caller that accepts user
+    input should do that first.
     """
     return (
         bool(value)
         and len(value) <= MAX_NAMESPACE_LEN
         and bool(NAMESPACE_PATTERN.fullmatch(value))
     )
-
-
-# Web propose security headers + CSRF cookie
-# Security policies belong in one auditable location, not buried inside
-# inner-class dispatch handlers. CSRF_COOKIE_NAME stays where it is (the
-# route module) since it's only referenced there.
-CSRF_COOKIE_MAX_AGE_SECONDS = 60 * 60  # 1h — limits the leaked-token window
-WEB_CSP_HEADER = "default-src 'none'; style-src 'self'; script-src 'self'"
 
 
 # Claude Code PreCompact hook

@@ -56,7 +56,6 @@ web = [
     "fastapi>=0.115.0",
     "uvicorn>=0.30.0",
     "jinja2>=3.1.0",
-    "python-multipart>=0.0.9",
 ]
 
 [dependency-groups]
@@ -160,7 +159,7 @@ ignore = [
   "T201",    # print - this is a CLI; print is the output channel
   "S608",    # SQL injection - false positive for parameterized queries
   # Deferred imports are how this CLI keeps startup fast, and removing them would slow
-  # every command: `import dogcat.cli` imports no textual, fastapi or uvicorn module,
+  # every command: `import dogcat.cli` imports no textual module,
   # because each import is inside the function that needs it. `python -X importtime`
   # measures textual.app alone at ~360ms against dogcat.cli's ~605ms, so moving these to
   # module scope would roughly double the startup time of every `dcat` invocation.

@@ -1,1 +1,0 @@
-"""Dogcat web server package."""

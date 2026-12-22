@@ -609,7 +609,7 @@ def _validate_text_caps(
     namespace: str,
     label: str,
 ) -> None:
-    """Apply MAX_TITLE_LEN / MAX_DESC_LEN / namespace-rule shared with the web form."""
+    """Apply MAX_TITLE_LEN / MAX_DESC_LEN / namespace-rule."""
     from dogcat.constants import (
         MAX_DESC_LEN,
         MAX_NAMESPACE_LEN,

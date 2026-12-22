@@ -1,7 +1,7 @@
 """Direct tests for ``dogcat.cli._helpers``.
 
 ``apply_to_each`` runs the per-id loop of every multi-id CLI op (``dcat close A B C``,
-``dcat reopen``, ``dcat inbox close/delete/reject``). The error-aggregation contract —
+``dcat reopen``). The error-aggregation contract —
 *continue on error, return True iff any op raised, format messages as ``verb id: exc``*
 — is core behaviour that previously had no regression test. (dogcat-4uez)
 

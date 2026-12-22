@@ -172,7 +172,7 @@ class TestLoadSaveConfig:
         assert "pinned_namespaces" not in config
 
     def test_string_in_bool_typed_key_is_dropped(self, tmp_path: Path) -> None:
-        """``allow_creating_namespaces = "false"`` is dropped (must be bool).
+        """``git_tracking = "false"`` is dropped (must be bool).
 
         Regression for dogcat-22t5: a string here was truthy under the
         old ``bool(config.get(...))`` and set a security-
@@ -181,22 +181,22 @@ class TestLoadSaveConfig:
         dogcats_dir = tmp_path / ".dogcats"
         dogcats_dir.mkdir()
         (dogcats_dir / "config.toml").write_text(
-            'namespace = "p"\nallow_creating_namespaces = "false"\n'
+            'namespace = "p"\ngit_tracking = "false"\n'
         )
 
         config = load_config(str(dogcats_dir))
-        assert "allow_creating_namespaces" not in config
+        assert "git_tracking" not in config
 
     def test_real_bool_in_bool_typed_key_kept(self, tmp_path: Path) -> None:
         """Genuine ``true`` / ``false`` are kept by the validator."""
         dogcats_dir = tmp_path / ".dogcats"
         dogcats_dir.mkdir()
         (dogcats_dir / "config.toml").write_text(
-            'namespace = "p"\nallow_creating_namespaces = true\n'
+            'namespace = "p"\ngit_tracking = true\n'
         )
 
         config = load_config(str(dogcats_dir))
-        assert config["allow_creating_namespaces"] is True
+        assert config["git_tracking"] is True
 
     def test_save_config_is_atomic(self, tmp_path: Path) -> None:
         """A failed write does not truncate or corrupt the existing config.
@@ -1232,10 +1232,10 @@ class TestLocalConfig:
         dogcats_dir.mkdir()
 
         save_local_config(
-            str(dogcats_dir), DogcatConfig.from_dict({"inbox_remote": "~/git/inbox"})
+            str(dogcats_dir), DogcatConfig.from_dict({"disable_legend_colors": True})
         )
         loaded = load_local_config(str(dogcats_dir))
-        assert loaded.to_dict() == {"inbox_remote": "~/git/inbox"}
+        assert loaded.to_dict() == {"disable_legend_colors": True}
 
     def test_load_config_merges_local(self, tmp_path: Path) -> None:
         """load_config merges config.local.toml on top of config.toml."""
@@ -1247,13 +1247,13 @@ class TestLocalConfig:
             DogcatConfig.from_dict({"namespace": "myproject", "git_tracking": True}),
         )
         save_local_config(
-            str(dogcats_dir), DogcatConfig.from_dict({"inbox_remote": "~/git/inbox"})
+            str(dogcats_dir), DogcatConfig.from_dict({"disable_legend_colors": True})
         )
 
         config = load_config(str(dogcats_dir))
         assert config["namespace"] == "myproject"
         assert config["git_tracking"] is True
-        assert config["inbox_remote"] == "~/git/inbox"
+        assert config["disable_legend_colors"] is True
 
     def test_local_overrides_shared(self, tmp_path: Path) -> None:
         """Local config values override shared config values."""
@@ -1279,12 +1279,12 @@ class TestLocalConfig:
             str(dogcats_dir), DogcatConfig.from_dict({"namespace": "myproject"})
         )
         save_local_config(
-            str(dogcats_dir), DogcatConfig.from_dict({"inbox_remote": "~/git/inbox"})
+            str(dogcats_dir), DogcatConfig.from_dict({"disable_legend_colors": True})
         )
 
         config = load_shared_config(str(dogcats_dir))
         assert config["namespace"] == "myproject"
-        assert "inbox_remote" not in config
+        assert "disable_legend_colors" not in config
 
     def test_set_issue_prefix_does_not_persist_local(self, tmp_path: Path) -> None:
         """set_namespace writes to config.toml without persisting local values."""
@@ -1292,19 +1292,19 @@ class TestLocalConfig:
         dogcats_dir.mkdir()
 
         save_local_config(
-            str(dogcats_dir), DogcatConfig.from_dict({"inbox_remote": "~/git/inbox"})
+            str(dogcats_dir), DogcatConfig.from_dict({"disable_legend_colors": True})
         )
         set_namespace(str(dogcats_dir), "myproject")
 
-        # config.toml should NOT have inbox_remote
+        # config.toml should NOT have disable_legend_colors
         shared = load_shared_config(str(dogcats_dir))
         assert shared["namespace"] == "myproject"
-        assert "inbox_remote" not in shared
+        assert "disable_legend_colors" not in shared
 
         # But merged config should have both
         merged = load_config(str(dogcats_dir))
         assert merged["namespace"] == "myproject"
-        assert merged["inbox_remote"] == "~/git/inbox"
+        assert merged["disable_legend_colors"] is True
 
     def test_local_config_invalid_toml(self, tmp_path: Path) -> None:
         """Invalid local config TOML is ignored gracefully."""

@@ -1229,56 +1229,8 @@ class TestPruneDryRun:
         data = json.loads(result.stdout)
         assert data["pruned"] == 0
 
-    def test_prune_inbox_tombstones(self, tmp_path: Path) -> None:
-        """Test prune removes tombstoned inbox proposals."""
-        dogcats_dir, _ = _init_and_create(tmp_path, "Keep me")
-
-        # Create and delete a proposal
-        propose_result = runner.invoke(
-            app,
-            ["propose", "Prune me", "--to", str(tmp_path), "--json"],
-        )
-        proposal_data = json.loads(propose_result.stdout)
-        proposal_id = f"{proposal_data['namespace']}-inbox-{proposal_data['id']}"
-        runner.invoke(
-            app,
-            ["inbox", "delete", proposal_id, "--dogcats-dir", str(dogcats_dir)],
-        )
-
-        result = runner.invoke(
-            app,
-            ["prune", "--json", "--dogcats-dir", str(dogcats_dir)],
-        )
-        assert result.exit_code == 0
-        data = json.loads(result.stdout)
-        assert data["inbox_pruned"] == 1
-        assert proposal_id in data["inbox_ids"]
-
-    def test_prune_inbox_tombstones_dry_run(self, tmp_path: Path) -> None:
-        """Test prune --dry-run shows tombstoned proposals."""
-        dogcats_dir, _ = _init_and_create(tmp_path, "Keep me")
-
-        propose_result = runner.invoke(
-            app,
-            ["propose", "Dry run prune", "--to", str(tmp_path), "--json"],
-        )
-        proposal_data = json.loads(propose_result.stdout)
-        proposal_id = f"{proposal_data['namespace']}-inbox-{proposal_data['id']}"
-        runner.invoke(
-            app,
-            ["inbox", "delete", proposal_id, "--dogcats-dir", str(dogcats_dir)],
-        )
-
-        result = runner.invoke(
-            app,
-            ["prune", "--dry-run", "--dogcats-dir", str(dogcats_dir)],
-        )
-        assert result.exit_code == 0
-        assert "Would remove 1 tombstoned proposal(s)" in result.stdout
-        assert "Dry run prune" in result.stdout
-
     def test_prune_no_tombstones_message(self, tmp_path: Path) -> None:
-        """Test prune with no tombstones at all shows combined message."""
+        """Test prune with no tombstones shows a message."""
         dogcats_dir, _ = _init_and_create(tmp_path, "Alive")
 
         result = runner.invoke(
@@ -1286,7 +1238,7 @@ class TestPruneDryRun:
             ["prune", "--dogcats-dir", str(dogcats_dir)],
         )
         assert result.exit_code == 0
-        assert "No deleted issues or proposals to prune" in result.stdout
+        assert "No deleted issues to prune" in result.stdout
 
 
 class TestShowDescription:
@@ -2477,78 +2429,6 @@ class TestExportWithDepsAndLinks:
         lines = [line for line in result.stdout.strip().split("\n") if line]
         # Should have 2 issues + 1 dep + 1 link = 4 lines
         assert len(lines) >= 4
-
-
-class TestExportInbox:
-    """Test export includes inbox proposals."""
-
-    def test_export_json_includes_proposals(self, tmp_path: Path) -> None:
-        """Test that JSON export includes proposals key."""
-        dogcats_dir, _ = _init_and_create(tmp_path, "Issue A")
-        runner.invoke(
-            app,
-            ["propose", "Proposal B", "--to", str(tmp_path)],
-        )
-        result = runner.invoke(
-            app,
-            ["export", "--format", "json", "--dogcats-dir", str(dogcats_dir)],
-        )
-        assert result.exit_code == 0
-        data = json.loads(result.stdout)
-        assert "proposals" in data
-        assert len(data["proposals"]) == 1
-        assert data["proposals"][0]["title"] == "Proposal B"
-
-    def test_export_jsonl_includes_proposals(self, tmp_path: Path) -> None:
-        """Test that JSONL export includes proposal records."""
-        dogcats_dir, _ = _init_and_create(tmp_path, "Issue A")
-        runner.invoke(
-            app,
-            ["propose", "Proposal B", "--to", str(tmp_path)],
-        )
-        result = runner.invoke(
-            app,
-            ["export", "--format", "jsonl", "--dogcats-dir", str(dogcats_dir)],
-        )
-        assert result.exit_code == 0
-        lines = [json.loads(ln) for ln in result.stdout.strip().split("\n") if ln]
-        proposals = [ln for ln in lines if ln.get("record_type") == "proposal"]
-        assert len(proposals) == 1
-        assert proposals[0]["title"] == "Proposal B"
-
-    def test_export_no_inbox_flag(self, tmp_path: Path) -> None:
-        """Test --no-inbox excludes proposals from export."""
-        dogcats_dir, _ = _init_and_create(tmp_path, "Issue A")
-        runner.invoke(
-            app,
-            ["propose", "Hidden proposal", "--to", str(tmp_path)],
-        )
-        result = runner.invoke(
-            app,
-            [
-                "export",
-                "--format",
-                "json",
-                "--no-inbox",
-                "--dogcats-dir",
-                str(dogcats_dir),
-            ],
-        )
-        assert result.exit_code == 0
-        data = json.loads(result.stdout)
-        assert "proposals" not in data
-
-    def test_export_json_no_inbox_file(self, tmp_path: Path) -> None:
-        """Test export works when no inbox.jsonl exists."""
-        dogcats_dir, _ = _init_and_create(tmp_path, "Issue A")
-        result = runner.invoke(
-            app,
-            ["export", "--format", "json", "--dogcats-dir", str(dogcats_dir)],
-        )
-        assert result.exit_code == 0
-        data = json.loads(result.stdout)
-        assert "proposals" in data
-        assert len(data["proposals"]) == 0
 
 
 class TestInitExistingDir:

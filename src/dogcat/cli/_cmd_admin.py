@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any
+from typing import Any
 
 import orjson
 import typer
@@ -27,44 +27,6 @@ from ._list_options import (
     JsonOpt,
 )
 
-if TYPE_CHECKING:
-    from dogcat.storage import JSONLStorage
-
-
-def _filtered_inbox_proposals(
-    storage: JSONLStorage,
-    *,
-    namespace: str | None,
-    all_namespaces: bool,
-) -> list[dict[str, Any]]:
-    """Load inbox proposals for export, applying the namespace filter.
-
-    Returns proposal dicts (tombstones included), or ``[]`` when there is no
-    inbox file — a missing inbox is not an export failure.
-    """
-    from dogcat.inbox import InboxStorage
-    from dogcat.models import proposal_to_dict
-
-    try:
-        inbox = InboxStorage(dogcats_dir=str(storage.dogcats_dir))
-        proposals = inbox.list(include_tombstones=True)
-
-        if namespace:
-            proposals = [p for p in proposals if p.namespace == namespace]
-        elif not all_namespaces:
-            from dogcat.config import get_namespace_filter
-
-            ns_filter = get_namespace_filter(str(storage.dogcats_dir))
-            if ns_filter is not None:
-                proposals = [p for p in proposals if ns_filter(p.namespace)]
-            else:
-                primary = get_namespace(str(storage.dogcats_dir))
-                proposals = [p for p in proposals if p.namespace == primary]
-
-        return [proposal_to_dict(p) for p in proposals]
-    except (ValueError, RuntimeError):
-        return []  # No inbox file: nothing to prune
-
 
 def register(app: typer.Typer) -> None:
     """Register admin commands."""
@@ -80,46 +42,24 @@ def register(app: typer.Typer) -> None:
         json_output: JsonOpt = False,
         dogcats_dir: DogcatsDirOpt = ".dogcats",
     ) -> None:
-        """Permanently remove deleted issues and proposals from the store.
+        """Permanently remove deleted issues from the store.
 
-        This command permanently removes issues and inbox proposals with
-        status ``tombstone`` (deleted) from the store. Use --dry-run to preview
-        what would be removed.
+        This command permanently removes issues with status ``tombstone``
+        (deleted) from the store. Use --dry-run to preview what would be removed.
         """
         set_json(json_output)
         try:
-            from dogcat.inbox import InboxStorage
-
             storage = get_storage(dogcats_dir)
             issues = storage.list()
 
             # Find tombstoned issues
             tombstones = [i for i in issues if i.status.value == "tombstone"]
 
-            # Find tombstoned inbox proposals
-            inbox_tombstones = []
-            try:
-                inbox = InboxStorage(dogcats_dir=str(storage.dogcats_dir))
-                inbox_tombstones = [
-                    p for p in inbox.list(include_tombstones=True) if p.is_tombstone()
-                ]
-            except (ValueError, RuntimeError):
-                inbox = None
-
-            if not tombstones and not inbox_tombstones:
+            if not tombstones:
                 if is_json():
-                    typer.echo(
-                        orjson.dumps(
-                            {
-                                "pruned": 0,
-                                "ids": [],
-                                "inbox_pruned": 0,
-                                "inbox_ids": [],
-                            },
-                        ).decode(),
-                    )
+                    typer.echo(orjson.dumps({"pruned": 0, "ids": []}).decode())
                 else:
-                    typer.echo("No deleted issues or proposals to prune")
+                    typer.echo("No deleted issues to prune")
                 return
 
             if dry_run:
@@ -128,47 +68,23 @@ def register(app: typer.Typer) -> None:
                         "dry_run": True,
                         "count": len(tombstones),
                         "ids": [i.full_id for i in tombstones],
-                        "inbox_count": len(inbox_tombstones),
-                        "inbox_ids": [p.full_id for p in inbox_tombstones],
                     }
                     typer.echo(orjson.dumps(output).decode())
                 else:
-                    if tombstones:
-                        typer.echo(f"Would remove {len(tombstones)} deleted issue(s):")
-                        for issue in tombstones:
-                            typer.echo(f"  ☠ {issue.full_id}: {issue.title}")
-                    if inbox_tombstones:
-                        n = len(inbox_tombstones)
-                        typer.echo(
-                            f"Would remove {n} tombstoned proposal(s):",
-                        )
-                        for proposal in inbox_tombstones:
-                            typer.echo(f"  ☠ {proposal.full_id}: {proposal.title}")
-                    if not tombstones and not inbox_tombstones:
-                        typer.echo("Nothing to prune")
+                    typer.echo(f"Would remove {len(tombstones)} deleted issue(s):")
+                    for issue in tombstones:
+                        typer.echo(f"  ☠ {issue.full_id}: {issue.title}")
             else:
                 # Remove tombstones from storage using public API
-                pruned_ids = storage.prune_tombstones() if tombstones else []
-                inbox_pruned_ids = (
-                    inbox.prune_tombstones()
-                    if inbox is not None and inbox_tombstones
-                    else []
-                )
+                pruned_ids = storage.prune_tombstones()
                 if is_json():
                     output = {
                         "pruned": len(pruned_ids),
                         "ids": list(pruned_ids),
-                        "inbox_pruned": len(inbox_pruned_ids),
-                        "inbox_ids": list(inbox_pruned_ids),
                     }
                     typer.echo(orjson.dumps(output).decode())
                 else:
-                    if pruned_ids:
-                        typer.echo(f"✓ Pruned {len(pruned_ids)} deleted issue(s)")
-                    if inbox_pruned_ids:
-                        typer.echo(
-                            f"✓ Pruned {len(inbox_pruned_ids)} tombstoned proposal(s)",
-                        )
+                    typer.echo(f"✓ Pruned {len(pruned_ids)} deleted issue(s)")
 
         except typer.Exit:
             raise
@@ -272,20 +188,15 @@ def register(app: typer.Typer) -> None:
             "-A",
             help="Export issues from all namespaces",
         ),
-        include_inbox: bool = typer.Option(
-            True,
-            "--include-inbox/--no-inbox",
-            help="Include inbox proposals in export",
-        ),
         dogcats_dir: DogcatsDirOpt = ".dogcats",
     ) -> None:
-        """Export issues, dependencies, links, and inbox proposals to stdout.
+        """Export issues, dependencies, and links to stdout.
 
-        By default exports all issues and inbox proposals.
+        By default exports all issues.
         Use filters to narrow the export.
 
         Supported formats:
-        - json: JSON object with issues, dependencies, links, and proposals
+        - json: JSON object with issues, dependencies, and links
         - jsonl: JSON Lines (one record per line)
         """
         try:
@@ -339,15 +250,6 @@ def register(app: typer.Typer) -> None:
                 or (link.from_id in exported_ids or link.to_id in exported_ids)
             ]
 
-            # Load inbox proposals (namespace-filtered) for export.
-            all_proposals: list[dict[str, Any]] = []
-            if include_inbox:
-                all_proposals = _filtered_inbox_proposals(
-                    storage,
-                    namespace=namespace,
-                    all_namespaces=all_namespaces,
-                )
-
             if format_type == "json":
                 # table-printed JSON object with all data
                 output: dict[str, Any] = {
@@ -355,8 +257,6 @@ def register(app: typer.Typer) -> None:
                     "dependencies": all_deps,
                     "links": all_links,
                 }
-                if include_inbox:
-                    output["proposals"] = all_proposals
                 typer.echo(orjson.dumps(output, option=orjson.OPT_INDENT_2).decode())
             elif format_type == "jsonl":
                 # JSON Lines format - one record per line
@@ -367,8 +267,6 @@ def register(app: typer.Typer) -> None:
                     typer.echo(orjson.dumps(dep).decode())
                 for link in all_links:
                     typer.echo(orjson.dumps(link).decode())
-                for proposal in all_proposals:
-                    typer.echo(orjson.dumps(proposal).decode())
             else:
                 echo_error(f"Unknown format '{format_type}'")
                 typer.echo("Supported formats: json, jsonl", err=True)
@@ -391,7 +289,6 @@ def register(app: typer.Typer) -> None:
         """
         set_json(json_output)
         from dogcat.constants import (
-            INBOX_STATUS_OPTIONS,
             PRIORITY_OPTIONS,
             STATUS_OPTIONS,
             STATUS_SHORTHANDS,
@@ -413,10 +310,6 @@ def register(app: typer.Typer) -> None:
                     {"label": label, "value": value}
                     for label, value in PRIORITY_OPTIONS
                 ],
-                "inbox_statuses": [
-                    {"label": label, "value": value}
-                    for label, value in INBOX_STATUS_OPTIONS
-                ],
             }
             typer.echo(orjson.dumps(output, option=orjson.OPT_INDENT_2).decode())
         else:
@@ -437,10 +330,6 @@ def register(app: typer.Typer) -> None:
                 )
                 shorthand_str = f" (shorthand: {shorthand})" if shorthand else ""
                 typer.echo(f"  {value:<12} - {label}{shorthand_str}")
-
-            typer.echo("\nInbox Statuses:")
-            for label, value in INBOX_STATUS_OPTIONS:
-                typer.echo(f"  {value:<12} - {label}")
 
             typer.echo("\nPriorities:")
             for label, value in PRIORITY_OPTIONS:
@@ -482,20 +371,6 @@ def register(app: typer.Typer) -> None:
 
             total = len(all_issues)
 
-            # Count inbox proposals
-            from dogcat.inbox import InboxStorage
-
-            inbox_counts: dict[str, int] = {}
-            inbox_total = 0
-            try:
-                inbox = InboxStorage(dogcats_dir=actual_dogcats_dir)
-                for proposal in inbox.list(include_tombstones=True):
-                    sv = proposal.status.value
-                    inbox_counts[sv] = inbox_counts.get(sv, 0) + 1
-                    inbox_total += 1
-            except (ValueError, RuntimeError):
-                pass  # No inbox file or invalid — just skip
-
             if is_json():
                 output: dict[str, object] = {
                     "prefix": prefix,
@@ -503,9 +378,6 @@ def register(app: typer.Typer) -> None:
                     "by_status": status_counts,
                     "by_type": type_counts,
                 }
-                if inbox_total:
-                    output["inbox_total"] = inbox_total
-                    output["inbox_by_status"] = inbox_counts
                 typer.echo(orjson.dumps(output, option=orjson.OPT_INDENT_2).decode())
             else:
                 typer.echo(f"Namespace: {prefix}")
@@ -518,10 +390,6 @@ def register(app: typer.Typer) -> None:
                     typer.echo("\nBy type:")
                     for type_val, count in sorted(type_counts.items()):
                         typer.echo(f"  {type_val:<12} {count}")
-                if inbox_total:
-                    typer.echo(f"\nInbox: {inbox_total} proposal(s)")
-                    for sv, count in sorted(inbox_counts.items()):
-                        typer.echo(f"  {sv:<12} {count}")
 
         except ValueError as e:
             echo_error(str(e))
@@ -694,18 +562,17 @@ def register(app: typer.Typer) -> None:
         json_output: JsonOpt = False,
         dogcats_dir: DogcatsDirOpt = ".dogcats",
     ) -> None:
-        """Move malformed lines out of issues.jsonl / inbox.jsonl.
+        """Move malformed lines out of issues.jsonl.
 
-        Loads each JSONL file, copies lines that fail to parse (or aren't
-        JSON objects) to a sibling ``<file>.bad`` sidecar, then compacts
-        the source file so it only contains valid records. Use
+        Loads issues.jsonl, copies lines that fail to parse (or aren't
+        JSON objects) to a sibling ``issues.jsonl.bad`` sidecar, then compacts
+        issues.jsonl so it only contains valid records. Use
         ``--dry-run`` to preview which lines would be relocated.
         """
         set_json(json_output)
         try:
             from pathlib import Path
 
-            from dogcat.inbox import InboxStorage
             from dogcat.storage import JSONLStorage
 
             dogcats_path = Path(dogcats_dir)
@@ -716,13 +583,6 @@ def register(app: typer.Typer) -> None:
             if issues_path.exists():
                 issues_storage = JSONLStorage(str(issues_path))
                 issues_bad = list(issues_storage._bad_lines)
-
-            inbox_path = dogcats_path / "inbox.jsonl"
-            inbox_bad: list[tuple[int, bytes, str]] = []
-            inbox_storage: InboxStorage | None = None
-            if inbox_path.exists():
-                inbox_storage = InboxStorage(dogcats_dir=str(dogcats_path))
-                inbox_bad = list(inbox_storage._bad_lines)
 
             def _write_sidecar(target: Path, bad: list[tuple[int, bytes, str]]) -> Path:
                 sidecar = target.with_suffix(target.suffix + ".bad")
@@ -736,14 +596,9 @@ def register(app: typer.Typer) -> None:
                 return sidecar
 
             issues_sidecar: Path | None = None
-            inbox_sidecar: Path | None = None
-            if not dry_run:
-                if issues_bad and issues_storage is not None:
-                    issues_sidecar = _write_sidecar(issues_path, issues_bad)
-                    issues_storage._save()
-                if inbox_bad and inbox_storage is not None:
-                    inbox_sidecar = _write_sidecar(inbox_path, inbox_bad)
-                    inbox_storage._save()
+            if not dry_run and issues_bad and issues_storage is not None:
+                issues_sidecar = _write_sidecar(issues_path, issues_bad)
+                issues_storage._save()
 
             if is_json():
                 output: dict[str, Any] = {
@@ -753,36 +608,20 @@ def register(app: typer.Typer) -> None:
                         "lineno": [lineno for lineno, _, _ in issues_bad],
                         "sidecar": str(issues_sidecar) if issues_sidecar else None,
                     },
-                    "inbox": {
-                        "bad_lines": len(inbox_bad),
-                        "lineno": [lineno for lineno, _, _ in inbox_bad],
-                        "sidecar": str(inbox_sidecar) if inbox_sidecar else None,
-                    },
                 }
                 typer.echo(orjson.dumps(output).decode())
             else:
-                if not issues_bad and not inbox_bad:
+                if not issues_bad:
                     typer.echo("No malformed JSONL lines found")
                     return
-                if issues_bad:
-                    label = "Would move" if dry_run else "Moved"
-                    typer.echo(
-                        f"{label} {len(issues_bad)} malformed line(s) "
-                        f"from {issues_path}",
-                    )
-                    for lineno, _, reason in issues_bad:
-                        typer.echo(f"  line {lineno}: {reason}")
-                    if issues_sidecar:
-                        typer.echo(f"  -> {issues_sidecar}")
-                if inbox_bad:
-                    label = "Would move" if dry_run else "Moved"
-                    typer.echo(
-                        f"{label} {len(inbox_bad)} bad line(s) from {inbox_path}",
-                    )
-                    for lineno, _, reason in inbox_bad:
-                        typer.echo(f"  line {lineno}: {reason}")
-                    if inbox_sidecar:
-                        typer.echo(f"  -> {inbox_sidecar}")
+                label = "Would move" if dry_run else "Moved"
+                typer.echo(
+                    f"{label} {len(issues_bad)} malformed line(s) from {issues_path}",
+                )
+                for lineno, _, reason in issues_bad:
+                    typer.echo(f"  line {lineno}: {reason}")
+                if issues_sidecar:
+                    typer.echo(f"  -> {issues_sidecar}")
 
         except typer.Exit:
             raise

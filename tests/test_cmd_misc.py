@@ -106,66 +106,6 @@ class TestCLIStatus:
         assert "by_status" in data
         assert data["by_status"]["open"] == 1
 
-    def test_status_shows_inbox_counts(self, tmp_path: Path) -> None:
-        """Test that status includes inbox proposal counts."""
-        dogcats_dir = tmp_path / ".dogcats"
-        runner.invoke(
-            app,
-            ["init", "--namespace", "test", "--dogcats-dir", str(dogcats_dir)],
-        )
-
-        # Create a proposal in the inbox
-        runner.invoke(
-            app,
-            ["propose", "Test proposal", "--to", str(tmp_path)],
-        )
-
-        result = runner.invoke(
-            app,
-            ["status", "--dogcats-dir", str(dogcats_dir)],
-        )
-        assert result.exit_code == 0
-        assert "Inbox: 1 proposal(s)" in result.stdout
-        assert "open" in result.stdout
-
-    def test_status_json_includes_inbox(self, tmp_path: Path) -> None:
-        """Test that status JSON includes inbox counts when proposals exist."""
-        dogcats_dir = tmp_path / ".dogcats"
-        runner.invoke(
-            app,
-            ["init", "--namespace", "test", "--dogcats-dir", str(dogcats_dir)],
-        )
-
-        runner.invoke(
-            app,
-            ["propose", "Test proposal", "--to", str(tmp_path)],
-        )
-
-        result = runner.invoke(
-            app,
-            ["status", "--json", "--dogcats-dir", str(dogcats_dir)],
-        )
-        assert result.exit_code == 0
-        data = json.loads(result.stdout)
-        assert data["inbox_total"] == 1
-        assert data["inbox_by_status"]["open"] == 1
-
-    def test_status_no_inbox_when_empty(self, tmp_path: Path) -> None:
-        """Test that status JSON omits inbox fields when no proposals exist."""
-        dogcats_dir = tmp_path / ".dogcats"
-        runner.invoke(
-            app,
-            ["init", "--namespace", "test", "--dogcats-dir", str(dogcats_dir)],
-        )
-
-        result = runner.invoke(
-            app,
-            ["status", "--json", "--dogcats-dir", str(dogcats_dir)],
-        )
-        assert result.exit_code == 0
-        data = json.loads(result.stdout)
-        assert "inbox_total" not in data
-
 
 class TestCLIGit:
     """Test git integration guide command."""
@@ -195,24 +135,6 @@ class TestCLIGit:
 
 class TestCLIPrime:
     """Test prime command."""
-
-    def test_prime_hides_inbox_by_default(self, tmp_path: Path) -> None:
-        """Test that prime hides inbox section by default."""
-        (tmp_path / ".dogcats").mkdir()
-        result = runner.invoke(app, ["prime"])
-        assert result.exit_code == 0
-        assert "DOGCAT WORKFLOW GUIDE" in result.stdout
-        assert "## Inbox" not in result.stdout
-        assert "dcat propose" not in result.stdout
-
-    def test_prime_shows_inbox_with_flag(self, tmp_path: Path) -> None:
-        """Test that prime --inbox shows inbox section."""
-        (tmp_path / ".dogcats").mkdir()
-        result = runner.invoke(app, ["prime", "--inbox"])
-        assert result.exit_code == 0
-        assert "## Inbox" in result.stdout
-        assert "dcat propose" in result.stdout
-        assert "dcat inbox list" in result.stdout
 
 
 class TestCLIGuide:
@@ -518,26 +440,6 @@ class TestCLICommandAliases:
 
 class TestCLIInfo:
     """Test info command."""
-
-    def test_info_shows_inbox_statuses(self) -> None:
-        """Test that info shows inbox statuses section."""
-        result = runner.invoke(app, ["info"])
-        assert result.exit_code == 0
-        assert "Inbox Statuses:" in result.stdout
-        assert "open" in result.stdout
-        assert "closed" in result.stdout
-        assert "tombstone" in result.stdout
-
-    def test_info_json_includes_inbox_statuses(self) -> None:
-        """Test that info JSON includes inbox_statuses field."""
-        result = runner.invoke(app, ["info", "--json"])
-        assert result.exit_code == 0
-        data = json.loads(result.stdout)
-        assert "inbox_statuses" in data
-        values = [s["value"] for s in data["inbox_statuses"]]
-        assert "open" in values
-        assert "closed" in values
-        assert "tombstone" in values
 
 
 class TestFormatIssueBriefMetadataColors:

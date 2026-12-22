@@ -78,14 +78,6 @@ the test holds the advisory lock, since an unbounded wait hangs the suite instea
 `tests/test_tui_concurrency.py` holds the advisory lock from the test process to prove the app keeps
 handling keystrokes while a save waits.
 
-## Web tests
-
-Use `fastapi.testclient.TestClient`, as `tests/test_web_propose.py` does. There is no JavaScript
-test runner in this project — `package.json` defines only lint scripts. A change to
-`src/dogcat/web/static/js/propose.js` is verified by `just lint` plus a server-side assertion over
-the rendered HTML, and `jsconfig.json`'s `checkJs` is editor-only, so a green `just lint` is not a
-type check.
-
 ## Write hook example
 
 Run `uv run pytest tests/test_write_hook_example.py` to test the standalone example hook. It uses stdin and does not require a configured hook or Gitleaks. See [write hooks](write-hooks.md) for the payload contract.
