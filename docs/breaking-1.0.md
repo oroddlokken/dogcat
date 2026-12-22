@@ -15,6 +15,18 @@ one release.
 Two of the High entries are also bugs with their own issue: the dependency types `related` and
 `parent-child` (dogcat-2924), and the link types `blocks` and `depends_on` (dogcat-5xir).
 
+## How repositories find out (dogcat-5vpu)
+
+Old names are written in other repositories: in `AGENTS.md` and `CLAUDE.md`, Claude Code hooks and
+dcat's config. The plan:
+
+- 1.0 keeps the old name of everything it renames as an alias. Using one prints a warning on stderr with
+  the new name. A value that is removed instead, such as a link type, gets an error that names the
+  replacement.
+- `dcat prime` scans those files. While it finds old names, it asks the agent to run `dcat migrate` and
+  to ask the user whether to fix them. When the names are gone, so is the message. Nothing is stored.
+- `dcat migrate` lists each old name with its file, line and new name.
+
 ## High: the name states something that is not true
 
 | # | current name | proposed name | reason | readers | alias or data migration |
