@@ -15,7 +15,6 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from dogcat.inbox import InboxStorage
 from dogcat.models import DEP_TYPE_FIELD, Comment, Issue, Status
 from dogcat.storage import JSONLStorage
 
@@ -262,30 +261,6 @@ class TestReload:
         storage.reload()
 
         assert storage._default_branch_cache is None  # pyright: ignore[reportPrivateUsage]
-
-
-class TestInboxStaleCompaction:
-    """A long-lived inbox must not rewrite from stale memory."""
-
-    def test_malformed_line_rewrite_keeps_external_proposal(
-        self, temp_dogcats_dir: Path
-    ) -> None:
-        """Malformed line rewrite keeps external proposal."""
-        seed = InboxStorage(dogcats_dir=str(temp_dogcats_dir))
-        seed.create_proposal(title="first")
-        with (temp_dogcats_dir / "inbox.jsonl").open("ab") as f:
-            f.write(b"{not json\n")
-
-        stale = InboxStorage(dogcats_dir=str(temp_dogcats_dir))
-        other = InboxStorage(dogcats_dir=str(temp_dogcats_dir))
-        other.create_proposal(title="from the CLI")
-
-        stale.create_proposal(title="from the web")
-
-        fresh = InboxStorage(dogcats_dir=str(temp_dogcats_dir))
-        titles = {proposal.title for proposal in fresh.list()}
-        assert titles == {"first", "from the CLI", "from the web"}
-        assert b"{not json" not in (temp_dogcats_dir / "inbox.jsonl").read_bytes()
 
 
 @pytest.fixture

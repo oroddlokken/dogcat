@@ -149,9 +149,9 @@ class TestMergeJSONL:
     def test_unknown_enum_values_survive_merge(self) -> None:
         """Enum values this dcat does not recognize are merged as raw strings.
 
-        dogcat-60zr: the driver works on dicts, so a status, issue type,
-        dependency type or proposal status written by a newer dcat must come
-        out of the merge unchanged rather than as ``"unknown"``.
+        dogcat-60zr: the driver works on dicts, so a status, issue type or
+        dependency type written by a newer dcat must come out of the merge unchanged
+        rather than as ``"unknown"``.
         """
         base = [_issue_record(id="u1", title="Original")]
         ours = [
@@ -162,7 +162,6 @@ class TestMergeJSONL:
                 updated_at="2026-01-03T00:00:00+00:00",
             ),
             _dep_record(type="tracks"),
-            _proposal_record(status="snoozed"),
         ]
         theirs = [
             _issue_record(
@@ -179,8 +178,6 @@ class TestMergeJSONL:
         ]
         deps = [r for r in result if r.get("record_type") == "dependency"]
         assert [d["type"] for d in deps] == ["tracks"]
-        proposals = [r for r in result if r.get("record_type") == "proposal"]
-        assert [p["status"] for p in proposals] == ["snoozed"]
 
     def test_events_deduplicated(self) -> None:
         """Same event from both sides is kept only once."""
@@ -251,44 +248,6 @@ class TestMergeJSONL:
         """All empty inputs produce empty output."""
         result = merge_jsonl([], [], [])
         assert result == []
-
-    def test_non_overlapping_proposals(self) -> None:
-        """Different proposals from each side are both kept."""
-        base: list[dict[str, Any]] = []
-        ours = [_proposal_record(id="p1", title="Proposal A")]
-        theirs = [_proposal_record(id="p2", title="Proposal B")]
-
-        result = merge_jsonl(base, ours, theirs)
-        proposals = [r for r in result if r.get("record_type") == "proposal"]
-        assert len(proposals) == 2
-
-    def test_same_proposal_more_final_status_wins(self) -> None:
-        """Same proposal: closed is kept over open."""
-        base: list[dict[str, Any]] = []
-        ours = [_proposal_record(id="p1", status="open")]
-        theirs = [
-            _proposal_record(
-                id="p1",
-                status="closed",
-                closed_at="2026-01-02T00:00:00+00:00",
-            ),
-        ]
-
-        result = merge_jsonl(base, ours, theirs)
-        proposals = [r for r in result if r.get("record_type") == "proposal"]
-        assert len(proposals) == 1
-        assert proposals[0]["status"] == "closed"
-
-    def test_same_proposal_tombstone_wins_over_closed(self) -> None:
-        """Same proposal: tombstone is kept over closed."""
-        base: list[dict[str, Any]] = []
-        ours = [_proposal_record(id="p1", status="closed")]
-        theirs = [_proposal_record(id="p1", status="tombstone")]
-
-        result = merge_jsonl(base, ours, theirs)
-        proposals = [r for r in result if r.get("record_type") == "proposal"]
-        assert len(proposals) == 1
-        assert proposals[0]["status"] == "tombstone"
 
     def test_issue_tombstone_is_kept_over_later_open_edit(self) -> None:
         """Tombstone is not overwritten by a later open-status edit.
@@ -388,22 +347,6 @@ class TestMergeJSONL:
         assert forward == [
             r for r in merge_jsonl(base, ours, theirs) if r["record_type"] == "issue"
         ]
-
-    def test_equal_timestamp_proposals_converge_across_argument_order(self) -> None:
-        """Proposals had the identical positional tie-break. (dogcat-1xgi)."""
-        ts = "2026-03-01T00:00:00+00:00"
-        base = [_proposal_record(id="p1", title="Original")]
-        ours = [_proposal_record(id="p1", title="From ours", updated_at=ts)]
-        theirs = [_proposal_record(id="p1", title="From theirs", updated_at=ts)]
-
-        forward = [
-            r for r in merge_jsonl(base, ours, theirs) if r["record_type"] == "proposal"
-        ]
-        backward = [
-            r for r in merge_jsonl(base, theirs, ours) if r["record_type"] == "proposal"
-        ]
-        assert len(forward) == 1
-        assert forward == backward
 
     def test_draft_is_replaced_by_every_active_status(self) -> None:
         """`draft` ranks below the five active statuses, even when newer.
@@ -589,44 +532,6 @@ class TestMergeJSONL:
         issues = [r for r in result if r.get("record_type") == "issue"]
         assert len(issues) == 1
         assert issues[0]["title"] == "PDT-later"
-
-    def test_same_proposal_same_status_later_created_at_wins(self) -> None:
-        """Same proposal, same status: later created_at is kept."""
-        base: list[dict[str, Any]] = []
-        ours = [
-            _proposal_record(
-                id="p1",
-                title="Earlier",
-                created_at="2026-01-01T00:00:00+00:00",
-            ),
-        ]
-        theirs = [
-            _proposal_record(
-                id="p1",
-                title="Later",
-                created_at="2026-01-02T00:00:00+00:00",
-            ),
-        ]
-
-        result = merge_jsonl(base, ours, theirs)
-        proposals = [r for r in result if r.get("record_type") == "proposal"]
-        assert len(proposals) == 1
-        assert proposals[0]["title"] == "Later"
-
-    def test_proposals_not_dropped_during_merge(self) -> None:
-        """Proposals are preserved through merge (none is dropped)."""
-        base: list[dict[str, Any]] = []
-        ours = [
-            _issue_record(id="i1", title="Issue"),
-            _proposal_record(id="p1", title="Proposal"),
-        ]
-        theirs: list[dict[str, Any]] = []
-
-        result = merge_jsonl(base, ours, theirs)
-        proposals = [r for r in result if r.get("record_type") == "proposal"]
-        issues = [r for r in result if r.get("record_type") == "issue"]
-        assert len(proposals) == 1
-        assert len(issues) == 1
 
     def test_dep_deleted_by_theirs_stays_deleted(self) -> None:
         """Dep in base and ours but removed by theirs stays deleted."""
@@ -1280,14 +1185,14 @@ class TestEventDedupKey:
 
 def _unknowns(records: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """Return the records of unrecognised record types, in output order."""
-    known = {"issue", "proposal", "dependency", "link", "event"}
+    known = {"issue", "dependency", "link", "event"}
     return [r for r in records if r.get("record_type") not in known]
 
 
 class TestUnknownRecordKinds:
     """Records whose type this dcat does not recognize are kept by the merge.
 
-    The merger used to assemble its result from the five known record types only,
+    The merger used to assemble its result from the four known record types only,
     and both callers overwrite the target file with that result — so a
     record written by a newer dcat was erased, not merely unmerged
     (dogcat-68ij).
@@ -1365,7 +1270,7 @@ class TestUnknownRecordKinds:
         assert kinds == ["issue", "dependency", "event", "attachment"]
 
     def test_unknown_records_do_not_perturb_known_kinds(self) -> None:
-        """An unknown record changes nothing about the five known record types."""
+        """An unknown record changes nothing about the four known record types."""
         base = [_issue_record(id="s1", title="Original")]
         ours = [_issue_record(id="s1", updated_at="2026-01-02T00:00:00+00:00")]
         theirs = [_issue_record(id="s1", updated_at="2026-01-03T00:00:00+00:00")]
@@ -1921,3 +1826,51 @@ class TestParentCycleFromMerge:
         written = [orjson.loads(ln) for ln in ours.read_bytes().splitlines() if ln]
         assert len(find_parent_cycles_in_records(written)) == 1
         assert caplog.messages == []
+
+
+class TestLeftoverInbox:
+    """git still runs the driver on an ``inbox.jsonl`` from dcat 0.14 or older.
+
+    dcat no longer models the ``proposal`` records in it, so they merge as an
+    unknown record type: two versions of one proposal are both kept.
+    """
+
+    def test_diverged_proposals_are_all_kept_without_a_warning(
+        self, tmp_path: Path, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        """The driver exits 0, drops no record and logs nothing."""
+        from typer.testing import CliRunner
+
+        from dogcat.cli import app
+
+        original = _proposal_record(id="p1")
+        closed = _proposal_record(id="p1", status="closed")
+        deleted = _proposal_record(id="p1", status="tombstone")
+        ours_only = _proposal_record(id="p2")
+        theirs_only = _proposal_record(id="p3")
+        event = _event_record(issue_id="test-inbox-p1")
+
+        base = tmp_path / "base.jsonl"
+        ours = tmp_path / "ours.jsonl"
+        theirs = tmp_path / "theirs.jsonl"
+        sides = (
+            (base, [original]),
+            (ours, [original, closed, ours_only]),
+            (theirs, [original, deleted, event, theirs_only]),
+        )
+        for path, records in sides:
+            path.write_bytes(b"".join(orjson.dumps(r) + b"\n" for r in records))
+
+        with caplog.at_level(logging.WARNING):
+            result = CliRunner().invoke(
+                app, ["git", "merge-driver", str(base), str(ours), str(theirs)]
+            )
+
+        assert result.exit_code == 0, result.output
+        assert result.output == ""
+        assert caplog.messages == []
+        merged = [orjson.loads(line) for line in ours.read_bytes().splitlines()]
+        expected = [original, closed, deleted, ours_only, theirs_only, event]
+        assert sorted(merged, key=_tie_break_key) == sorted(
+            expected, key=_tie_break_key
+        )

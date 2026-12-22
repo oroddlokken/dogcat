@@ -3,6 +3,7 @@
 # _make_alias() sets these dunder attrs so Typer/inspect can read them
 wrapper.__signature__  # type: ignore[name-defined]  # noqa: B018
 wrapper.__doc__  # type: ignore[name-defined]  # noqa: B018
+wrapper.__annotations__  # type: ignore[name-defined]  # noqa: B018
 
 # Textual TUI framework uses these via introspection
 TITLE  # type: ignore[name-defined]  # noqa: B018
@@ -17,6 +18,31 @@ on_input_changed  # type: ignore[name-defined]  # noqa: B018
 on_option_list_option_selected  # type: ignore[name-defined]  # noqa: B018
 ENABLE_COMMAND_PALETTE  # type: ignore[name-defined]  # noqa: B018
 _get_dom_base  # type: ignore[name-defined]  # noqa: B018
+DEFAULT_CSS  # type: ignore[name-defined]  # noqa: B018
+on_resize  # type: ignore[name-defined]  # noqa: B018
+on_input_submitted  # type: ignore[name-defined]  # noqa: B018
+on_option_list_option_highlighted  # type: ignore[name-defined]  # noqa: B018
+on_issue_detail_panel_saved  # type: ignore[name-defined]  # noqa: B018
+on_issue_detail_panel_cancelled  # type: ignore[name-defined]  # noqa: B018
+on_issue_detail_panel_edit_mode_changed  # type: ignore[name-defined]  # noqa: B018
+action_escape  # type: ignore[name-defined]  # noqa: B018
+action_refresh_from_search  # type: ignore[name-defined]  # noqa: B018
+action_focus_list  # type: ignore[name-defined]  # noqa: B018
+action_dismiss_picker  # type: ignore[name-defined]  # noqa: B018
+
+# Attributes set on Textual's Input, which reads them itself
+_.placeholder  # type: ignore[name-defined]  # noqa: B018
+_._value  # type: ignore[name-defined]  # noqa: B018
+
+# Module-level __getattr__ (PEP 562): Python calls it for the lazy re-exports
+__getattr__  # type: ignore[name-defined]  # noqa: B018
+
+# Built-in link types that a store can contain; the code reads them by value
+DUPLICATES  # type: ignore[name-defined]  # noqa: B018
+DEPENDS_ON  # type: ignore[name-defined]  # noqa: B018
+
+# Documents the known keys of Issue.metadata
+IssueMetadata  # type: ignore[name-defined]  # noqa: B018
 
 # Typer CLI commands registered via decorators inside register() functions
 config_set  # type: ignore[name-defined]  # noqa: B018
@@ -30,6 +56,9 @@ git_merge_driver  # type: ignore[name-defined]  # noqa: B018
 
 # Typer CLI option parameter used as --opinionated flag
 opinionated  # type: ignore[name-defined]  # noqa: B018
+
+# Hidden `dcat prime --inbox` flag, accepted and ignored for old hooks
+inbox  # type: ignore[name-defined]  # noqa: B018
 
 # Dynamically set on copied Typer parameter defaults in _make_alias()
 _.help  # type: ignore[name-defined]  # noqa: B018

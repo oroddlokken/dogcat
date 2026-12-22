@@ -9,7 +9,7 @@ commands (`list`, `show`, `prime`) stay safe.
 
 ## Store safety
 
-`.dogcats/` is tracked in git — `issues.jsonl`, `inbox.jsonl`, `config.toml` and `archive/*.jsonl`
+`.dogcats/` is tracked in git — `issues.jsonl`, `config.toml` and `archive/*.jsonl`
 are all committed, and only `config.local.toml` and the lock file are ignored. Uncommitted issue
 records exist in exactly one place, so a git command that discards working-tree changes destroys
 them. Run `git status .dogcats/` before `git reset --hard`, `git checkout -- .`, `git clean`, or
@@ -114,9 +114,9 @@ when a command in the middle fails.
 `record_type` this dcat does not model — a record type written by a newer release.
 `JSONLStorage._preserved` contains them and every rewrite writes them back, so a line you do not
 recognise is data, not debris: do not delete it, and make any new code that rewrites the file write
-them back too (dogcat-68ij). `.dogcats/inbox.jsonl` has `proposal` records from an older
-release. Only `dcat stream` still reads the file, and dogcat-68p7 removes that and
-`src/dogcat/inbox.py`.
+them back too (dogcat-68ij). Stores in other repositories may still contain an `inbox.jsonl` with
+`proposal` records from dcat 0.14 or older. dcat does not read that file, but `.gitattributes`
+matches it, so git runs the merge driver on it.
 
 The store is not permanently append-only. Once appended lines exceed `COMPACTION_RATIO`, `_append`
 rewrites the whole file with current state only, and that rewrite runs on a default branch alone

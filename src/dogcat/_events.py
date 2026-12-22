@@ -1,13 +1,10 @@
-"""Shared event-emission behavior for the JSONL stores.
+"""Event-emission behavior for the JSONL store.
 
-Both :class:`~dogcat.storage.JSONLStorage` and
-:class:`~dogcat.inbox.InboxStorage` record change events to a
-:class:`~dogcat.event_log._BaseEventLog` and coalesce the data record + event
-record into a single locked append. That logic was duplicated verbatim in both
-classes; :class:`EventEmitterMixin` is the one implementation. Each store defines
-``_event_log`` (its ``EventLog`` / ``InboxEventLog``) and ``_append`` (its buffered
-writer). The per-store field selection for tracked-change diffs stays in each class — it
-is configuration, not shared logic.
+:class:`~dogcat.storage.JSONLStorage` records change events to an
+:class:`~dogcat.event_log.EventLog` and coalesces the data record + event record into a
+single locked append. :class:`EventEmitterMixin` implements that; the store defines
+``_event_log`` and ``_append`` (its buffered writer), and selects the fields for
+tracked-change diffs.
 """
 
 from __future__ import annotations
@@ -17,16 +14,15 @@ from typing import TYPE_CHECKING, Any, Protocol
 if TYPE_CHECKING:
     from datetime import datetime
 
-    from dogcat.event_log import _BaseEventLog
+    from dogcat.event_log import EventLog
 
 
 class EventSubject(Protocol):
-    """The attributes an event needs from an issue or proposal.
+    """The attributes an event needs from an issue.
 
     Declared as read-only properties so a class exposing ``full_id`` as a
-    computed ``@property`` (as both :class:`~dogcat.models.Issue` and
-    :class:`~dogcat.models.Proposal` do) satisfies the protocol — a plain
-    ``full_id: str`` attribute would require a read-write field.
+    computed ``@property`` (as :class:`~dogcat.models.Issue` does) satisfies the
+    protocol — a plain ``full_id: str`` attribute would require a read-write field.
     """
 
     @property
@@ -38,7 +34,7 @@ class EventSubject(Protocol):
 
 
 class EventEmitterMixin:
-    """Event emission shared by ``JSONLStorage`` / ``InboxStorage``.
+    """Event emission for ``JSONLStorage``.
 
     The subclass defines ``_event_log`` and ``_append``; both are declared here
     (type-check only) so the mixin can be type-checked in isolation without defining
@@ -46,7 +42,7 @@ class EventEmitterMixin:
     """
 
     if TYPE_CHECKING:
-        _event_log: _BaseEventLog
+        _event_log: EventLog
 
         def _append(self, records: list[dict[str, Any]]) -> None: ...
 

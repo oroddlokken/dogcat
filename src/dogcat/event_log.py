@@ -12,7 +12,7 @@ import orjson
 
 from dogcat._jsonl_io import append_jsonl_payload
 from dogcat._version import version as _dcat_version
-from dogcat.constants import INBOX_FILENAME, ISSUES_FILENAME, LOCK_FILENAME
+from dogcat.constants import ISSUES_FILENAME, LOCK_FILENAME
 from dogcat.locking import advisory_file_lock
 
 if TYPE_CHECKING:
@@ -122,22 +122,12 @@ def diff_metadata(
     return changes
 
 
-class _BaseEventLog:
-    """Append-only event log keyed by a JSONL file inside ``.dogcats/``.
-
-    Concrete subclasses set :attr:`filename` to either ``issues.jsonl`` or
-    ``inbox.jsonl``. The lock file is shared (`.issues.lock`) so concurrent
-    writes across both logs serialize correctly.
-    """
-
-    filename: str = ""
+class EventLog:
+    """Append-only event log stored alongside issues in ``issues.jsonl``."""
 
     def __init__(self, dogcats_dir: str | Path) -> None:
-        if not self.filename:
-            msg = "Subclasses must set 'filename'"
-            raise TypeError(msg)
         self.dogcats_dir = Path(dogcats_dir)
-        self.path = self.dogcats_dir / self.filename
+        self.path = self.dogcats_dir / ISSUES_FILENAME
         self._lock_path = self.dogcats_dir / LOCK_FILENAME
 
     def append(self, event: EventRecord) -> None:
@@ -145,7 +135,7 @@ class _BaseEventLog:
 
         Routes through :func:`append_jsonl_payload` so the write is
         fsynced and guarded by the trailing-newline check, matching every
-        other append to ``issues.jsonl`` / ``inbox.jsonl``. Without this an
+        other append to ``issues.jsonl``. Without this an
         event could be lost on power loss even after the issue record was
         fsynced, or concatenate onto a malformed last line as one malformed line.
         """
@@ -200,7 +190,7 @@ class _BaseEventLog:
         yields one event fewer rather than reaching further back.
 
         Args:
-            issue_id: Filter to events for this ID (issue or proposal).
+            issue_id: Filter to events for this issue ID.
             limit: Maximum number of events to return. Must be >= 0;
                 negative values raise ``ValueError``. ``limit=0`` returns
                 an empty list.
@@ -272,15 +262,3 @@ class _BaseEventLog:
     def _file_lock(self) -> AbstractContextManager[None]:
         """Create an advisory lock context manager."""
         return advisory_file_lock(self._lock_path)
-
-
-class EventLog(_BaseEventLog):
-    """Append-only event log stored alongside issues in ``issues.jsonl``."""
-
-    filename = ISSUES_FILENAME
-
-
-class InboxEventLog(_BaseEventLog):
-    """Append-only event log stored alongside proposals in ``inbox.jsonl``."""
-
-    filename = INBOX_FILENAME

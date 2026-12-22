@@ -10,7 +10,7 @@ The work is in the issues under epic dogcat-2m1p.
 The list comes from the wording review of 2026-12-22, and its line numbers are from commit `8d794ac`.
 The reasons and readers in the High table were checked in the code. The reasons in the
 other tables were checked when each entry was decided, but not every count of readers. Names that only the inbox, proposals or web form
-use are left out, because epic dogcat-11ue deletes them.
+use are left out, because epic dogcat-11ue deleted them.
 
 "Alias" means that the old name is still accepted, or still printed beside the new one, for at least
 one release.

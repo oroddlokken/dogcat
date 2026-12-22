@@ -1,7 +1,7 @@
 """Direct tests for ``dogcat._diff`` normalization and change-tracking.
 
 The functions in :mod:`dogcat._diff` are the canonical rule used by
-storage, inbox, validate, and the diff CLI. Regressions to the diff semantics could pass
+storage, validate, and the diff CLI. Regressions to the diff semantics could pass
 every end-to-end test while writing wrong events to the event log. (dogcat-4skc)
 """
 
@@ -17,12 +17,10 @@ from dogcat.models import IssueType, Status
 
 class _ColorEnum(Enum):
     RED = "red"
-    BLUE = "blue"
 
 
 class _IntEnum(Enum):
     ONE = 1
-    TWO = 2
 
 
 class TestFieldValue:

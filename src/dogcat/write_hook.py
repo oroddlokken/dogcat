@@ -1,8 +1,8 @@
 """Optional hook, set in the global config, that validates records before a write.
 
 ``pre_write_hook`` in the global config (``~/.config/dogcat/config.toml``)
-names a shell command. Before any record is appended to ``issues.jsonl`` or
-``inbox.jsonl`` the command runs with the JSONL lines about to be written on
+names a shell command. Before any record is appended to ``issues.jsonl``
+the command runs with the JSONL lines about to be written on
 stdin. Exit 0 allows the write; anything else rejects it and nothing is written to disk.
 The hook's stderr is printed in the error message so it can say why it rejected the
 write; its stdout is discarded. This can run user-defined validation, for example

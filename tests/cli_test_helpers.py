@@ -2,10 +2,9 @@
 
 Persistence-readback pattern (dogcat-4tud)
 -----------------------------------------
-After every CLI mutation, instantiate a fresh ``JSONLStorage`` (or
-``InboxStorage``) and read the field back. Asserting only on ``result.stdout`` /
-``result.exit_code`` lets a regression where the banner prints but the write is skipped
-pass the test.
+After every CLI mutation, instantiate a fresh ``JSONLStorage`` and read the field back.
+Asserting only on ``result.stdout`` / ``result.exit_code`` lets a regression where the
+banner prints but the write is skipped pass the test.
 
 Bad::
 

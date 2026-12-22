@@ -45,20 +45,6 @@ def _event_record(**kwargs: Any) -> dict[str, Any]:
     return defaults
 
 
-def _proposal_record(**kwargs: Any) -> dict[str, Any]:
-    """Build a minimal proposal record dict."""
-    defaults: dict[str, Any] = {
-        "record_type": "proposal",
-        "namespace": "test",
-        "id": "p1",
-        "title": "Proposal",
-        "status": "open",
-        "created_at": "2026-01-01T00:00:00+00:00",
-    }
-    defaults.update(kwargs)
-    return defaults
-
-
 def _dep_record(**kwargs: Any) -> dict[str, Any]:
     """Build a minimal dependency record dict."""
     defaults: dict[str, Any] = {
@@ -106,21 +92,6 @@ def unique_issue_list_strategy(draw: Any) -> list[dict[str, Any]]:
         title = draw(st.sampled_from(["Alpha", "Beta", "Gamma"]))
         issues.append(_issue_record(id=issue_id, title=title, updated_at=updated_at))
     return issues
-
-
-@st.composite
-def unique_proposal_list_strategy(draw: Any) -> list[dict[str, Any]]:
-    """Generate lists of proposals with unique IDs."""
-    num_proposals = draw(st.integers(min_value=0, max_value=5))
-    proposals: list[dict[str, Any]] = []
-    for i in range(num_proposals):
-        proposal_id = f"prop{i}"
-        status = draw(st.sampled_from(["open", "closed", "tombstone"]))
-        created_at = draw(timestamp_strategy())
-        proposals.append(
-            _proposal_record(id=proposal_id, status=status, created_at=created_at)
-        )
-    return proposals
 
 
 @st.composite
@@ -205,7 +176,7 @@ def _record_set_equal(set1: list[dict[str, Any]], set2: list[dict[str, Any]]) ->
     # Sort both by some stable criteria for comparison
     def record_key(r: dict[str, Any]) -> tuple[str, ...]:
         rtype = r.get("record_type", "")
-        if rtype in {"issue", "proposal"}:
+        if rtype == "issue":
             return (rtype, r.get("namespace", ""), r.get("id", ""))
         if rtype == "dependency":
             return (rtype, r.get("issue_id", ""), r.get("depends_on_id", ""))
@@ -233,20 +204,6 @@ def _get_issue_by_id(
     return None
 
 
-def _get_proposal_by_id(
-    records: list[dict[str, Any]], namespace: str, proposal_id: str
-) -> dict[str, Any] | None:
-    """Find a proposal record by namespace and ID."""
-    for r in records:
-        if (
-            r.get("record_type") == "proposal"
-            and r.get("namespace") == namespace
-            and r.get("id") == proposal_id
-        ):
-            return r
-    return None
-
-
 # Property tests for invariants
 
 
@@ -259,13 +216,6 @@ class TestMergeIdempotency:
         result = merge_jsonl(issues, issues, issues)
         result_issues = [r for r in result if r.get("record_type") == "issue"]
         assert _record_set_equal(issues, result_issues)
-
-    @given(unique_proposal_list_strategy())
-    def test_proposal_idempotency(self, proposals: list[dict[str, Any]]) -> None:
-        """Merging proposal records with themselves returns the same set."""
-        result = merge_jsonl(proposals, proposals, proposals)
-        result_proposals = [r for r in result if r.get("record_type") == "proposal"]
-        assert _record_set_equal(proposals, result_proposals)
 
     @given(unique_event_list_strategy())
     def test_event_idempotency(self, events: list[dict[str, Any]]) -> None:
@@ -395,50 +345,6 @@ class TestMergeMonotonicityUpdatedAt:
         assert result_issue["title"] == "ours edit"
 
 
-class TestProposalStatusFinality:
-    """Invariant: proposal status monotonicity (open < closed < tombstone)."""
-
-    @given(
-        st.sampled_from(
-            [
-                ("open", "open", "open"),
-                ("open", "open", "closed"),
-                ("open", "open", "tombstone"),
-                ("open", "closed", "open"),
-                ("open", "closed", "closed"),
-                ("open", "closed", "tombstone"),
-                ("open", "tombstone", "open"),
-                ("open", "tombstone", "closed"),
-                ("open", "tombstone", "tombstone"),
-                ("closed", "closed", "closed"),
-                ("closed", "closed", "tombstone"),
-                ("closed", "tombstone", "closed"),
-                ("closed", "tombstone", "tombstone"),
-                ("tombstone", "tombstone", "tombstone"),
-            ]
-        )
-    )
-    def test_proposal_finality_monotonic(self, statuses: tuple[str, str, str]) -> None:
-        """More final status on either side is preserved."""
-        base_status, ours_status, theirs_status = statuses
-
-        proposal_id = "test-proposal"
-        base = [_proposal_record(id=proposal_id, status=base_status)]
-        ours = [_proposal_record(id=proposal_id, status=ours_status)]
-        theirs = [_proposal_record(id=proposal_id, status=theirs_status)]
-
-        result = merge_jsonl(base, ours, theirs)
-        result_proposal = _get_proposal_by_id(result, "test", proposal_id)
-
-        # The result should be the most final status
-        status_rank = {"open": 0, "closed": 1, "tombstone": 2}
-        max_rank = max(status_rank[ours_status], status_rank[theirs_status])
-        expected_status = next(s for s, r in status_rank.items() if r == max_rank)
-
-        assert result_proposal is not None
-        assert result_proposal["status"] == expected_status
-
-
 class TestDeletionIsKeptOverNoChange:
     """Invariant: a delete on one side is kept if the other made no change."""
 
@@ -497,16 +403,3 @@ class TestNoDataLossForAdditive:
 
         # All added issues should be preserved
         assert _record_set_equal(ours, result_issues)
-
-    @given(unique_proposal_list_strategy())
-    def test_additive_proposal_preserved(self, proposals: list[dict[str, Any]]) -> None:
-        """An add on one side not in base survives the merge."""
-        base: list[dict[str, Any]] = []
-        ours = proposals
-        theirs: list[dict[str, Any]] = []
-
-        result = merge_jsonl(base, ours, theirs)
-        result_proposals = [r for r in result if r.get("record_type") == "proposal"]
-
-        # All added proposals should be preserved
-        assert _record_set_equal(ours, result_proposals)

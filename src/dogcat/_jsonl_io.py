@@ -1,14 +1,12 @@
-"""Shared atomic file primitives for JSONL append-only stores.
+"""Atomic file primitives for the JSONL append-only store.
 
-Both :class:`dogcat.storage.JSONLStorage` and :class:`dogcat.inbox.InboxStorage`
-need the same durability pattern: write to a tempfile in the same directory,
-fsync, then ``replace()`` the target. Keeping it here gives one place to harden
-it (e.g. adding a directory-fsync after the rename).
+:class:`dogcat.storage.JSONLStorage` uses one durability pattern for every
+rewrite: write to a tempfile in the same directory, fsync, then ``replace()`` the
+target. Keeping it here gives one place to harden it (e.g. adding a directory-fsync
+after the rename).
 
-Locking is left to callers: each store has its own
-:meth:`_file_lock` context, and the lifetimes / re-entrancy rules differ
-(e.g. ``JSONLStorage`` re-uses the lock from ``_append`` into
-``_save_locked``).
+Locking is left to the caller: ``JSONLStorage`` re-uses the lock from ``_append``
+into ``_save_locked``.
 """
 
 from __future__ import annotations

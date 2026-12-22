@@ -22,18 +22,6 @@ if TYPE_CHECKING:
 # Helpers
 
 
-def _run_doctor(repo: GitRepo) -> tuple[int, str]:
-    """Run dcat doctor and return (exit_code, output)."""
-    # Doctor is a CLI command; for test purposes we'll check storage validity
-    try:
-        _ = JSONLStorage(str(repo.storage_path))
-    except Exception as e:
-        return (1, str(e))
-    else:
-        # If load succeeds, storage is valid
-        return (0, "OK")
-
-
 def _create_conflict_marker(repo: GitRepo) -> None:
     """Insert git conflict markers into the JSONL file."""
     content = repo.storage_path.read_text()

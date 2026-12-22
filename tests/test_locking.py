@@ -1,4 +1,4 @@
-"""Tests for the advisory lock used across storage, inbox, and event log."""
+"""Tests for the advisory lock used by the store and the event log."""
 
 from __future__ import annotations
 

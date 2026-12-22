@@ -1,6 +1,6 @@
 """JSONL (de)serialization for the domain models.
 
-Contains the issue / proposal dict<->object converters, the ``_migrate_*``
+Contains the issue dict<->object converters, the ``_migrate_*``
 backward-compat helpers, and ``classify_record``.
 
 Import direction is one-way at the source level — this module imports the
@@ -24,18 +24,18 @@ from dogcat.models import (
     Comment,
     Issue,
     IssueType,
-    Proposal,
-    ProposalStatus,
     Status,
     _safe_enum,
     enum_wire_value,
-    validate_proposal,
 )
 
 _logger = logging.getLogger(__name__)
-_KNOWN_RECORD_TYPES = frozenset(
-    {"issue", "dependency", "link", "event", "proposal"},
-)
+_KNOWN_RECORD_TYPES = frozenset({"issue", "dependency", "link", "event"})
+
+# Record types that dcat 0.14 and older wrote and this dcat no longer models. They
+# classify as "unknown", so every rewrite and merge keeps them, but without the warning
+# about a newer dcat: git still runs the merge driver on a leftover inbox.jsonl.
+_RETIRED_RECORD_TYPES = frozenset({"proposal"})
 
 
 def issue_to_dict(issue: Issue) -> dict[str, Any]:
@@ -360,77 +360,15 @@ def precheck_issue_record(data: dict[str, Any]) -> str:
     return f"{namespace}-{issue_id}"
 
 
-def proposal_to_dict(proposal: Proposal) -> dict[str, Any]:
-    """Convert a Proposal to a dictionary, serializing datetimes."""
-    return {
-        "record_type": "proposal",
-        "dcat_version": _dcat_version,
-        "namespace": proposal.namespace,
-        "id": proposal.id,
-        "title": proposal.title,
-        "description": proposal.description,
-        "proposed_by": proposal.proposed_by,
-        "source_repo": proposal.source_repo,
-        "status": enum_wire_value(proposal.status, proposal.unknown_values, "status"),
-        "created_at": proposal.created_at.isoformat(),
-        "updated_at": proposal.updated_at.isoformat(),
-        "closed_at": proposal.closed_at.isoformat() if proposal.closed_at else None,
-        "closed_by": proposal.closed_by,
-        "closed_reason": proposal.closed_reason,
-        "resolved_issue": proposal.resolved_issue,
-        "deleted_at": proposal.deleted_at.isoformat() if proposal.deleted_at else None,
-        "deleted_by": proposal.deleted_by,
-    }
-
-
-def dict_to_proposal(data: dict[str, Any]) -> Proposal:
-    """Convert a dictionary to a Proposal, deserializing datetimes."""
-    created_at = datetime.fromisoformat(data["created_at"])
-    updated_at = (
-        datetime.fromisoformat(data["updated_at"])
-        if data.get("updated_at")
-        else created_at
-    )
-    closed_at = (
-        datetime.fromisoformat(data["closed_at"]) if data.get("closed_at") else None
-    )
-    deleted_at = (
-        datetime.fromisoformat(data["deleted_at"]) if data.get("deleted_at") else None
-    )
-
-    unknown_values: dict[str, Any] = {}
-    proposal = Proposal(
-        id=data["id"],
-        title=data["title"],
-        namespace=data.get("namespace", DEFAULT_NAMESPACE),
-        description=data.get("description"),
-        proposed_by=data.get("proposed_by"),
-        source_repo=data.get("source_repo"),
-        status=_safe_enum(
-            ProposalStatus, data.get("status", "open"), "status", unknown_values
-        ),
-        created_at=created_at,
-        updated_at=updated_at,
-        closed_at=closed_at,
-        closed_by=data.get("closed_by"),
-        closed_reason=data.get("closed_reason", data.get("close_reason")),
-        resolved_issue=data.get("resolved_issue"),
-        deleted_at=deleted_at,
-        deleted_by=data.get("deleted_by"),
-        unknown_values=unknown_values,
-    )
-    validate_proposal(proposal)
-    return proposal
-
-
 def classify_record(data: dict[str, Any]) -> str:
-    """Classify a JSONL record as 'issue', 'dependency', 'link', 'event', 'proposal'.
+    """Classify a JSONL record as 'issue', 'dependency', 'link' or 'event'.
 
     Checks for an explicit ``record_type`` field first, then falls back to
     field-sniffing for backward compatibility with older records.
 
-    Returns ``"unknown"`` (and logs a warning) when ``record_type`` is set
-    to a value outside :data:`_KNOWN_RECORD_TYPES`. Callers compare against specific
+    Returns ``"unknown"`` when ``record_type`` is set to a value outside
+    :data:`_KNOWN_RECORD_TYPES`, and logs a warning unless the value is in
+    :data:`_RETIRED_RECORD_TYPES`. Callers compare against specific
     strings, so unknown records are skipped rather than misclassified without a warning
     as ``"issue"`` and merged with the wrong semantics.
     """
@@ -438,6 +376,8 @@ def classify_record(data: dict[str, Any]) -> str:
     if explicit is not None:
         if explicit in _KNOWN_RECORD_TYPES:
             return explicit  # type: ignore[return-value]
+        if explicit in _RETIRED_RECORD_TYPES:
+            return "unknown"
         _logger.warning(
             "Unknown record_type %r, probably written by a newer dcat. "
             "The record is kept unchanged. To support a new record type, add it "

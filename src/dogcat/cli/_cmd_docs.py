@@ -592,8 +592,8 @@ def register(app: typer.Typer) -> None:
         # One lock around the whole scan, not one per file. Every resolve below replaces
         # its whole file, so a record another dcat process appends between two
         # iterations is lost, the same as one appended while a file is being resolved.
-        # JSONLStorage and InboxStorage take this same lock path, so holding it here
-        # covers both (dogcat-1n4x).
+        # JSONLStorage takes this same lock path, so holding it here covers its writes
+        # (dogcat-1n4x).
         with ExitStack() as stack:
             try:
                 stack.enter_context(advisory_file_lock(dogcats_dir / LOCK_FILENAME))

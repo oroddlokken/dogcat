@@ -56,10 +56,6 @@ class TestEmptyInput:
         """Whitespace-only partial ID is rejected."""
         assert resolve_partial_id("   ", {"dc-abc"}) is None
 
-    def test_empty_string_works_for_proposals(self) -> None:
-        """Same guard applies to multi-segment proposal ids."""
-        assert resolve_partial_id("", {"dogcat-inbox-4kzj"}) is None
-
 
 class TestSuffixMatch:
     """Suffix / hash-segment match."""
@@ -112,8 +108,8 @@ class TestTrailingPunctuation:
 
     def test_mixed_trailing_run_is_stripped(self) -> None:
         """A run of different trailing characters is stripped in full."""
-        ids = {"dogcat-inbox-4kzj"}
-        assert resolve_partial_id("4kzj:).", ids) == "dogcat-inbox-4kzj"
+        ids = {"my-project-4kzj"}
+        assert resolve_partial_id("4kzj:).", ids) == "my-project-4kzj"
 
     @pytest.mark.parametrize("char", TRAILING_PUNCTUATION)
     def test_only_trailing_punctuation_stripped(self, char: str) -> None:
@@ -126,17 +122,17 @@ class TestTrailingPunctuation:
 
 
 class TestHyphenatedNamespace:
-    """Multi-segment namespaces (e.g. ``dogcat-inbox-X``) must use rsplit."""
+    """Multi-segment namespaces (e.g. ``my-project-X``) must use rsplit."""
 
     def test_multi_segment_full_id_resolves_by_hash(self) -> None:
         """The hash after the *last* dash matches even for ns-with-dashes."""
-        ids = {"dogcat-inbox-4kzj", "dogcat-inbox-9zzz"}
-        assert resolve_partial_id("4kzj", ids) == "dogcat-inbox-4kzj"
+        ids = {"my-project-4kzj", "my-project-9zzz"}
+        assert resolve_partial_id("4kzj", ids) == "my-project-4kzj"
 
     def test_multi_segment_full_id_exact_match(self) -> None:
         """An exact match is still returned for multi-segment ids."""
-        ids = {"dogcat-inbox-4kzj"}
-        assert resolve_partial_id("dogcat-inbox-4kzj", ids) == "dogcat-inbox-4kzj"
+        ids = {"my-project-4kzj"}
+        assert resolve_partial_id("my-project-4kzj", ids) == "my-project-4kzj"
 
     def test_split_vs_rsplit_safety(self) -> None:
         """Hash lookup uses the last dash-segment (rsplit), not the first.
@@ -199,8 +195,8 @@ class TestLazyIssueMapInput:
 
     def test_contains_matches_iteration(self) -> None:
         """__contains__ and __iter__ cover the same keys, tombstones included."""
-        m = _lazy_map("dc-abc", "dogcat-inbox-4kzj", "my-ns-with-dashes-abc1")
-        assert set(m) == {"dc-abc", "dogcat-inbox-4kzj", "my-ns-with-dashes-abc1"}
+        m = _lazy_map("dc-abc", "my-project-4kzj", "my-ns-with-dashes-abc1")
+        assert set(m) == {"dc-abc", "my-project-4kzj", "my-ns-with-dashes-abc1"}
         assert all(key in m for key in set(m))
 
     def test_exact_full_id(self) -> None:

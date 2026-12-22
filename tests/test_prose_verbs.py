@@ -38,9 +38,6 @@ EXCLUDED = (
     "*-lock.yaml",
     # Lists the banned words.
     "tests/test_prose_verbs.py",
-    # Deleted by epic dogcat-11ue (inbox, proposals and web form).
-    "src/dogcat/inbox.py",
-    "tests/test_inbox*.py",
 )
 # May match no tracked file: a run log is written only after a review, and this
 # file is untracked until its first commit.
@@ -80,7 +77,7 @@ ALLOWLIST = [
     ),
     Allowed(
         "*",
-        r"(?i)\bh(old|olds|olding) (the |a |that |the store's |the inbox file )"
+        r"(?i)\bh(old|olds|olding) (the |a |that |the store's )"
         r"(advisory )?(lock|flock)\b",
         LOCK,
     ),

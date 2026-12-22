@@ -7,7 +7,6 @@ to perform deep data integrity checks on issues.jsonl.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from dataclasses import field as dc_field
 from datetime import datetime
 from pathlib import Path
 from typing import Any, Literal, cast
@@ -36,53 +35,6 @@ class ValidationError:
     def to_dict(self) -> dict[str, str]:
         """Serialize to the legacy ``{"level": ..., "message": ...}`` shape."""
         return {"level": self.level, "message": self.message}
-
-
-@dataclass(frozen=True)
-class ConcurrentFieldDiff:
-    """A field-level diff across the two sides of a merge.
-
-    ``base`` is the field's value in the common ancestor; ``branch_1`` and
-    ``branch_2`` are the conflicting parent-side values.
-    """
-
-    base: Any
-    branch_1: Any
-    branch_2: Any
-
-    def to_dict(self) -> dict[str, Any]:
-        """Serialize to the legacy ``{"base", "branch_1", "branch_2"}`` shape."""
-        return {
-            "base": self.base,
-            "branch_1": self.branch_1,
-            "branch_2": self.branch_2,
-        }
-
-
-@dataclass(frozen=True)
-class ConcurrentEditWarning:
-    """A warning that an issue was edited on both sides of the latest merge.
-
-    ``fields`` maps each field name to the per-side diff. Doctor's
-    pretty-printer was previously stringly-typed against the dict shape
-    via ``warn['message']``/``warn.get('fields', {})``.
-    """
-
-    level: Literal["warning"]
-    message: str
-    issue_id: str
-    fields: dict[str, ConcurrentFieldDiff] = dc_field(
-        default_factory=dict[str, "ConcurrentFieldDiff"],
-    )
-
-    def to_dict(self) -> dict[str, Any]:
-        """Serialize to the legacy nested-dict shape consumed by the renderer."""
-        return {
-            "level": self.level,
-            "message": self.message,
-            "issue_id": self.issue_id,
-            "fields": {name: diff.to_dict() for name, diff in self.fields.items()},
-        }
 
 
 # Fields required on every issue record

@@ -21,7 +21,7 @@ A row that once shipped broken points at a numbered entry under
 | --- | --- | --- |
 | Idempotent: merging a record set with itself returns the same set | `tests/test_merge_properties.py::TestMergeIdempotency::test_issue_idempotency` | green |
 | Deterministic: fixed `ours`/`theirs` produce the same result | `tests/test_merge_driver.py::TestMergeJSONL::test_same_issue_latest_wins`, `tests/test_merge_driver.py::TestMergeJSONL::test_equal_timestamps_converge_across_argument_order` | green |
-| Convergent across argument order, issues and proposals (the whole-file claim is the cross-cutting row below) | `tests/test_merge_properties.py::TestMergeConvergence::test_issue_convergence`, `tests/test_merge_driver.py::TestMergeJSONL::test_equal_timestamps_converge_across_argument_order`, `tests/test_merge_driver.py::TestMergeJSONL::test_equal_timestamp_proposals_converge_across_argument_order` | green (History 1) |
+| Convergent across argument order, issues (the whole-file claim is the cross-cutting row below) | `tests/test_merge_properties.py::TestMergeConvergence::test_issue_convergence`, `tests/test_merge_driver.py::TestMergeJSONL::test_equal_timestamps_converge_across_argument_order` | green (History 1) |
 | Monotonic within a status rank: the later edit is kept, and an older version never replaces it (edits across ranks are covered by the two rows below) | `tests/test_merge_properties.py::TestMergeMonotonicityUpdatedAt::test_updated_at_monotonic_wins_later`, `tests/test_merge_properties.py::TestMergeMonotonicityUpdatedAt::test_updated_at_monotonic_ours_wins_later` | green |
 | Issue tombstone is preserved even when the other side has a later open edit | `tests/test_merge_driver.py::TestMergeJSONL::test_issue_tombstone_is_kept_over_later_open_edit` | green |
 | Issue `closed` is kept over a later `open` edit on the other side | `tests/test_merge_driver.py::TestMergeJSONL::test_issue_closed_is_kept_over_later_open_edit` | green |
@@ -30,18 +30,6 @@ A row that once shipped broken points at a numbered entry under
 | `Z` vs `+00:00` offsets treated equal | `tests/test_merge_driver.py::TestMergeJSONL::test_issue_z_vs_offset_zero_treated_equal` | green |
 | `draft` ranks below every active status (`_ISSUE_STATUS_RANK` in `merge_driver.py`) | `tests/test_merge_driver.py::TestMergeJSONL::test_draft_is_replaced_by_every_active_status` | green |
 | The five active statuses (`open`, `in_progress`, `in_review`, `blocked`, `deferred`) share rank 1, so any two of them fall through to `updated_at` | `tests/test_merge_driver.py::TestMergeJSONL::test_active_statuses_share_a_rank_and_fall_through_to_timestamp` | green |
-
-## Proposals (LWW by status finality, then `updated_at`)
-
-| Claim | Test(s) | Status |
-| --- | --- | --- |
-| Status order: `open < closed < tombstone`; the higher status rank is kept | `tests/test_merge_driver.py::TestMergeJSONL::test_same_proposal_more_final_status_wins` | green |
-| Tombstone is absorbing: cannot be undone by concurrent edit | `tests/test_merge_driver.py::TestMergeJSONL::test_same_proposal_tombstone_wins_over_closed`, `tests/test_inbox_merge.py::TestInboxMergeEdgeCases::test_close_vs_delete_same_proposal` | green |
-| Same status rank → falls back to `updated_at`, then `created_at` | `tests/test_merge_driver.py::TestMergeJSONL::test_same_proposal_same_status_later_created_at_wins` | green |
-| Idempotent: same proposal set merged with itself stays unchanged | `tests/test_merge_properties.py::TestMergeIdempotency::test_proposal_idempotency` | green |
-| Status finality monotonic across all status tuples | `tests/test_merge_properties.py::TestProposalStatusFinality::test_proposal_finality_monotonic` | green |
-| No proposal is dropped during a merge | `tests/test_merge_driver.py::TestMergeJSONL::test_proposals_not_dropped_during_merge` | green |
-| Concurrent close on both sides collapses to one closed record | `tests/test_inbox_merge.py::TestInboxMergeEdgeCases::test_concurrent_close_same_proposal` | green |
 
 ## Dependencies and Links (three-way merge)
 
@@ -78,10 +66,11 @@ A row that once shipped broken points at a numbered entry under
 | Convergent across argument order with unknown records on both sides | `tests/test_merge_driver.py::TestUnknownRecordKinds::test_unknown_records_converge_across_argument_order` | green |
 | Never deleted: base is not consulted, so "in base, absent from one side" is not a deletion | `tests/test_merge_driver.py::TestUnknownRecordKinds::test_unknown_record_absent_from_one_side_is_not_deleted` | green |
 | Output position: after the events, so the known record types keep compaction order | `tests/test_merge_driver.py::TestUnknownRecordKinds::test_unknown_records_sort_last_after_events` | green |
-| The five known record types merge identically whether or not an unknown record is present | `tests/test_merge_driver.py::TestUnknownRecordKinds::test_unknown_records_do_not_perturb_known_kinds` | green |
+| The four known record types merge identically whether or not an unknown record is present | `tests/test_merge_driver.py::TestUnknownRecordKinds::test_unknown_records_do_not_perturb_known_kinds` | green |
 | End-to-end: the record is still in the file both callers overwrite | `tests/test_merge_driver.py::TestUnknownRecordKinds::test_unknown_record_survives_the_merge_driver_command`, `tests/test_merge_driver.py::TestUnknownRecordKinds::test_unknown_record_survives_a_real_git_merge` | green |
 | End-to-end: it also survives the *next local write* after the merge — the guarantee is only worth as much as the storage layer's half of it (`JSONLStorage._preserved`, `compact_snapshot(preserved=…)`) | `tests/test_merge_driver.py::TestUnknownRecordKinds::test_unknown_record_survives_merge_then_local_write`, `tests/test_storage.py::TestPreservedUnknownRecords` | green (History 3) |
 | End-to-end through the *other* caller: `dcat git rebase` writes the merged list over the file too, so that list has to contain the record as well | `tests/test_git_rebase.py::TestGitRebaseThreeWayBase::test_unknown_record_kinds_survive_the_resolve` | green |
+| The `proposal` records of an `inbox.jsonl` from dcat 0.14 or older merge by this rule, without the unknown-record-type warning: two versions of one proposal are both kept | `tests/test_merge_driver.py::TestLeftoverInbox::test_diverged_proposals_are_all_kept_without_a_warning`, `tests/test_git_rebase.py::TestGitRebase::test_resolves_inbox_conflicts` | green |
 
 ## `dcat git rebase` (the second caller of `merge_jsonl`)
 
@@ -104,10 +93,9 @@ a claim in its own right.
 | Claim | Test(s) | Status |
 | --- | --- | --- |
 | No data loss for additive edits (issues) | `tests/test_merge_properties.py::TestNoDataLossForAdditive::test_additive_issue_preserved` | green |
-| No data loss for additive edits (proposals) | `tests/test_merge_properties.py::TestNoDataLossForAdditive::test_additive_proposal_preserved` | green |
 | A deletion on one side is kept when the other side did not change the issue | `tests/test_merge_properties.py::TestDeletionIsKeptOverNoChange::test_deleted_issue_is_kept_over_no_change` | green |
 | The last line for a key is used only among records in the base: concurrent dep/link adds and deletes resolve via the three-way comparison, not by timestamp | `tests/test_merge_driver.py::TestMergeJSONL::test_dep_deleted_by_theirs_stays_deleted`, `tests/test_merge_properties.py::TestReAddIsKeptOverDelete::test_readded_issue_is_kept_over_stale_delete` | partial (transitive — dep/link records have no timestamp tiebreak path) |
-| Effectively a CRDT: every record type converges across argument order, so `merge(base, ours, theirs)` and `merge(base, theirs, ours)` agree | `tests/test_merge_properties.py::TestMergeConvergence::test_issue_convergence`, `tests/test_merge_properties.py::TestMergeConvergence::test_dependency_convergence`, `tests/test_merge_properties.py::TestMergeConvergence::test_link_convergence`, `tests/test_merge_driver.py::TestMergeJSONL::test_equal_timestamp_proposals_converge_across_argument_order`, `tests/test_merge_driver.py::TestUnknownRecordKinds::test_unknown_records_converge_across_argument_order` | green (History 1, History 5) |
+| Effectively a CRDT: every record type converges across argument order, so `merge(base, ours, theirs)` and `merge(base, theirs, ours)` agree | `tests/test_merge_properties.py::TestMergeConvergence::test_issue_convergence`, `tests/test_merge_properties.py::TestMergeConvergence::test_dependency_convergence`, `tests/test_merge_properties.py::TestMergeConvergence::test_link_convergence`, `tests/test_merge_driver.py::TestUnknownRecordKinds::test_unknown_records_converge_across_argument_order` | green (History 1, History 5) |
 | One dict reachable as both ours and theirs merges the same as two equal-content copies, which is what makes the per-call `id(record)` tie-break cache sound | `tests/test_merge_driver.py::TestTieBreakMemo::test_aliased_records_merge_like_equal_copies`, `tests/test_merge_driver.py::TestTieBreakMemo::test_cached_key_matches_the_uncached_one` | green |
 | Empty inputs handled cleanly | `tests/test_merge_driver.py::TestMergeJSONL::test_empty_inputs`, `tests/test_merge_edge_cases.py` | green |
 | Mixed record types in one merge invocation | `tests/test_merge_driver.py::TestMergeJSONL::test_mixed_records`, `tests/test_merge_driver.py::TestMergeDriverIntegration::test_mixed_record_types_resolve` | green |
@@ -149,7 +137,6 @@ a claim in its own right.
 | `git stash` / `pop` / `apply` with pending .dogcats changes | `tests/test_git_stash.py` | green |
 | `git bisect`: detached HEAD and rapid checkouts | `tests/test_git_bisect.py` | green |
 | Linked worktree scenarios | `tests/test_git_worktrees.py::TestLinkedWorktrees::test_worktree_main_and_branch_share_dogcats`, `tests/test_git_worktrees.py::TestLinkedWorktrees::test_worktree_detached_head` | green |
-| Inbox proposal merge edge cases (local) | `tests/test_inbox_merge.py` | partial — local close/delete/create merge paths |
 
 ## History
 

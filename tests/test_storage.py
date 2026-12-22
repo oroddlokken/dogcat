@@ -2840,7 +2840,7 @@ class TestGetNamespaces:
 
     def test_counts_issues_by_namespace(self, temp_dogcats_dir: Path) -> None:
         """Counts issues grouped by namespace."""
-        from dogcat.storage import NamespaceCounts, get_namespaces
+        from dogcat.storage import get_namespaces
 
         storage_path = temp_dogcats_dir / "issues.jsonl"
         storage = JSONLStorage(str(storage_path), create_dir=True)
@@ -2848,15 +2848,15 @@ class TestGetNamespaces:
         storage.create(Issue(id="a2", title="A2", namespace="ns-a"))
         storage.create(Issue(id="b1", title="B1", namespace="ns-b"))
 
-        result = get_namespaces(storage, include_inbox=False)
+        result = get_namespaces(storage)
         assert result == {
-            "ns-a": NamespaceCounts(issues=2),
-            "ns-b": NamespaceCounts(issues=1),
+            "ns-a": 2,
+            "ns-b": 1,
         }
 
     def test_excludes_tombstones(self, temp_dogcats_dir: Path) -> None:
         """Tombstoned issues are excluded from counts."""
-        from dogcat.storage import NamespaceCounts, get_namespaces
+        from dogcat.storage import get_namespaces
 
         storage_path = temp_dogcats_dir / "issues.jsonl"
         storage = JSONLStorage(str(storage_path), create_dir=True)
@@ -2864,8 +2864,8 @@ class TestGetNamespaces:
         storage.create(Issue(id="a2", title="A2", namespace="ns-a"))
         storage.delete("ns-a-a1")
 
-        result = get_namespaces(storage, include_inbox=False)
-        assert result == {"ns-a": NamespaceCounts(issues=1)}
+        result = get_namespaces(storage)
+        assert result == {"ns-a": 1}
 
     def test_counts_without_materializing_issues(
         self,
@@ -2880,7 +2880,7 @@ class TestGetNamespaces:
         seed.create(Issue(id="b1", title="B1", namespace="ns-b"))
 
         fresh = JSONLStorage(str(storage_path))
-        get_namespaces(fresh, include_inbox=False)
+        get_namespaces(fresh)
 
         entries = fresh._issues._entries.values()
         assert not any(isinstance(v, Issue) for v in entries)
@@ -2894,7 +2894,7 @@ class TestGetNamespaces:
         The raw path has to reapply the namespace split ``dict_to_issue``
         does, or a legacy store reports every issue under the wrong key.
         """
-        from dogcat.storage import NamespaceCounts, get_namespaces
+        from dogcat.storage import get_namespaces
 
         storage_path = temp_dogcats_dir / "issues.jsonl"
         storage_path.parent.mkdir(parents=True, exist_ok=True)
@@ -2909,8 +2909,8 @@ class TestGetNamespaces:
         }
         storage_path.write_text(json.dumps(record) + "\n")
 
-        result = get_namespaces(JSONLStorage(str(storage_path)), include_inbox=False)
-        assert result == {"ns-legacy": NamespaceCounts(issues=1)}
+        result = get_namespaces(JSONLStorage(str(storage_path)))
+        assert result == {"ns-legacy": 1}
 
 
 class TestIsEmpty:
@@ -2957,51 +2957,6 @@ class TestIsEmpty:
         entries = fresh._issues._entries.values()
         assert not any(isinstance(v, Issue) for v in entries)
 
-    def test_includes_inbox_proposals(self, temp_dogcats_dir: Path) -> None:
-        """Inbox proposals are included when include_inbox=True."""
-        from dogcat.inbox import InboxStorage
-        from dogcat.models import Proposal
-        from dogcat.storage import NamespaceCounts, get_namespaces
-
-        storage_path = temp_dogcats_dir / "issues.jsonl"
-        storage = JSONLStorage(str(storage_path), create_dir=True)
-        storage.create(Issue(id="a1", title="A1", namespace="ns-a"))
-
-        inbox = InboxStorage(dogcats_dir=str(temp_dogcats_dir))
-        inbox.create(Proposal(id="p1", title="P1", namespace="ns-new"))
-
-        result = get_namespaces(storage, dogcats_dir=str(temp_dogcats_dir))
-        assert result["ns-a"] == NamespaceCounts(issues=1)
-        assert result["ns-new"] == NamespaceCounts(inbox=1)
-
-    def test_inbox_counts_separate_from_issues(self, temp_dogcats_dir: Path) -> None:
-        """Inbox proposals in same namespace tracked separately."""
-        from dogcat.inbox import InboxStorage
-        from dogcat.models import Proposal
-        from dogcat.storage import NamespaceCounts, get_namespaces
-
-        storage_path = temp_dogcats_dir / "issues.jsonl"
-        storage = JSONLStorage(str(storage_path), create_dir=True)
-        storage.create(Issue(id="a1", title="A1", namespace="ns-a"))
-
-        inbox = InboxStorage(dogcats_dir=str(temp_dogcats_dir))
-        inbox.create(Proposal(id="p1", title="P1", namespace="ns-a"))
-
-        result = get_namespaces(storage, dogcats_dir=str(temp_dogcats_dir))
-        assert result == {"ns-a": NamespaceCounts(issues=1, inbox=1)}
-        assert result["ns-a"].total == 2
-
-    def test_no_inbox_file_is_safe(self, temp_dogcats_dir: Path) -> None:
-        """Missing inbox.jsonl does not cause errors."""
-        from dogcat.storage import NamespaceCounts, get_namespaces
-
-        storage_path = temp_dogcats_dir / "issues.jsonl"
-        storage = JSONLStorage(str(storage_path), create_dir=True)
-        storage.create(Issue(id="a1", title="A1", namespace="ns-a"))
-
-        result = get_namespaces(storage)
-        assert result == {"ns-a": NamespaceCounts(issues=1)}
-
     def test_empty_storage(self, temp_dogcats_dir: Path) -> None:
         """Empty storage returns empty dict."""
         from dogcat.storage import get_namespaces
@@ -3009,13 +2964,13 @@ class TestIsEmpty:
         storage_path = temp_dogcats_dir / "issues.jsonl"
         storage = JSONLStorage(str(storage_path), create_dir=True)
 
-        result = get_namespaces(storage, include_inbox=False)
+        result = get_namespaces(storage)
         assert result == {}
 
     def test_pinned_namespaces_always_included(self, temp_dogcats_dir: Path) -> None:
-        """Pinned namespaces appear even with no issues or proposals."""
+        """Pinned namespaces appear even with no issues."""
         from dogcat.config import DogcatConfig, save_config
-        from dogcat.storage import NamespaceCounts, get_namespaces
+        from dogcat.storage import get_namespaces
 
         save_config(
             str(temp_dogcats_dir),
@@ -3024,17 +2979,15 @@ class TestIsEmpty:
         storage_path = temp_dogcats_dir / "issues.jsonl"
         storage = JSONLStorage(str(storage_path), create_dir=True)
 
-        result = get_namespaces(
-            storage, dogcats_dir=str(temp_dogcats_dir), include_inbox=False
-        )
-        assert result == {"pinned-ns": NamespaceCounts()}
+        result = get_namespaces(storage, dogcats_dir=str(temp_dogcats_dir))
+        assert result == {"pinned-ns": 0}
 
     def test_pinned_namespace_with_existing_issues(
         self, temp_dogcats_dir: Path
     ) -> None:
         """Pinned namespace that also has issues shows correct counts."""
         from dogcat.config import DogcatConfig, save_config
-        from dogcat.storage import NamespaceCounts, get_namespaces
+        from dogcat.storage import get_namespaces
 
         save_config(
             str(temp_dogcats_dir),
@@ -3044,10 +2997,8 @@ class TestIsEmpty:
         storage = JSONLStorage(str(storage_path), create_dir=True)
         storage.create(Issue(id="a1", title="A1", namespace="ns-a"))
 
-        result = get_namespaces(
-            storage, dogcats_dir=str(temp_dogcats_dir), include_inbox=False
-        )
-        assert result == {"ns-a": NamespaceCounts(issues=1)}
+        result = get_namespaces(storage, dogcats_dir=str(temp_dogcats_dir))
+        assert result == {"ns-a": 1}
 
 
 class TestCreateIssueFactory:
@@ -3416,7 +3367,7 @@ UNKNOWN_LINE = b'{"record_type":"attachment","id":"u1","payload":"from the futur
 
 def _unknown_lines(path: Path) -> list[bytes]:
     """Return the raw lines of the store that have an unmodelled record_type."""
-    known = {b'"issue"', b'"dependency"', b'"link"', b'"event"', b'"proposal"'}
+    known = {b'"issue"', b'"dependency"', b'"link"', b'"event"'}
     out: list[bytes] = []
     for raw in path.read_bytes().splitlines():
         if not raw.strip():

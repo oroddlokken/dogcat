@@ -139,30 +139,6 @@ class TestFailedCreateEmitsNoEvent:
 
         assert event_log.read() == []
 
-    def test_inbox_duplicate_id_does_not_emit_second_event(
-        self,
-        temp_dogcats_dir: Path,
-    ) -> None:
-        """InboxStorage parity: duplicate proposal id raises cleanly.
-
-        The inbox event log must not record a ``created`` event for a
-        proposal that never persisted. (dogcat-5j73)
-        """
-        from dogcat.event_log import InboxEventLog
-        from dogcat.inbox import InboxStorage
-        from dogcat.models import Proposal
-
-        inbox = InboxStorage(dogcats_dir=str(temp_dogcats_dir), create_dir=True)
-        log = InboxEventLog(temp_dogcats_dir)
-
-        inbox.create(Proposal(id="abcd", title="first", namespace="t"))
-        assert len(log.read()) == 1
-
-        with pytest.raises(ValueError, match="already exists"):
-            inbox.create(Proposal(id="abcd", title="second", namespace="t"))
-
-        assert len(log.read()) == 1
-
 
 class TestUpdateEmitsEvent:
     """Tests for update emits event."""

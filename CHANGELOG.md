@@ -21,6 +21,7 @@
 
 - **`dcat inbox` and `dcat propose` are gone, with every inbox option and count in other commands.** `--include-inbox` on `list` and `ready`, and `--include-inbox/--no-inbox` on `history` and `export`, are now unknown options, and `inbox_remote` is no longer a known config key. `--json` output loses these keys: `proposals` in `export`; `inbox_pruned`, `inbox_count` and `inbox_ids` in `prune`; `inbox_total` and `inbox_by_status` in `status`; `inbox_statuses` in `info`; `inbox` in `namespaces` and `repair-jsonl`; `inbox_archived` in `archive`; `proposals_renamed` in `rename-namespace`; and the `inbox_jsonl` and `inbox_data_integrity` checks in `doctor`. dcat does not change or delete an existing `inbox.jsonl`, its archives or an `inbox_remote` value; `dcat doctor` prints a note that the file can be deleted. `dcat prime --inbox` is still accepted and does nothing, so existing hooks keep working (closes dogcat-5wsn).
 - **`dcat web` and `dcat web propose` are gone.** The propose form was the only web page in dogcat. `allow_creating_namespaces` is no longer a known config key, but dcat keeps an existing value in the file. `pip install dogcat[web]` still works and installs packages that dcat does not use (closes dogcat-2fw9).
+- **`dcat stream` no longer prints `proposal_created`, `proposal_updated`, `proposal_closed` and `proposal_deleted` events.** It watches `issues.jsonl` only. In a leftover `inbox.jsonl`, the merge driver now keeps both versions of a proposal that two branches changed, instead of choosing one (closes dogcat-68p7).
 
 ### Fixed
 
@@ -37,6 +38,10 @@
 - **The `dcat tui` list now matches its search, selection and the store.** A save or delete showed every issue while the search box kept its query, refresh moved the highlight away from the issue shown, issues closed elsewhere stayed listed until `r`, a refresh during a `git checkout` left the list with an empty store, and keys pressed during a refresh were handled with a half-loaded store. Rebuilds now keep the active search and selection, saves re-read the store, a failed reload keeps the previous data, keys keep working during refresh, retyping a blocker by its partial id no longer removes it, and a save that fails partway says what was written (closes dogcat-2ag1).
 
 ### Development
+
+- **`InboxStorage`, `Proposal`, `ProposalStatus`, `InboxEventLog` and `InboxStreamEmitter` are gone.** `get_namespaces()` has no `include_inbox` parameter and returns the number of issues per namespace as an `int` instead of a `NamespaceCounts` (closes dogcat-68p7).
+
+- **`just vulture` passes again, so a new finding makes it fail.** The recipe skips functions that a decorator registers with Typer, pytest or Textual, `vulture_whitelist.py` lists the other names that frameworks use, and the unused code it found is removed (closes dogcat-2oly).
 
 - **`generate_comment_id()` and `IDGenerator.generate_comment_id()` are gone.** Nothing called them; comment ids come from `next_comment_id()`.
 

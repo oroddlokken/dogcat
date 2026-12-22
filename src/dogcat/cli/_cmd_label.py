@@ -168,9 +168,7 @@ def register(app: typer.Typer) -> None:
 
             storage = get_storage(dogcats_dir)
             actual_dogcats_dir = str(storage.dogcats_dir)
-            ns_counts = get_namespaces(
-                storage, dogcats_dir=actual_dogcats_dir, include_inbox=False
-            )
+            ns_counts = get_namespaces(storage, dogcats_dir=actual_dogcats_dir)
 
             # Determine annotations
             primary = get_namespace(actual_dogcats_dir)
@@ -208,18 +206,18 @@ def register(app: typer.Typer) -> None:
                 result = [
                     {
                         "namespace": ns,
-                        "issues": counts.issues,
-                        "count": counts.total,
+                        "issues": count,
+                        "count": count,
                         "visibility": _annotation(ns) or "visible",
                     }
-                    for ns, counts in sorted(ns_counts.items())
+                    for ns, count in sorted(ns_counts.items())
                 ]
                 typer.echo(orjson.dumps(result).decode())
             elif ns_counts:
-                for ns, counts in sorted(ns_counts.items()):
+                for ns, count in sorted(ns_counts.items()):
                     ann = _annotation(ns)
                     suffix = f" ({ann})" if ann else ""
-                    typer.echo(f"  {ns} ({counts.issues} issues){suffix}")
+                    typer.echo(f"  {ns} ({count} issues){suffix}")
             else:
                 typer.echo("No namespaces found")
 

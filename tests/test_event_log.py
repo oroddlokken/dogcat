@@ -137,7 +137,7 @@ class TestEventLogAppendAndRead:
     ) -> None:
         """Append prepends a newline when the file's last byte isn't one.
 
-        A prior truncated write can leave issues.jsonl / inbox.jsonl
+        A prior truncated write can leave issues.jsonl
         without a trailing newline. ``append`` routes through
         ``append_jsonl_payload`` so the new event starts on its own line
         instead of concatenating onto the malformed last line as one malformed
@@ -361,18 +361,6 @@ class TestReadScan:
     window a ``limit`` can reach, so these pin the cases where the raw
     match and a full parse could disagree.
     """
-
-    @staticmethod
-    def _append_events(event_log: EventLog, issue_id: str, count: int) -> None:
-        """Append ``count`` events for ``issue_id`` with ascending timestamps."""
-        for i in range(count):
-            event_log.append(
-                EventRecord(
-                    event_type="updated",
-                    issue_id=issue_id,
-                    timestamp=f"2026-02-{10 + i:02d}T10:00:00+01:00",
-                ),
-            )
 
     def test_limit_returns_newest_events_not_oldest(self, event_log: EventLog) -> None:
         """With more events than the limit, the newest are returned.

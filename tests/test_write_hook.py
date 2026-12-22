@@ -17,7 +17,6 @@ from typer.testing import CliRunner
 from dogcat import write_hook
 from dogcat.cli import app
 from dogcat.global_config import get_global_config_path, load_global_config
-from dogcat.inbox import InboxStorage
 from dogcat.storage import JSONLStorage
 from dogcat.write_hook import WriteHookRejectedError
 
@@ -199,26 +198,6 @@ class TestFailsClosed:
         _set_hook(shlex.join([sys.executable, "-c", "import time; time.sleep(5)"]))
         with pytest.raises(WriteHookRejectedError, match="timed out"):
             storage.create_issue(namespace="test", title="t")
-
-
-class TestInboxStore:
-    """The hook in front of inbox.jsonl."""
-
-    def test_rejected_proposal_writes_nothing(
-        self, temp_dogcats_dir: Path, hook_log: Path
-    ) -> None:
-        """Writes to inbox.jsonl are vetted too."""
-        inbox = InboxStorage(dogcats_dir=str(temp_dogcats_dir))
-        inbox.create_proposal(title="fine")
-        before = inbox.path.read_bytes()
-
-        with pytest.raises(WriteHookRejectedError):
-            inbox.create_proposal(title="leak", description="FORBIDDEN")
-
-        assert inbox.path.read_bytes() == before
-        assert [p.title for p in inbox.list()] == ["fine"]
-        target = hook_log.read_text().split("\t", 1)[0]
-        assert target == str(inbox.path)
 
 
 class TestCli:
@@ -528,17 +507,11 @@ def test_rejected_first_writes_then_clean(
 ) -> None:
     """A rejected first write creates no file, and a later clean write works."""
     store = JSONLStorage(str(temp_dogcats_dir / "issues.jsonl"), create_dir=True)
-    inbox = InboxStorage(dogcats_dir=str(temp_dogcats_dir))
     with pytest.raises(WriteHookRejectedError):
         store.create_issue(namespace="test", title="FORBIDDEN")
-    with pytest.raises(WriteHookRejectedError):
-        inbox.create_proposal(title="FORBIDDEN")
     assert not store.path.exists()
-    assert not inbox.path.exists()
     store.create_issue(namespace="test", title="clean")
-    inbox.create_proposal(title="clean")
     assert b"FORBIDDEN" not in store.path.read_bytes()
-    assert b"FORBIDDEN" not in inbox.path.read_bytes()
     assert hook_log.exists()
 
 
@@ -568,20 +541,6 @@ def test_namespace_preflight_rolls_back_and_checks_once(
     assert hook_log.read_text().count(str(storage.path) + "\t") == 1
 
 
-def test_inbox_namespace_rejection_restores_memory(
-    temp_dogcats_dir: Path, hook_log: Path
-) -> None:
-    """A refused inbox namespace rename leaves file and memory unchanged."""
-    inbox = InboxStorage(dogcats_dir=str(temp_dogcats_dir))
-    proposal = inbox.create_proposal(title="clean", namespace="test")
-    before = inbox.path.read_bytes()
-    with pytest.raises(WriteHookRejectedError):
-        inbox.rename_namespace("test", "FORBIDDEN")
-    assert inbox.path.read_bytes() == before
-    assert inbox.get(proposal.full_id) is not None
-    assert hook_log.exists()
-
-
 def test_bulk_namespace_preflight(storage: JSONLStorage, hook_log: Path) -> None:
     """`rename_namespace` validates every changed record and event in one run."""
     first = storage.create_issue(namespace="test", title="first")
@@ -608,19 +567,6 @@ def test_bulk_namespace_preflight(storage: JSONLStorage, hook_log: Path) -> None
         issue.full_id for issue in renamed
     }
     assert hook_log.read_text().count(str(storage.path) + "\t") == 1
-
-
-def test_inbox_batch_rejection(temp_dogcats_dir: Path, hook_log: Path) -> None:
-    """A refused inbox batch writes nothing and empties memory."""
-    inbox = InboxStorage(dogcats_dir=str(temp_dogcats_dir))
-    with pytest.raises(WriteHookRejectedError), inbox.batch():  # noqa: PT012
-        inbox.create_proposal(title="clean")
-        inbox.create_proposal(title="FORBIDDEN")
-    assert not inbox.path.exists()
-    assert inbox.list() == []
-    inbox.create_proposal(title="later")
-    assert b"FORBIDDEN" not in inbox.path.read_bytes()
-    assert hook_log.exists()
 
 
 def test_acceptance_policy_example(storage: JSONLStorage) -> None:

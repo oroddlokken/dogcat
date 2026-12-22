@@ -1,6 +1,6 @@
 """Direct tests for the atomic JSONL primitives in ``dogcat._jsonl_io``.
 
-Every storage/inbox write uses these primitives. The failure paths are
+Every storage write uses these primitives. The failure paths are
 the interesting part: tempfile cleanup on writer error, RuntimeError
 wrapping on rename failure, the trailing-newline guard for ``append``,
 and the (currently non-atomic) two-step ``split_and_rewrite_jsonl``

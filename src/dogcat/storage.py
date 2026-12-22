@@ -360,8 +360,7 @@ class JSONLStorage(EventEmitterMixin):
         link_map: dict[tuple[str, str, str], Link] = {}
         line_count = 0
         # Collect successfully-parsed records so the shared schema helper can
-        # warn (once) if any was written by a newer tool. Same approach as
-        # InboxStorage._load — one implementation of the check for both stores.
+        # warn (once) if any was written by a newer tool.
         parsed_records: list[dict[str, Any]] = []
 
         try:
@@ -769,7 +768,7 @@ class JSONLStorage(EventEmitterMixin):
         return self._default_branch_cache
 
     # _build_event_record / _append_with_event are defined in EventEmitterMixin
-    # (dogcat._events), shared with InboxStorage.
+    # (dogcat._events).
 
     def _tracked_changes(
         self,
@@ -2190,65 +2189,32 @@ class JSONLStorage(EventEmitterMixin):
         return tombstone_ids
 
 
-@dataclasses.dataclass
-class NamespaceCounts:
-    """Counts for a single namespace."""
-
-    issues: int = 0
-    inbox: int = 0
-
-    @property
-    def total(self) -> int:
-        """Total items across issues and inbox."""
-        return self.issues + self.inbox
-
-
 def get_namespaces(
     storage: JSONLStorage,
     *,
     dogcats_dir: str | Path | None = None,
-    include_inbox: bool = True,
-) -> dict[str, NamespaceCounts]:
-    """Get namespace counts from issues and optionally inbox proposals.
+) -> dict[str, int]:
+    """Get the number of issues in each namespace, without deleted issues.
 
     Namespaces listed in the ``pinned_namespaces`` config key are always
-    included, even when they contain no issues or proposals.
+    included, even when they contain no issues.
 
     Args:
         storage: Issue storage instance.
-        dogcats_dir: Path to .dogcats directory (needed for inbox).
+        dogcats_dir: Path to .dogcats directory, for the config.
                      Defaults to storage.dogcats_dir.
-        include_inbox: Whether to include inbox proposals in counts.
 
     Returns:
         Dictionary mapping namespace names to counts.
     """
-    ns_counts: dict[str, NamespaceCounts] = {}
+    ns_counts: dict[str, int] = {}
     # Namespace counts need two fields per record, so they read the raw dicts rather
     # than running dict_to_issue on the whole store — this runs per Tab press on the
     # namespace completer (dogcat-4qif).
     for fields in storage._issues.iter_completion_fields():
         if fields.status == Status.TOMBSTONE.value:
             continue
-        counts = ns_counts.setdefault(fields.namespace, NamespaceCounts())
-        counts.issues += 1
-
-    if include_inbox:
-        try:
-            from dogcat.inbox import InboxStorage
-
-            resolved_dir = str(dogcats_dir) if dogcats_dir else str(storage.dogcats_dir)
-            inbox = InboxStorage(dogcats_dir=resolved_dir)
-            for p in inbox.list(include_tombstones=False):
-                counts = ns_counts.setdefault(p.namespace, NamespaceCounts())
-                counts.inbox += 1
-        except (OSError, ValueError, RuntimeError):
-            # A corrupt/unreadable inbox.jsonl drop its namespaces from
-            # the counts without a log line.
-            logging.getLogger(__name__).warning(
-                "Failed to load inbox proposals for namespace counts",
-                exc_info=True,
-            )
+        ns_counts[fields.namespace] = ns_counts.get(fields.namespace, 0) + 1
 
     # Include pinned namespaces from config (always present even if empty)
     try:
@@ -2258,7 +2224,7 @@ def get_namespaces(
         config = load_config(resolved_dir)
         pinned: list[str] = config.pinned_namespaces or []
         for ns in pinned:
-            ns_counts.setdefault(ns, NamespaceCounts())
+            ns_counts.setdefault(ns, 0)
     except (OSError, ValueError):
         # A corrupt config.toml must not drop pinned namespaces from the counts without
         # a message — log a warning.

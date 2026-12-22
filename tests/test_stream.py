@@ -8,12 +8,10 @@ from typing import Any
 import orjson
 import pytest
 
-from dogcat.inbox import InboxStorage
-from dogcat.models import Issue, Proposal, Status, issue_to_dict
+from dogcat.models import Issue, Status, issue_to_dict
 from dogcat.storage import JSONLStorage
 from dogcat.stream import (
     FieldChange,
-    InboxStreamEmitter,
     StreamEmitter,
     StreamEvent,
     StreamWatcher,
@@ -478,122 +476,6 @@ class TestStreamEmitterIncrementalParsing:
         assert event_types == {"created"}
 
 
-class TestInboxStreamEmitter:
-    """Test InboxStreamEmitter change detection for proposals."""
-
-    def test_emitter_initialization(self, temp_dogcats_dir: Path) -> None:
-        """Test initializing inbox emitter."""
-        inbox_path = temp_dogcats_dir / "inbox.jsonl"
-        emitter = InboxStreamEmitter(str(inbox_path))
-        assert emitter.inbox_path == inbox_path
-
-    def test_detect_proposal_create(self, temp_dogcats_dir: Path) -> None:
-        """Test detecting proposal creation."""
-        inbox = InboxStorage(dogcats_dir=str(temp_dogcats_dir))
-
-        inbox_path = temp_dogcats_dir / "inbox.jsonl"
-        captured: list[StreamEvent] = []
-        emitter = InboxStreamEmitter(
-            str(inbox_path),
-            on_event=captured.append,
-        )
-
-        # Create a proposal
-        proposal = Proposal(id="test1", title="Test proposal")
-        inbox.create(proposal)
-
-        emitter._handle_file_change()
-
-        assert len(captured) == 1
-        assert captured[0].event_type == "proposal_created"
-        assert "dc-inbox-test1" in captured[0].issue_id
-
-    def test_detect_proposal_close(self, temp_dogcats_dir: Path) -> None:
-        """Test detecting proposal close."""
-        inbox = InboxStorage(dogcats_dir=str(temp_dogcats_dir))
-
-        proposal = Proposal(id="test1", title="Close me")
-        inbox.create(proposal)
-
-        inbox_path = temp_dogcats_dir / "inbox.jsonl"
-        captured: list[StreamEvent] = []
-        emitter = InboxStreamEmitter(
-            str(inbox_path),
-            on_event=captured.append,
-        )
-
-        # Close the proposal
-        inbox.close("dc-inbox-test1", reason="Done")
-
-        emitter._handle_file_change()
-
-        assert len(captured) == 1
-        assert captured[0].event_type == "proposal_closed"
-        assert "status" in captured[0].changes
-
-    def test_detect_proposal_delete(self, temp_dogcats_dir: Path) -> None:
-        """Test detecting proposal deletion (tombstone)."""
-        inbox = InboxStorage(dogcats_dir=str(temp_dogcats_dir))
-
-        proposal = Proposal(id="test1", title="Delete me")
-        inbox.create(proposal)
-
-        inbox_path = temp_dogcats_dir / "inbox.jsonl"
-        captured: list[StreamEvent] = []
-        emitter = InboxStreamEmitter(
-            str(inbox_path),
-            on_event=captured.append,
-        )
-
-        inbox.delete("dc-inbox-test1")
-
-        emitter._handle_file_change()
-
-        assert len(captured) == 1
-        assert captured[0].event_type == "proposal_deleted"
-
-    def test_no_events_when_unchanged(self, temp_dogcats_dir: Path) -> None:
-        """Test no events emitted when inbox hasn't changed."""
-        inbox = InboxStorage(dogcats_dir=str(temp_dogcats_dir))
-        proposal = Proposal(id="test1", title="Static")
-        inbox.create(proposal)
-
-        inbox_path = temp_dogcats_dir / "inbox.jsonl"
-        captured: list[StreamEvent] = []
-        emitter = InboxStreamEmitter(
-            str(inbox_path),
-            on_event=captured.append,
-        )
-
-        emitter._handle_file_change()
-
-        assert len(captured) == 0
-
-    def test_incremental_parse_on_append(self, temp_dogcats_dir: Path) -> None:
-        """Test that appending to inbox triggers incremental parse."""
-        inbox = InboxStorage(dogcats_dir=str(temp_dogcats_dir))
-        proposal = Proposal(id="test1", title="First")
-        inbox.create(proposal)
-
-        inbox_path = temp_dogcats_dir / "inbox.jsonl"
-        captured: list[StreamEvent] = []
-        emitter = InboxStreamEmitter(
-            str(inbox_path),
-            on_event=captured.append,
-        )
-        initial_pos = emitter._file_position
-
-        # Add second proposal
-        proposal2 = Proposal(id="test2", title="Second")
-        inbox.create(proposal2)
-
-        emitter._handle_file_change()
-
-        assert emitter._file_position > initial_pos
-        assert len(captured) == 1
-        assert captured[0].event_type == "proposal_created"
-
-
 class TestIncrementalDiffScope:
     """dogcat-3h90: the incremental path diffs only the touched records.
 
@@ -700,41 +582,6 @@ class TestIncrementalDiffScope:
             ("dc-issue-1", "updated"),
             ("dc-issue-3", "created"),
         ]
-
-    def test_inbox_diff_scope_is_changed_proposals(
-        self,
-        temp_dogcats_dir: Path,
-    ) -> None:
-        """The inbox emitter narrows the same way as the issue emitter."""
-        inbox = InboxStorage(dogcats_dir=str(temp_dogcats_dir))
-        for n in range(4):
-            inbox.create(Proposal(id=f"test{n}", title=f"Proposal {n}"))
-
-        inbox_path = temp_dogcats_dir / "inbox.jsonl"
-        captured: list[StreamEvent] = []
-        emitter = InboxStreamEmitter(str(inbox_path), on_event=captured.append)
-        assert len(emitter.current_state) == 4
-
-        sizes: list[tuple[int, int]] = []
-        original = emitter._compute_diff
-
-        def spy(
-            old_state: dict[str, Any],
-            new_state: dict[str, Any],
-        ) -> list[StreamEvent]:
-            sizes.append((len(old_state), len(new_state)))
-            return original(old_state, new_state)
-
-        emitter._compute_diff = spy  # type: ignore[method-assign]
-
-        inbox.close("dc-inbox-test2", reason="Done")
-        emitter._handle_file_change()
-
-        assert sizes == [(1, 1)]
-        assert len(captured) == 1
-        assert captured[0].event_type == "proposal_closed"
-        assert captured[0].issue_id == "dc-inbox-test2"
-        assert len(emitter.current_state) == 4
 
 
 class TestEmissionOrder:
@@ -870,28 +717,6 @@ class TestEmissionOrder:
 
         assert [e.issue_id for e in captured] == ["dc-issue-2", "dc-issue-1"]
 
-    def test_inbox_emission_order_matches_state_order(
-        self,
-        temp_dogcats_dir: Path,
-    ) -> None:
-        """The inbox emitter orders proposals the same way."""
-        inbox = InboxStorage(dogcats_dir=str(temp_dogcats_dir))
-        inbox.create(Proposal(id="test1", title="One"))
-        inbox.create(Proposal(id="test2", title="Two"))
-
-        inbox_path = temp_dogcats_dir / "inbox.jsonl"
-        captured: list[StreamEvent] = []
-        emitter = InboxStreamEmitter(str(inbox_path), on_event=captured.append)
-
-        inbox.create(Proposal(id="test9", title="Nine"))
-        inbox.close("dc-inbox-test1", reason="Done")
-        emitter._handle_file_change()
-
-        assert [(e.issue_id, e.event_type) for e in captured] == [
-            ("dc-inbox-test1", "proposal_closed"),
-            ("dc-inbox-test9", "proposal_created"),
-        ]
-
 
 class TestFullReloadAfterCompaction:
     """dogcat-3h90 guard: compaction still gets a whole-store diff.
@@ -984,8 +809,7 @@ class TestFullReloadAfterCompaction:
 class TestStreamEmitterPathFiltering:
     """Regression tests for dogcat-55zt: watchdog dispatch paths.
 
-    StreamEmitter.on_modified, on_moved, and the InboxStreamEmitter
-    counterparts were never directly exercised — tests called
+    StreamEmitter.on_modified and on_moved were never directly exercised — tests called
     _handle_file_change instead, so the path-suffix check (e.g. a typo
     like endswith('issue.jsonl') instead of 'issues.jsonl') would not
     have been caught.
@@ -1048,36 +872,6 @@ class TestStreamEmitterPathFiltering:
         )
         emitter.on_moved(evt)
         assert called == [True]
-
-    def test_inbox_on_modified_triggers_for_inbox_jsonl(
-        self, temp_dogcats_dir: Path
-    ) -> None:
-        """InboxStreamEmitter.on_modified responds to inbox.jsonl events."""
-        from watchdog.events import FileModifiedEvent
-
-        inbox_path = temp_dogcats_dir / "inbox.jsonl"
-        emitter = InboxStreamEmitter(str(inbox_path))
-        called: list[bool] = []
-        emitter._handle_file_change = lambda: called.append(True)  # type: ignore[method-assign]
-        emitter.on_modified(FileModifiedEvent(str(inbox_path)))
-        assert called == [True]
-
-    def test_inbox_on_modified_ignores_issues_jsonl(
-        self, temp_dogcats_dir: Path
-    ) -> None:
-        """InboxStreamEmitter must NOT fire for issues.jsonl events.
-
-        The two emitters are scheduled on the same directory; without the
-        path filter they'd dispatch on each other's writes and double-fire.
-        """
-        from watchdog.events import FileModifiedEvent
-
-        inbox_path = temp_dogcats_dir / "inbox.jsonl"
-        emitter = InboxStreamEmitter(str(inbox_path))
-        called: list[bool] = []
-        emitter._handle_file_change = lambda: called.append(True)  # type: ignore[method-assign]
-        emitter.on_modified(FileModifiedEvent(str(temp_dogcats_dir / "issues.jsonl")))
-        assert called == []
 
 
 class TestStreamWatcherObserverIntegration:

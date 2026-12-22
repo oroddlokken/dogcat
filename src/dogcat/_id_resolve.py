@@ -1,17 +1,14 @@
-"""Shared partial-ID resolution for issues and proposals.
+"""Partial-ID resolution for issues.
 
-Both :class:`dogcat.storage.JSONLStorage` and :class:`dogcat.inbox.InboxStorage`
-need to map a partial id (e.g. ``"3hup"`` or ``"dogcat-inbox-4kzj"``) to a full
-id from a known set. The algorithm is identical:
+:class:`dogcat.storage.JSONLStorage` maps a partial id (e.g. ``"3hup"`` or
+``"my-project-4kzj"``) to a full id from a known set:
 
 1. an exact match is returned,
 2. then any id whose suffix or hash-segment matches the input,
 3. >1 match raises with a unified ambiguity message.
 
-Uses :py:meth:`str.rsplit` so multi-segment full ids like
-``"dogcat-inbox-X"`` resolve correctly. (The inbox always had ``rsplit`` and
-storage had ``split`` — they would diverge for any namespace containing a
-hyphen. This helper picks the safe variant for both.)
+Uses :py:meth:`str.rsplit` so full ids whose namespace contains a hyphen, like
+``"my-project-X"``, resolve correctly.
 """
 
 from __future__ import annotations
@@ -46,8 +43,7 @@ def resolve_partial_id(
         partial_id: Full or partial id (the hash or its last characters). Trailing
             punctuation is stripped — see :data:`TRAILING_PUNCTUATION`.
         ids: All candidate full ids.
-        kind: Plural noun used in the ambiguity error (e.g. ``"issues"``,
-            ``"proposals"``).
+        kind: Plural noun used in the ambiguity error (e.g. ``"issues"``).
 
     Returns:
         The full id, or ``None`` if no match.
@@ -60,12 +56,12 @@ def resolve_partial_id(
     if not partial_id or not partial_id.strip():
         return None
 
-    # Callers pass a whole store's key view (``LazyIssueMap``, the inbox's
-    # proposal dict), and internal references are almost always full ids, so
-    # copying every key into a set before the exact-match test made each
-    # resolve O(n). Sets and mappings answer membership in O(1) and re-iterate
-    # for the fallback scan; anything else may be a one-shot iterator, which
-    # the membership test would consume, so it still gets copied.
+    # Callers pass a whole store's key view (``LazyIssueMap``), and internal
+    # references are almost always full ids, so copying every key into a set
+    # before the exact-match test made each resolve O(n). Sets and mappings answer
+    # membership in O(1) and re-iterate for the fallback scan; anything else may be a
+    # one-shot iterator, which the membership test would consume, so it still gets
+    # copied.
     candidates: Iterable[str] = (
         cast("Iterable[str]", ids)
         if isinstance(ids, (AbstractSet, Mapping))

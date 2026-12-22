@@ -36,16 +36,6 @@ suite (``tests/test_merge.py``, ``tests/test_merge_driver.py``).
   never resurrect. Across ranks the record with the higher status rank is always kept,
   regardless of ``updated_at``.
 
-**Proposals** (LWW by status finality, then ``updated_at``)
-
-- Status order: ``open < closed < tombstone``. Once a proposal reaches
-  a more final state on either side, it stays there after merge.
-  Concurrent edits cannot revert a closure or a tombstone.
-- Within the same status rank, falls back to ``updated_at`` (then
-  ``created_at`` for legacy records that pre-date ``updated_at``).
-- *Monotonic in status finality*: tombstone is absorbing — it cannot
-  be undone by a concurrent edit on either branch.
-
 **Dependencies and Links** (proper three-way merge)
 
 The base set is the common ancestor; ours and theirs each have an
@@ -96,6 +86,9 @@ depend on argument order.
   an edit of a record type it does not understand from a delete of it, and
   keeping a stale copy is recoverable where dropping the only copy is
   not (dogcat-68ij).
+- The ``proposal`` records of a leftover ``inbox.jsonl`` merge by this rule too:
+  releases up to 0.14 wrote them, and git still runs this driver on the file.
+  ``classify_record`` logs no warning for them.
 - The cost of that choice: if one side edits an unknown record, both the
   pre-edit and post-edit copies survive the merge. The tool that defines the record type
   has to reconcile them.
@@ -105,15 +98,15 @@ depend on argument order.
 - *No data loss for additive edits*: any ``add``/``create`` present on
   exactly one side and not in base survives the merge.
 - *A delete is kept when the other side did not change the record*: a delete (issue
-  tombstone, ``op=remove`` for deps/links, status rank increase for proposals) is
-  preserved even if the other side has no record of a change.
+  tombstone, ``op=remove`` for deps/links) is preserved even if the other side has no
+  record of a change.
 - *The order of lines matters only within base*: for deps/links, the last record for a
   key is used only among records *both* sides observed; truly concurrent adds and
   deletes resolve via the three-way comparison above, not by timestamp.
 
 **Scope notes**
 
-- Issue/proposal merge is whole-record LWW: concurrent edits to
+- Issue merge is whole-record LWW: concurrent edits to
   *different* fields of one record keep only the newer-``updated_at``
   side and drop the other. Per-field merging is out of scope (it would need per-field
   timestamps or event-log-derived state); ``dcat doctor --post-merge`` reports the
@@ -363,21 +356,6 @@ def _issue_full_id(record: dict[str, Any]) -> str:
     return f"{ns}-{hash_id}"
 
 
-def _proposal_full_id(record: dict[str, Any]) -> str:
-    """Extract the full proposal ID from a proposal record."""
-    ns = record.get("namespace", DEFAULT_NAMESPACE)
-    hash_id = record.get("id", "")
-    return f"{ns}-inbox-{hash_id}"
-
-
-# Proposal statuses ordered by finality (higher = more final).
-_PROPOSAL_STATUS_RANK: dict[str, int] = {
-    "open": 0,
-    "closed": 1,
-    "tombstone": 2,
-}
-
-
 # Issue statuses ordered by status rank. tombstone is final because a deletion
 # must never be reverted by a concurrent edit on a feature branch. closed is "final-ish"
 # — branches can still reopen, but a concurrent edit that left the issue OPEN should not
@@ -434,7 +412,7 @@ def _event_key(record: dict[str, Any]) -> tuple[str, str, str, str, str]:
     )
 
 
-_MERGE_KINDS = ("issue", "proposal", "dependency", "link", "event", "unknown")
+_MERGE_KINDS = ("issue", "dependency", "link", "event", "unknown")
 
 
 def _bucket_by_kind(records: list[dict[str, Any]]) -> dict[str, list[dict[str, Any]]]:
@@ -442,7 +420,7 @@ def _bucket_by_kind(records: list[dict[str, Any]]) -> dict[str, list[dict[str, A
 
     Each merger below consumes its own bucket, so a record is classified
     once per merge instead of once per merger. Input order is preserved
-    within a bucket, which is what keeps issue and proposal LWW resolving
+    within a bucket, which is what keeps issue LWW resolving
     the same way it did when every merger rescanned the full list.
 
     A record type outside :data:`_MERGE_KINDS` gets a bucket nothing reads, so a record
@@ -536,10 +514,7 @@ def _merge_issues_lww(
         fid = _issue_full_id(record)
         # The 1 is the rank of "open" here: an unrecognised status — a Status.UNKNOWN
         # sentinel from a newer dcat — merges as active, so it never overrides a close
-        # or tombstone and is never replaced by a draft. _merge_proposals uses 0 for the
-        # same rule; the literals differ only because that table has no draft tier below
-        # open, not because the two record types are treated differently. Keep them
-        # tied to their own "open".
+        # or tombstone and is never replaced by a draft.
         new_rank = _ISSUE_STATUS_RANK.get(record.get("status", "open"), 1)
         existing = issues.get(fid)
         if existing is None:
@@ -558,49 +533,6 @@ def _merge_issues_lww(
                 issues[fid] = record
                 best_so_far[fid] = (new_rank, new_ts)
     return issues
-
-
-def _merge_proposals(
-    records: Iterable[dict[str, Any]],
-    tie_break: Callable[[dict[str, Any]], bytes],
-) -> dict[str, dict[str, Any]]:
-    """Merge proposals by status finality, then ``updated_at`` / ``created_at``.
-
-    Ranks come from :data:`_PROPOSAL_STATUS_RANK`; the module docstring has
-    the finality argument. The ``created_at`` fallback covers legacy records
-    written before proposals had ``updated_at``. ``held`` caches the
-    kept record's rank and parsed timestamp, as in :func:`_merge_issues_lww`.
-    """
-
-    def _stamp(record: dict[str, Any]) -> datetime:
-        return _parse_iso_ts(record.get("updated_at", record.get("created_at", "")))
-
-    proposals: dict[str, dict[str, Any]] = {}
-    held: dict[str, tuple[int, datetime]] = {}
-    for record in records:
-        fid = _proposal_full_id(record)
-        # 0 is the rank of "open" in _PROPOSAL_STATUS_RANK — same
-        # unknown-merges-as-open rule as _merge_issues_lww, which spells it 1
-        # because its table starts at draft. Normalising the two literals to
-        # match would change which record is kept.
-        new_rank = _PROPOSAL_STATUS_RANK.get(record.get("status", "open"), 0)
-        existing = proposals.get(fid)
-        if existing is None:
-            proposals[fid] = record
-            held[fid] = (new_rank, _stamp(record))
-            continue
-        old_rank, old_ts = held[fid]
-        if new_rank > old_rank:
-            proposals[fid] = record
-            held[fid] = (new_rank, _stamp(record))
-        elif new_rank == old_rank:
-            new_ts = _stamp(record)
-            if new_ts > old_ts or (
-                new_ts == old_ts and tie_break(record) > tie_break(existing)
-            ):
-                proposals[fid] = record
-                held[fid] = (new_rank, new_ts)
-    return proposals
 
 
 def _merge_events(
@@ -765,7 +697,6 @@ def merge_jsonl(
 
     - Issues: union by full_id; the record with the higher status rank, then the later
     ``updated_at``, is kept.
-    - Proposals: union by full_id, the higher status rank, then the latest timestamp.
     - Events: union (deduplicated by identity tuple).
     - Dependencies & Links: proper three-way merge using base records.
       A deletion by either side (present in base, absent from that side)
@@ -775,13 +706,13 @@ def merge_jsonl(
 
     Returns:
         The merged records, assembled in compaction order: issues,
-        proposals, dependencies, links, events sorted by absolute
+        dependencies, links, events sorted by absolute
         timestamp, then records of unrecognised record types sorted by canonical
         serialization. This list *is* the file content — both callers
         (``dcat git merge-driver`` and ``dcat git rebase``) write it over
         the target verbatim.
 
-        A record the five known record types do not cover — most plausibly a
+        A record the four known record types do not cover — most plausibly a
         ``record_type`` written by a newer dcat — survives verbatim
         rather than being dropped. Because the callers overwrite the
         file, dropping it here would erase it from the store rather than
@@ -795,7 +726,6 @@ def merge_jsonl(
     tie_break = _TieBreakCache()
 
     issues = _merge_issues_lww(chain(ours["issue"], theirs["issue"]), tie_break)
-    proposals = _merge_proposals(chain(ours["proposal"], theirs["proposal"]), tie_break)
     events = _merge_events(chain(ours["event"], theirs["event"]))
     merged_deps = _merge_three_way(
         base["dependency"],
@@ -812,12 +742,11 @@ def merge_jsonl(
         key_fn=_link_key,
     )
 
-    # Assemble: issues, proposals, deps, links, events (matches compaction order),
+    # Assemble: issues, deps, links, events (matches compaction order),
     # then unknown record types. Events are sorted by absolute time so cross-timezone
     # records come out in the right order.
     result: list[dict[str, Any]] = []
     result.extend(issues.values())
-    result.extend(proposals.values())
     result.extend(merged_deps.values())
     result.extend(merged_links.values())
     result.extend(

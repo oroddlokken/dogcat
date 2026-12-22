@@ -270,7 +270,7 @@ class IDGenerator:
         to proactively prevent collisions as the store grows.
 
         Args:
-            title: Item title (issue or proposal)
+            title: Issue title
             timestamp: Timestamp for creation
             namespace: Namespace for collision checking
                 (defaults to instance namespace)
@@ -330,9 +330,8 @@ class IDGenerator:
         self.existing_ids.add(full_id)
         return candidate_hash
 
-    # Aliases for domain-specific clarity
+    # Alias for domain-specific clarity
     generate_issue_id = generate_id
-    generate_proposal_id = generate_id
 
     def generate_dependency_id(
         self,

@@ -1,9 +1,8 @@
 """Shared diffing primitives for event-log change tracking.
 
-Storage and inbox both compute "what changed" between an old and new record
-to emit event records. The same enum-normalization rule is used in three places
-(storage, inbox, validate); centralising it here means any new value-like type (or rule
-change) is added in one place.
+Storage computes "what changed" between an old and new record to emit event
+records. The same enum-normalization rule is used in storage and validate; centralising
+it here means any new value-like type (or rule change) is added in one place.
 """
 
 from __future__ import annotations

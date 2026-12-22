@@ -172,11 +172,11 @@ def complete_namespaces(
         from dogcat.storage import get_namespaces
 
         storage = get_storage()
-        ns_counts = get_namespaces(storage, include_inbox=False)
+        ns_counts = get_namespaces(storage)
 
         return [
-            (ns, f"{counts.total} item(s)")
-            for ns, counts in sorted(ns_counts.items())
+            (ns, f"{count} item(s)")
+            for ns, count in sorted(ns_counts.items())
             if ns.startswith(incomplete)
         ]
     except Exception:

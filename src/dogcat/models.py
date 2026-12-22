@@ -337,64 +337,6 @@ class Issue:
         return ISSUE_STATUS_EMOJIS.get(self.status, _UNKNOWN_STATUS_EMOJI)
 
 
-class ProposalStatus(str, Enum):
-    """Proposal status enumeration."""
-
-    OPEN = "open"
-    CLOSED = "closed"
-    TOMBSTONE = "tombstone"
-    UNKNOWN = "unknown"
-
-
-PROPOSAL_STATUS_EMOJIS: dict["ProposalStatus", str] = {
-    ProposalStatus.OPEN: "●",
-    ProposalStatus.CLOSED: "✓",
-    ProposalStatus.TOMBSTONE: "☠",
-}
-
-
-@dataclass
-class Proposal:
-    """A cross-repo proposal stored in inbox.jsonl."""
-
-    id: str  # The hash part only (e.g., "4kzj")
-    title: str
-    namespace: str = DEFAULT_NAMESPACE  # The namespace/prefix (e.g., "dogcat")
-    description: str | None = None
-    proposed_by: str | None = None
-    source_repo: str | None = None
-    status: ProposalStatus = ProposalStatus.OPEN
-    created_at: datetime = field(default_factory=lambda: datetime.now().astimezone())
-    updated_at: datetime = field(default_factory=lambda: datetime.now().astimezone())
-    closed_at: datetime | None = None
-    closed_by: str | None = None
-    closed_reason: str | None = None
-    resolved_issue: str | None = None  # ID of issue created from this proposal
-    deleted_at: datetime | None = None
-    deleted_by: str | None = None
-    # Raw values of enum fields this dcat did not recognize, keyed by field
-    # name (see ``_safe_enum`` / ``enum_wire_value``). The field itself is
-    # the UNKNOWN sentinel; this keeps the original so a rewrite preserves it.
-    unknown_values: dict[str, Any] = field(default_factory=dict[str, Any], repr=False)
-
-    def is_closed(self) -> bool:
-        """Check if the proposal is closed."""
-        return self.status == ProposalStatus.CLOSED
-
-    def is_tombstone(self) -> bool:
-        """Check if the proposal is a tombstone (soft deleted)."""
-        return self.status == ProposalStatus.TOMBSTONE
-
-    @property
-    def full_id(self) -> str:
-        """Get the full ID including namespace (e.g., 'dogcat-inbox-4kzj')."""
-        return f"{self.namespace}-inbox-{self.id}"
-
-    def get_status_emoji(self) -> str:
-        """Get an emoji representation of the status."""
-        return PROPOSAL_STATUS_EMOJIS.get(self.status, _UNKNOWN_STATUS_EMOJI)
-
-
 # Sentinel for "field not set" on UpdateRequest. ``None`` is not used because
 # clearing a field (e.g. removing a parent or unsnoozing) requires explicitly
 # passing ``None`` as the new value.
@@ -562,8 +504,8 @@ def strip_control_bytes(text: str | None) -> str | None:
     r"""Strip C0/C1 control bytes from ``text`` (keep ``\\t`` and ``\\n``).
 
     Defense against terminal-escape injection via title/description/etc. Called from
-    ``validate_issue`` / ``validate_proposal``, which run on the create and update paths
-    only. Three routes bypass it:
+    ``validate_issue``, which runs on the create and update paths only. Three routes
+    bypass it:
     :meth:`JSONLStorage.close` and :meth:`JSONLStorage.delete` set
     ``closed_reason`` / ``deleted_reason`` and append without validating, and
     records arriving by merge or compaction are never re-validated. So a
@@ -680,43 +622,6 @@ def validate_issue(issue: Issue) -> None:
     )
 
 
-def validate_proposal(proposal: Proposal) -> None:
-    """Validate that a proposal has all required fields and valid data.
-
-    See :func:`validate_issue` — same control-byte stripping applies here.
-    """
-    if not proposal.title or not isinstance(
-        proposal.title,
-        str,
-    ):  # pyright: ignore[reportUnnecessaryIsInstance]
-        msg = "Proposal must have a non-empty title string"
-        raise ValueError(msg)
-
-    if not isinstance(proposal.status, ProposalStatus):  # pyright: ignore[reportUnnecessaryIsInstance]
-        msg = (
-            f"Proposal status must be a ProposalStatus enum value, "
-            f"got {proposal.status}"
-        )
-        raise TypeError(msg)
-
-    proposal.title = strip_control_bytes(proposal.title) or ""
-    proposal.description = strip_control_bytes(proposal.description)
-    proposal.proposed_by = strip_control_bytes(proposal.proposed_by)
-    proposal.source_repo = strip_control_bytes(proposal.source_repo)
-    proposal.closed_reason = strip_control_bytes(proposal.closed_reason)
-
-    if not proposal.title:
-        msg = "Proposal title is empty after stripping control characters"
-        raise ValueError(msg)
-
-    _validate_text_caps(
-        title=proposal.title,
-        description=proposal.description,
-        namespace=proposal.namespace,
-        label="Proposal",
-    )
-
-
 # Backward-compatible re-exports
 # The JSONL (de)serialization helpers moved to dogcat.models_serde. Callers
 # still do ``from dogcat.models import issue_to_dict`` (tests also import the
@@ -744,21 +649,13 @@ if TYPE_CHECKING:
         dict_to_issue as dict_to_issue,  # noqa: PLC0414
     )
     from dogcat.models_serde import (
-        dict_to_proposal as dict_to_proposal,  # noqa: PLC0414
-    )
-    from dogcat.models_serde import (
         issue_to_dict as issue_to_dict,  # noqa: PLC0414
-    )
-    from dogcat.models_serde import (
-        proposal_to_dict as proposal_to_dict,  # noqa: PLC0414
     )
 
 _SERDE_REEXPORTS = frozenset(
     {
         "issue_to_dict",
         "dict_to_issue",
-        "proposal_to_dict",
-        "dict_to_proposal",
         "classify_record",
         "_migrate_close_reason",
         "_migrate_notes",

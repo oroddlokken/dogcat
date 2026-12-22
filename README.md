@@ -138,8 +138,6 @@ dcat has a custom merge driver (`dcat git setup` installs it) that resolves most
 
 - **Issues**: the record with the higher status rank is kept; between statuses of the same rank, last-writer-wins (LWW) by `updated_at`. Status rank is `draft` < the active statuses (`open`, `in_progress`, `in_review`, `blocked`, `deferred`) < `closed` < `tombstone`; the record with the higher rank is kept regardless of timestamp, so a close or delete on one branch is never reverted by a later edit that left the issue open elsewhere. Within one rank the **entire** record with the later `updated_at` is kept — concurrent edits to different fields on the same issue may result in data loss. For example, if branch A edits the title and branch B edits the priority (with a later timestamp) and both leave the issue open, B's entire record is kept and A's title edit is lost.
 
-- **Proposals**: LWW by status finality (`open < closed < tombstone`), then by `updated_at`. Once a proposal is closed or tombstoned, it cannot be reverted.
-
 - **Dependencies & Links**: Three-way merge with add/remove semantics. A dependency or link deleted on one side stays deleted when the other side did not change it.
 
 - **Events**: The union of both sides' records, deduplicated by identity.

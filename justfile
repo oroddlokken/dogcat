@@ -75,7 +75,7 @@ lint-all:
 
 # find dead code with vulture
 vulture:
-    uv run vulture src tests dcat.py benchmark.py tabcomp.py vulture_whitelist.py --ignore-decorators "@app.command" --ignore-names "on_modified,on_moved,RELATED,reload"
+    uv run vulture src tests dcat.py benchmark.py tabcomp.py vulture_whitelist.py --ignore-decorators "@app.command,@app.callback,@*_app.command,@pytest.fixture,@on" --ignore-names "on_modified,on_moved,RELATED,reload"
 
 # run tests (excludes regression tests)
 test:

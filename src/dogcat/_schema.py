@@ -1,6 +1,6 @@
 """Schema versioning for JSONL records.
 
-Every record written to ``issues.jsonl`` and ``inbox.jsonl`` has a ``dcat_version``
+Every record written to ``issues.jsonl`` has a ``dcat_version``
 field — the value of :data:`dogcat._version.version` at the moment the record was
 serialized.
 

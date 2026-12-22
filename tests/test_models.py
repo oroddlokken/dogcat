@@ -164,38 +164,6 @@ class TestForwardCompatEnumCoercion:
         assert any("Unknown dependency.type" in m for m in caplog.messages)
         assert s.all_dependencies[0].dep_type == DependencyType.UNKNOWN
 
-    def test_unknown_proposal_status_coerces_to_unknown(
-        self, caplog: pytest.LogCaptureFixture, tmp_path: object
-    ) -> None:
-        """Unknown ProposalStatus loads as ProposalStatus.UNKNOWN."""
-        import logging
-        from pathlib import Path
-
-        from dogcat.inbox import InboxStorage
-        from dogcat.models import ProposalStatus
-
-        dogcats = Path(str(tmp_path)) / ".dogcats"
-        dogcats.mkdir()
-        inbox_path = dogcats / "inbox.jsonl"
-
-        good = (
-            '{"record_type": "proposal", "id": "aaaa", "namespace": "test", '
-            '"title": "ok", "created_at": "2026-04-25T12:00:00+00:00", '
-            '"updated_at": "2026-04-25T12:00:00+00:00", "status": "open"}'
-        )
-        future = (
-            '{"record_type": "proposal", "id": "bbbb", "namespace": "test", '
-            '"title": "future", "created_at": "2026-04-25T12:00:01+00:00", '
-            '"updated_at": "2026-04-25T12:00:01+00:00", "status": "snoozed"}'
-        )
-        inbox_path.write_text(f"{good}\n{future}\n")
-
-        with caplog.at_level(logging.WARNING, logger="dogcat.models"):
-            s = InboxStorage(dogcats_dir=str(dogcats))
-        statuses = {p.id: p.status for p in s.list()}
-        assert statuses["bbbb"] == ProposalStatus.UNKNOWN
-        assert any("Unknown status" in m for m in caplog.messages)
-
     def test_rest_of_file_loads_after_future_value(self, tmp_path: object) -> None:
         """A record with a future enum value does not block subsequent records."""
         from pathlib import Path
@@ -360,32 +328,6 @@ class TestUnknownEnumRoundTrip:
         assert _last_record(path, "dependency")["type"] == "tracks"
         reloaded = JSONLStorage(str(path))
         assert len(reloaded.all_dependencies) == 1
-
-    def test_unknown_proposal_status_survives_rewrite(self, tmp_path: Any) -> None:
-        """An inbox rewrite writes an unknown proposal status back unchanged."""
-        import orjson
-
-        from dogcat.inbox import InboxStorage
-        from dogcat.models import ProposalStatus
-
-        dogcats = tmp_path / ".dogcats"
-        dogcats.mkdir()
-        record = {
-            "record_type": "proposal",
-            "namespace": "t",
-            "id": "pp",
-            "title": "Future",
-            "status": "snoozed",
-            "created_at": "2026-04-25T12:00:00+00:00",
-            "updated_at": "2026-04-25T12:00:00+00:00",
-        }
-        path = dogcats / "inbox.jsonl"
-        path.write_bytes(orjson.dumps(record) + b"\n")
-        inbox = InboxStorage(dogcats_dir=str(dogcats))
-        assert inbox.get("t-inbox-pp").status == ProposalStatus.UNKNOWN  # type: ignore[union-attr]
-        inbox._save()  # pyright: ignore[reportPrivateUsage]
-
-        assert _last_record(path, "proposal")["status"] == "snoozed"
 
 
 class TestIssueMetadata:

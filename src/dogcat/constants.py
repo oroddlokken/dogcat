@@ -165,13 +165,6 @@ def parse_status_value(value: str) -> str:
     return value
 
 
-# Inbox proposal statuses (display_label, value)
-INBOX_STATUS_OPTIONS = [
-    ("Open", "open"),
-    ("Closed", "closed"),
-    ("Tombstone", "tombstone"),
-]
-
 # Progressive ID length scaling thresholds
 # Tuple of (max_issue_count, id_length)
 # IDs scale: 4 chars for 0-500 issues, 5 chars for 501-1500, 6+ beyond
@@ -239,19 +232,6 @@ TRACKED_FIELDS: frozenset[str] = frozenset(
     },
 )
 
-# Fields tracked for proposal diffs
-TRACKED_PROPOSAL_FIELDS: frozenset[str] = frozenset(
-    {
-        "title",
-        "description",
-        "status",
-        "proposed_by",
-        "source_repo",
-        "closed_reason",
-        "resolved_issue",
-    },
-)
-
 # Symbols for history/diff output
 EVENT_SYMBOLS: dict[str, str] = {
     "created": "+",
@@ -286,7 +266,7 @@ STATUS_SYMBOLS: dict[str, str] = {
 }
 
 # JSONL filenames + .dogcats directory layout
-# Single source of truth for the on-disk layout. JSONLStorage / InboxStorage /
+# Single source of truth for the on-disk layout. JSONLStorage /
 # event_log default arguments compose paths from these constants instead of
 # repeating the literals; the merge driver, doctor, init, etc. read from here
 # too so a future rename only has to touch this file.

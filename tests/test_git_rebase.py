@@ -235,7 +235,7 @@ class TestGitRebase:
         assert ".dogcats/issues.jsonl" in result.stdout
 
     def test_resolves_inbox_conflicts(self, git_repo: GitRepo) -> None:
-        """Conflicts in inbox.jsonl are also resolved."""
+        """Conflicts in an inbox.jsonl left by an older dcat are also resolved."""
         repo = git_repo
         inbox_path = repo.dogcats_dir / "inbox.jsonl"
 
