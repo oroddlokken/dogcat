@@ -7,7 +7,7 @@ only through the end-to-end archive command.
 
 from datetime import datetime, timezone
 
-import orjson
+import meteorjson as orjson
 
 from dogcat._records import (
     ArchiveClassification,

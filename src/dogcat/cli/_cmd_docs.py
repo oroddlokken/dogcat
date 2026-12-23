@@ -34,7 +34,7 @@ def _write_records(
     records: list[dict[str, Any]],
 ) -> Callable[[IO[bytes]], int]:
     """Return a write_fn for ``atomic_rewrite_jsonl`` that dumps ``records``."""
-    import orjson
+    import meteorjson as orjson
 
     def writer(f: IO[bytes]) -> int:
         for record in records:
@@ -423,7 +423,7 @@ def register(app: typer.Typer) -> None:
     ) -> None:
         """Check git-related configuration for dogcat."""
         set_json(json_output)
-        import orjson
+        import meteorjson as orjson
 
         dogcats_dir = find_dogcats_dir()
         config = load_config(dogcats_dir)
@@ -1475,7 +1475,7 @@ def _prime_flags_path(dogcats_dir: str) -> Path:
 
 def _save_prime_flags(dogcats_dir: str, **flags: bool) -> None:
     """Save prime flags to ~/.cache/dogcat/<key>/prime-flags.json for --replay."""
-    import orjson
+    import meteorjson as orjson
 
     active = {k: v for k, v in flags.items() if v}
     flags_path = _prime_flags_path(dogcats_dir)
@@ -1488,7 +1488,7 @@ def _save_prime_flags(dogcats_dir: str, **flags: bool) -> None:
 
 def _load_prime_flags(dogcats_dir: str) -> dict[str, bool]:
     """Load saved prime flags. Returns empty dict if no saved flags."""
-    import orjson
+    import meteorjson as orjson
 
     flags_path = _prime_flags_path(dogcats_dir)
     if not flags_path.exists():

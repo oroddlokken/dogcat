@@ -6,7 +6,7 @@ from collections import Counter
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-import orjson
+import meteorjson as orjson
 import typer
 
 if TYPE_CHECKING:

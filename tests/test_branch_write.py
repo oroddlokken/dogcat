@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
-import orjson
+import meteorjson as orjson
 import pytest
 from typer.testing import CliRunner
 

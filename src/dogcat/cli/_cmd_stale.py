@@ -5,7 +5,7 @@ from __future__ import annotations
 import re
 from datetime import datetime, timedelta, timezone
 
-import orjson
+import meteorjson as orjson
 import typer
 
 from ._completions import (

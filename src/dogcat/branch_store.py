@@ -20,7 +20,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-import orjson
+import meteorjson as orjson
 
 import dogcat.git as git_helpers
 from dogcat.config import CONFIG_FILENAME, LOCAL_CONFIG_FILENAME

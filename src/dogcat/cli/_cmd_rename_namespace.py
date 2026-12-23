@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-import orjson
+import meteorjson as orjson
 import typer
 
 from dogcat.config import (

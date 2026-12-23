@@ -11,7 +11,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any, Literal, cast
 
-import orjson
+import meteorjson as orjson
 
 from dogcat.constants import DEFAULT_NAMESPACE, TRACKED_FIELDS
 from dogcat.issue_queries import find_parent_cycles

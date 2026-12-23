@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-import orjson
+import meteorjson as orjson
 import typer
 
 from dogcat.config import load_shared_config, save_config, set_namespace

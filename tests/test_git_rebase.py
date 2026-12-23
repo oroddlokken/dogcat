@@ -8,7 +8,7 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-import orjson
+import meteorjson as orjson
 
 from dogcat.models import Issue
 

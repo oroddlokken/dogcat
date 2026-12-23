@@ -17,7 +17,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
-import orjson
+import meteorjson as orjson
 
 from dogcat._version import version as _dcat_version
 from dogcat.models import (

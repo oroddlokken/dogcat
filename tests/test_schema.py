@@ -6,7 +6,7 @@ import logging
 from typing import TYPE_CHECKING
 from unittest.mock import patch
 
-import orjson
+import meteorjson as orjson
 
 from dogcat._schema import (
     SCHEMA_BREAKING_THRESHOLD,

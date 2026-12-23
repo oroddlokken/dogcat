@@ -2,7 +2,7 @@
 
 from pathlib import Path
 
-import orjson
+import meteorjson as orjson
 import pytest
 
 from dogcat.models import Issue, IssueType, Status

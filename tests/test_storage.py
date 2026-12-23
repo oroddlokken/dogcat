@@ -3,7 +3,7 @@
 import json
 from pathlib import Path
 
-import orjson
+import meteorjson as orjson
 import pytest
 
 from dogcat.models import DependencyType, Issue, IssueType, LinkType, Status
@@ -452,7 +452,7 @@ class TestEventLineFastPath:
     @staticmethod
     def _event_line(**overrides: object) -> str:
         """One event line in the writer's key order (record_type first)."""
-        import orjson
+        import meteorjson as orjson
 
         record: dict[str, object] = {
             "record_type": "event",
@@ -475,7 +475,7 @@ class TestEventLineFastPath:
         self, temp_workspace: Path
     ) -> None:
         """Events don't load as issues, count as lines, and stay readable."""
-        import orjson
+        import meteorjson as orjson
 
         from dogcat.models import issue_to_dict
 
@@ -502,7 +502,7 @@ class TestEventLineFastPath:
         contains the exact event marker bytes, but not at the start of the
         line.
         """
-        import orjson
+        import meteorjson as orjson
 
         from dogcat.event_log import EVENT_LINE_PREFIX
         from dogcat.models import issue_to_dict
@@ -520,7 +520,7 @@ class TestEventLineFastPath:
         self, temp_workspace: Path
     ) -> None:
         """Events not matching the prefix fall through to the slow path."""
-        import orjson
+        import meteorjson as orjson
 
         storage_path = self._storage_path(temp_workspace)
         # record_type deliberately NOT the first key
@@ -545,7 +545,7 @@ class TestEventLineFastPath:
         The truncated line matches the event prefix but lacks the closing brace, so it
         takes the slow path and is recorded in _bad_lines.
         """
-        import orjson
+        import meteorjson as orjson
 
         from dogcat.models import issue_to_dict
 
@@ -570,7 +570,7 @@ class TestEventLineFastPath:
         """
         import logging
 
-        import orjson
+        import meteorjson as orjson
 
         from dogcat.models import issue_to_dict
 
@@ -599,7 +599,7 @@ class TestErrorHandling:
         storage_path.parent.mkdir(parents=True, exist_ok=True)
 
         # Valid first line, malformed second, valid third
-        import orjson
+        import meteorjson as orjson
 
         from dogcat.models import issue_to_dict
 
@@ -619,7 +619,7 @@ class TestErrorHandling:
         storage_path = temp_workspace / ".dogcats" / "issues.jsonl"
         storage_path.parent.mkdir(parents=True, exist_ok=True)
 
-        import orjson
+        import meteorjson as orjson
 
         from dogcat.models import issue_to_dict
 
@@ -652,7 +652,7 @@ class TestErrorHandling:
         malformed record is recorded in _bad_lines during _load, instead of raising an
         exception at some later access.
         """
-        import orjson
+        import meteorjson as orjson
 
         from dogcat.models import issue_to_dict
 
@@ -689,7 +689,7 @@ class TestErrorHandling:
         storage_path = temp_workspace / ".dogcats" / "issues.jsonl"
         storage_path.parent.mkdir(parents=True, exist_ok=True)
 
-        import orjson
+        import meteorjson as orjson
 
         from dogcat.models import issue_to_dict
 
@@ -713,7 +713,7 @@ class TestErrorHandling:
         storage_path = temp_workspace / ".dogcats" / "issues.jsonl"
         storage_path.parent.mkdir(parents=True, exist_ok=True)
 
-        import orjson
+        import meteorjson as orjson
 
         from dogcat.models import issue_to_dict
 
@@ -757,7 +757,7 @@ class TestCompactionTolerantOfBadLines:
         storage_path = temp_workspace / ".dogcats" / "issues.jsonl"
         storage_path.parent.mkdir(parents=True, exist_ok=True)
 
-        import orjson
+        import meteorjson as orjson
 
         from dogcat.models import issue_to_dict
 
@@ -1739,7 +1739,7 @@ class TestCloseDeleteOperator:
         storage.delete("issue-1", reason="Dup", deleted_by="bob")
 
         # Delete is append-only: the last issue record should be the tombstone
-        import orjson
+        import meteorjson as orjson
 
         lines = storage_path.read_text().strip().split("\n")
         issue_records = [

@@ -15,7 +15,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
-import orjson
+import meteorjson as orjson
 
 from dogcat.models import DependencyType, Issue
 from dogcat.storage import JSONLStorage

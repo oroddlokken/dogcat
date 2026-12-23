@@ -10,7 +10,7 @@ import os
 from typing import TYPE_CHECKING
 from unittest.mock import patch
 
-import orjson
+import meteorjson as orjson
 import pytest
 
 from dogcat.models import Issue, issue_to_dict

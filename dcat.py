@@ -5,7 +5,7 @@
 # dependencies = [
 #   "typer",
 #   "rich",
-#   "orjson",
+#   "meteorjson",
 #   "textual>=8.2.8",
 #   "watchdog",
 #   "tomli",

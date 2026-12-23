@@ -12,7 +12,7 @@ import io
 from datetime import datetime, timezone
 from typing import TYPE_CHECKING
 
-import orjson
+import meteorjson as orjson
 
 from dogcat._persistence import compact_snapshot
 from dogcat.models import (

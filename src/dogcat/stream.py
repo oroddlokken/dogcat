@@ -9,7 +9,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-import orjson
+import meteorjson as orjson
 from watchdog.events import (
     DirModifiedEvent,
     DirMovedEvent,

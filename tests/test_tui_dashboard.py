@@ -558,7 +558,7 @@ class TestTUIWithRealStorage:
             assert option_list.option_count == 1
 
             # Simulate external process adding an issue directly to the file
-            import orjson
+            import meteorjson as orjson
 
             from dogcat.models import issue_to_dict
 

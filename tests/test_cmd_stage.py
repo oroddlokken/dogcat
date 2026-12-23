@@ -6,7 +6,7 @@ import json
 import subprocess
 from typing import TYPE_CHECKING, Any
 
-import orjson
+import meteorjson as orjson
 import pytest
 from conftest import _GIT_TEST_ENV
 from typer.testing import CliRunner

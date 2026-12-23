@@ -34,7 +34,7 @@ from collections import Counter
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
-import orjson
+import meteorjson as orjson
 
 from dogcat._records import (
     dependency_to_record,

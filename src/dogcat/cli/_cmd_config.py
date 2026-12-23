@@ -166,7 +166,7 @@ def _emit_get(key: str, value: Any, *, is_set: bool) -> None:
     the "unset" annotation goes to stderr, because ``NS=$(dcat config get namespace)``
     must capture the namespace and not a sentence about it.
     """
-    import orjson
+    import meteorjson as orjson
 
     if is_json():
         payload: dict[str, Any] = {
@@ -399,7 +399,7 @@ def register(app: typer.Typer) -> None:
     ) -> None:
         """List all configuration values."""
         set_json(json_output)
-        import orjson
+        import meteorjson as orjson
 
         from dogcat.global_config import GLOBAL_CONFIG_KEYS, load_global_config_raw
 
@@ -440,7 +440,7 @@ def register(app: typer.Typer) -> None:
     ) -> None:
         """List all available configuration keys and their descriptions."""
         set_json(json_output)
-        import orjson
+        import meteorjson as orjson
 
         if is_json():
             typer.echo(orjson.dumps(_KNOWN_KEYS, option=orjson.OPT_INDENT_2).decode())

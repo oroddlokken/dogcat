@@ -200,7 +200,7 @@ it. If it cannot, write the verb that names what happens.
 Use the accepted term of the field first (git: staged, committed, merged, a merge driver resolves a
 conflict; JSON Lines: a record, a line; issue trackers: an issue is blocked by a dependency, has a
 status and a parent; concurrency: a process holds a lock, last-writer-wins), then a vendor's
-documented term (Typer, Textual, orjson), and a word of our own only where neither exists. Use one
+documented term (Typer, Textual, meteorjson), and a word of our own only where neither exists. Use one
 term for each thing and one verb for each action, repeated exactly.
 
 `tests/test_prose_verbs.py` fails on the banned words in docs, comments, docstrings, printed strings

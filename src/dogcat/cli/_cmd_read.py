@@ -6,7 +6,7 @@ import random
 from datetime import timezone
 from typing import TYPE_CHECKING, Any
 
-import orjson
+import meteorjson as orjson
 import typer
 
 from dogcat.config import get_namespace_filter, load_config

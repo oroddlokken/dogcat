@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 from typing import TYPE_CHECKING
 
-import orjson
+import meteorjson as orjson
 from typer.testing import CliRunner
 
 from dogcat.cli import app

@@ -5,7 +5,7 @@ from datetime import timezone
 from pathlib import Path
 from typing import Any
 
-import orjson
+import meteorjson as orjson
 import pytest
 
 from dogcat.models import Issue, Status, issue_to_dict

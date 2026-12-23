@@ -2981,7 +2981,7 @@ class TestDoctorDanglingDepsDetection:
         dogcats_dir, ids = _init_and_create(tmp_path, "Alpha")
 
         # Inject a dangling dependency directly into the JSONL file
-        import orjson
+        import meteorjson as orjson
 
         issues_file = dogcats_dir / "issues.jsonl"
         dangling_dep = {
@@ -3008,7 +3008,7 @@ class TestDoctorDanglingDepsDetection:
         dogcats_dir, ids = _init_and_create(tmp_path, "Alpha")
 
         # Inject a dangling dependency directly into the JSONL file
-        import orjson
+        import meteorjson as orjson
 
         issues_file = dogcats_dir / "issues.jsonl"
         dangling_dep = {

@@ -5,7 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-import orjson
+import meteorjson as orjson
 import typer
 
 from dogcat.config import extract_namespace, get_namespace_filter

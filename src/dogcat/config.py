@@ -12,7 +12,7 @@ from typing import TYPE_CHECKING, Any, cast
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator
 
-import orjson
+import meteorjson as orjson
 
 if sys.version_info >= (3, 11):
     import tomllib

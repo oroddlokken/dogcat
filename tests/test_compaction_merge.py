@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-import orjson
+import meteorjson as orjson
 
 from dogcat.constants import MERGE_DRIVER_CMD
 from dogcat.models import Issue, Status

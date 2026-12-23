@@ -744,7 +744,7 @@ class TestGitMergeDriver:
         tmp_path: Path,
     ) -> None:
         """Merge driver merges two files with non-overlapping issues."""
-        import orjson
+        import meteorjson as orjson
 
         base = tmp_path / "base.jsonl"
         ours = tmp_path / "ours.jsonl"
@@ -795,7 +795,7 @@ class TestGitMergeDriver:
 
 def _archive_issue_line(issue_id: str) -> bytes:
     """Serialize one closed issue record the way it is stored in an archive file."""
-    import orjson
+    import meteorjson as orjson
 
     return (
         orjson.dumps(

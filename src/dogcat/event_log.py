@@ -8,7 +8,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, cast
 
-import orjson
+import meteorjson as orjson
 
 from dogcat._jsonl_io import append_jsonl_payload
 from dogcat._version import version as _dcat_version

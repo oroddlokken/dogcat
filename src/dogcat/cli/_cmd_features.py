@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-import orjson
+import meteorjson as orjson
 import typer
 
 from dogcat.feature_flags import FeatureFlag, _env_var_name, feature_enabled

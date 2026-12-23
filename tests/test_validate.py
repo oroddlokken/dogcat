@@ -10,7 +10,7 @@ import json
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-import orjson
+import meteorjson as orjson
 import pytest
 from typer.testing import CliRunner
 

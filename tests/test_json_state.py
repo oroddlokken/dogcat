@@ -11,7 +11,7 @@ from __future__ import annotations
 import json
 from typing import TYPE_CHECKING
 
-import orjson
+import meteorjson as orjson
 import pytest
 
 from dogcat.cli._json_state import echo_error, is_json, reset_json, set_json

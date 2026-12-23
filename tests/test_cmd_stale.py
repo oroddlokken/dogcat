@@ -483,7 +483,7 @@ def _backdate_issue(
     hours: int = 0,
 ) -> None:
     """Backdate an issue's updated_at by rewriting the JSONL file."""
-    import orjson
+    import meteorjson as orjson
 
     jsonl_path = dogcats_dir / "issues.jsonl"
     lines = jsonl_path.read_bytes().splitlines()

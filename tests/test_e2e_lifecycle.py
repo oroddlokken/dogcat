@@ -187,7 +187,7 @@ for j in range(5):
         assert len(issues) == 10
 
         # Verify file is valid JSONL
-        import orjson
+        import meteorjson as orjson
 
         for line in storage_path.read_text().splitlines():
             if line.strip():
@@ -238,7 +238,7 @@ for j in range(5):
         assert "Updated by proc" in issue.title
 
         # Verify file integrity
-        import orjson
+        import meteorjson as orjson
 
         for line in storage_path.read_text().splitlines():
             if line.strip():

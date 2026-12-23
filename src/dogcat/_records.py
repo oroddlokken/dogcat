@@ -16,7 +16,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
 
-import orjson
+import meteorjson as orjson
 
 from dogcat._version import version as _dcat_version
 from dogcat.constants import DEFAULT_NAMESPACE

@@ -136,7 +136,7 @@ class TestForwardCompatEnumCoercion:
         import logging
         from pathlib import Path
 
-        import orjson
+        import meteorjson as orjson
 
         from dogcat.models import issue_to_dict
         from dogcat.storage import JSONLStorage
@@ -168,7 +168,7 @@ class TestForwardCompatEnumCoercion:
         """A record with a future enum value does not block subsequent records."""
         from pathlib import Path
 
-        import orjson
+        import meteorjson as orjson
 
         from dogcat.models import issue_to_dict
         from dogcat.storage import JSONLStorage
@@ -215,7 +215,7 @@ def _future_issue_record(**overrides: Any) -> dict[str, Any]:
 
 
 def _last_record(path: Any, record_type: str) -> dict[str, Any]:
-    import orjson
+    import meteorjson as orjson
 
     lines = [orjson.loads(line) for line in path.read_bytes().splitlines() if line]
     return [r for r in lines if r.get("record_type") == record_type][-1]
@@ -270,7 +270,7 @@ class TestUnknownEnumRoundTrip:
 
     def test_update_of_another_field_keeps_raw_status(self, tmp_path: Any) -> None:
         """``storage.update`` of the title writes the raw status back."""
-        import orjson
+        import meteorjson as orjson
 
         from dogcat.storage import JSONLStorage
 
@@ -290,7 +290,7 @@ class TestUnknownEnumRoundTrip:
 
     def test_compaction_keeps_raw_status(self, tmp_path: Any) -> None:
         """A full rewrite of the store writes the raw status back."""
-        import orjson
+        import meteorjson as orjson
 
         from dogcat.storage import JSONLStorage
 
@@ -305,7 +305,7 @@ class TestUnknownEnumRoundTrip:
 
     def test_unknown_dependency_type_survives_rewrite(self, tmp_path: Any) -> None:
         """Compaction writes an unknown dependency type back unchanged."""
-        import orjson
+        import meteorjson as orjson
 
         from dogcat.storage import JSONLStorage
 
@@ -1246,7 +1246,7 @@ class TestValidateIssueRecordConsistency:
 
     def test_bad_field_type_is_recorded_in_bad_lines(self, tmp_path: Any) -> None:
         """A wrong-typed field rejects the record at load, not at first use."""
-        import orjson
+        import meteorjson as orjson
 
         from dogcat.storage import JSONLStorage
 

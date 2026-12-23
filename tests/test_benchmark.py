@@ -345,7 +345,7 @@ class TestEvents:
         JSONLStorage._load's fast path (dogcat-4mfq) keys on this prefix;
         the benchmark must generate the same bytes as the real writer.
         """
-        import orjson
+        import meteorjson as orjson
 
         from dogcat.event_log import EVENT_LINE_PREFIX
 

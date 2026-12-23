@@ -13,7 +13,7 @@ class @CLASS@ < Formula
 
   conflicts_with "@CONFLICT@", because: "both install `dcat` and `dogcat`"
 
-  # orjson's macOS wheel has no header room for the longer library ID that
+  # meteorjson's macOS wheel has no header room for the longer library ID that
   # Homebrew writes, and the install fails on it. This keeps the @rpath ID.
   preserve_rpath
 

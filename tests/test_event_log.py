@@ -6,7 +6,7 @@ import json
 import logging
 from typing import TYPE_CHECKING
 
-import orjson
+import meteorjson as orjson
 import pytest
 
 from dogcat.event_log import (

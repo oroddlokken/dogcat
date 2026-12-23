@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, cast
 
-import orjson
+import meteorjson as orjson
 import typer
 
 from dogcat.config import (

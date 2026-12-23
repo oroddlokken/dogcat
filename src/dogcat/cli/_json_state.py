@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import sys
 
-import orjson
+import meteorjson as orjson
 import typer
 
 _global_json: bool = False

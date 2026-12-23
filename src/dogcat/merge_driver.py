@@ -162,7 +162,7 @@ from datetime import datetime, timezone
 from itertools import chain
 from typing import TYPE_CHECKING, Any, cast
 
-import orjson
+import meteorjson as orjson
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable

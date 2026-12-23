@@ -6,7 +6,7 @@ import contextlib
 from datetime import datetime, timezone
 from pathlib import Path
 
-import orjson
+import meteorjson as orjson
 import typer
 
 from dogcat.models import Status

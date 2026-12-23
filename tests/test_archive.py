@@ -4,7 +4,7 @@ import json
 from datetime import datetime, timezone, tzinfo
 from pathlib import Path
 
-import orjson
+import meteorjson as orjson
 import pytest
 from typer.testing import CliRunner
 

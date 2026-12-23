@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
-import orjson
+import meteorjson as orjson
 import typer
 
 from dogcat.config import get_namespace

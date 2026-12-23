@@ -10,7 +10,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import IO, TYPE_CHECKING, Any, TypeVar, cast
 
-import orjson
+import meteorjson as orjson
 
 from dogcat._archive import ArchivePartition, partition_archivable
 from dogcat._compaction import should_compact

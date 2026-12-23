@@ -13,7 +13,7 @@ import subprocess
 import sys
 from typing import TYPE_CHECKING, Any
 
-import orjson
+import meteorjson as orjson
 
 from dogcat.constants import MERGE_DRIVER_CMD
 from dogcat.merge_driver import (
@@ -1436,7 +1436,7 @@ def _kind(records: list[dict[str, Any]], record_type: str) -> list[dict[str, Any
 # hashing is randomized per process, so an in-process loop would reuse one seed
 # and see a stable order even from the unsorted key union (dogcat-4ol3).
 _ORDER_PROBE = """
-import orjson, sys
+import meteorjson as orjson, sys
 from dogcat.merge_driver import merge_jsonl
 
 def dep(issue_id, depends_on_id):

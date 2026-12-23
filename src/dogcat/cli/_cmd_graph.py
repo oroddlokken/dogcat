@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-import orjson
+import meteorjson as orjson
 import typer
 
 from ._completions import (

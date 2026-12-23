@@ -15,7 +15,7 @@ from __future__ import annotations
 import logging
 from typing import IO, TYPE_CHECKING, Any, cast
 
-import orjson
+import meteorjson as orjson
 
 from dogcat._records import dependency_to_record, link_to_record
 from dogcat.models import issue_to_dict
