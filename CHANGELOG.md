@@ -6,6 +6,10 @@
 
 - **The Homebrew formulas no longer install fastapi, uvicorn, jinja2 and python-multipart.** dcat has not used them since `dcat web` was removed in 0.15.0. An install made before this change keeps them until its next upgrade or reinstall (closes dogcat-2jh3).
 
+### Fixed
+
+- **`dcat close` no longer suggests closing an epic that is already closed.** Closing the last open child of a closed or deleted parent printed "Close the epic with: dcat close <id>" (closes dogcat-4k3g).
+
 ## 0.15.0 (2026-12-23)
 
 ### Added

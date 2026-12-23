@@ -37,10 +37,10 @@ def register(app: typer.Typer) -> None:
         storage: JSONLStorage,
         parent_ids: set[str],
     ) -> None:
-        """Print a message if all children of a parent are now closed."""
+        """Suggest closing each open parent whose children are all closed."""
         for parent_id in parent_ids:
             parent = storage.get(parent_id)
-            if parent is None:
+            if parent is None or parent.status in (Status.CLOSED, Status.TOMBSTONE):
                 continue
             siblings = storage.get_children(parent_id)
             if all(s.status in (Status.CLOSED, Status.TOMBSTONE) for s in siblings):

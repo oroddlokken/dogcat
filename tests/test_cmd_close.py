@@ -3,6 +3,7 @@
 import json
 from pathlib import Path
 
+import pytest
 from typer.testing import CliRunner
 
 from dogcat.cli import app
@@ -616,3 +617,34 @@ class TestCLIClose:
         )
         assert "All done" in show_result.stdout
         assert "Closed:" in show_result.stdout
+
+
+class TestCloseParentHint:
+    """Test the hint printed when a parent's last open child is closed."""
+
+    @pytest.mark.parametrize(
+        ("parent_command", "expect_hint"),
+        [(None, True), ("close", False), ("delete", False)],
+    )
+    def test_hint_only_for_open_parent(
+        self, tmp_path: Path, parent_command: str | None, expect_hint: bool
+    ) -> None:
+        """The hint is printed only while the parent can still be closed."""
+        store = ["--dogcats-dir", str(tmp_path / ".dogcats")]
+        runner.invoke(app, ["init", *store])
+
+        def create(*args: str) -> str:
+            result = runner.invoke(app, ["create", *args, "--json", *store])
+            assert result.exit_code == 0, result.output
+            return json.loads(result.stdout)["id"]
+
+        epic = create("Epic", "--type", "epic")
+        child = create("Child", "--parent", epic)
+        if parent_command is not None:
+            assert runner.invoke(app, [parent_command, epic, *store]).exit_code == 0
+
+        result = runner.invoke(app, ["close", child, *store])
+
+        assert result.exit_code == 0
+        assert "Closed" in result.stdout
+        assert (f"dcat close {epic}" in result.stdout) is expect_hint
