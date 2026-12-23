@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## 0.15.1 (2026-12-23)
+
 ### Changed
 
 - **The Homebrew formulas no longer install fastapi, uvicorn, jinja2 and python-multipart.** dcat has not used them since `dcat web` was removed in 0.15.0. An install made before this change keeps them until its next upgrade or reinstall (closes dogcat-2jh3).
