@@ -486,8 +486,9 @@ class TestEventLineFastPath:
         s = JSONLStorage(str(storage_path))
         assert [i.id for i in s.list()] == ["aaa"]
         assert s._bad_lines == []
-        # Event lines still count toward compaction decisions
-        assert s._base_lines == 2
+        # Event lines still count toward the compacted size, and are never superseded
+        assert s._sizes.total == storage_path.stat().st_size
+        assert s._sizes.superseded == 0
         # EventLog reads the file independently of the fast path
         events = s._event_log.read()
         assert len(events) == 1
@@ -3275,7 +3276,7 @@ class TestDefaultBranchCheckOutsideLock:
         reloaded = JSONLStorage(str(storage.path))
         events = self._instrument(monkeypatch, on_default_branch=True)
 
-        self._churn(reloaded, 15, 25)
+        self._churn(reloaded, 15, 75)
 
         assert "branch-check" in events
         depth = 0
@@ -3286,9 +3287,9 @@ class TestDefaultBranchCheckOutsideLock:
                 depth -= 1
             else:
                 assert depth == 0, f"branch check ran under the lock: {events}"
-        # Compaction dropped superseded issue records: 15 creates + 25 updates write 80
-        # lines, and the file contains fewer.
-        assert len(storage.path.read_bytes().splitlines()) < 80
+        # Compaction dropped superseded issue records: 15 creates + 75 updates write
+        # 180 lines, and the file contains fewer.
+        assert len(storage.path.read_bytes().splitlines()) < 180
 
     def test_feature_branch_still_blocks_compaction(
         self, storage: JSONLStorage, monkeypatch: pytest.MonkeyPatch
@@ -3298,11 +3299,11 @@ class TestDefaultBranchCheckOutsideLock:
         reloaded = JSONLStorage(str(storage.path))
         events = self._instrument(monkeypatch, on_default_branch=False)
 
-        self._churn(reloaded, 15, 25)
+        self._churn(reloaded, 15, 75)
 
         assert "branch-check" in events
         # Two records per mutation (issue + event), nothing rewritten away.
-        assert len(storage.path.read_bytes().splitlines()) == 80
+        assert len(storage.path.read_bytes().splitlines()) == 180
 
     def test_no_branch_check_when_compaction_is_not_due(
         self, storage: JSONLStorage, monkeypatch: pytest.MonkeyPatch

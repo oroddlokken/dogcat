@@ -1,4 +1,4 @@
-// The filter field: hides rows that do not match, and finds closed issues on the server.
+// The filter field: hides rows that do not match, and asks the server for those not loaded yet.
 
 import { fetchPage, forgetBatches, listAddress, watchEnd } from "./list.js";
 
@@ -11,7 +11,7 @@ const field = () => {
   return found instanceof HTMLInputElement ? found : null;
 };
 
-let waiting = false; // the server has not answered for the closed issues
+let waiting = false; // the server has not answered for the rows that load in batches
 let question = 0; // a newer text makes the answer to an older one void
 /** Group to whether it was open before the filter opened it. @type {Map<string, boolean>} */
 const folds = new Map();
@@ -81,6 +81,10 @@ function keepText() {
   }
 }
 
+/** @param {Element | null} part */
+const listIn = (part) =>
+  part?.matches("[data-list]") ? part : part?.querySelector('[data-list="k"]');
+
 async function filter() {
   const mine = ++question;
   const text = field()?.value.trim() ?? "";
@@ -89,8 +93,9 @@ async function filter() {
   else here.searchParams.delete("flt");
   history.replaceState(history.state, "", here);
   keepText();
-  const closed = () => document.querySelector(".mid [data-hits]");
-  waiting = !!closed();
+  // The closed issues of a repo or of the board, or the whole list on Latest and Closed.
+  const loads = () => document.querySelector(".mid [data-hits]");
+  waiting = !!loads();
   sift();
   if (!waiting) return;
   forgetBatches();
@@ -100,10 +105,10 @@ async function filter() {
     const page = await fetchPage(listAddress());
     if (mine !== question) return;
     const next = page.querySelector(".mid [data-hits]");
-    const rows = next?.querySelector('[data-list="k"]');
-    const list = closed()?.querySelector('[data-list="k"]');
+    const rows = listIn(next);
+    const list = listIn(loads());
     const open = document.querySelector(".mid .it[aria-current]")?.getAttribute("href");
-    closed()?.setAttribute("data-hits", next?.getAttribute("data-hits") ?? "0");
+    loads()?.setAttribute("data-hits", next?.getAttribute("data-hits") ?? "0");
     list?.replaceChildren(...(rows ? document.importNode(rows, true).childNodes : []));
     for (const row of list ? all(".it", list) : []) {
       if (row.getAttribute("href") === open) row.setAttribute("aria-current", "true");

@@ -5,17 +5,19 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
-from dogcat.web.filters import Filter
+from dogcat.web.filters import Filter, filter_text
 from dogcat.web.issue_view import is_manual
+from dogcat.web.references import merge_pairs
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Iterable
+    from collections.abc import Callable, Iterable, Mapping
     from datetime import datetime
 
     from markupsafe import Markup
 
     from dogcat.models import Issue
-    from dogcat.web.stores import Repo
+    from dogcat.web.references import Key
+    from dogcat.web.stores import ClosedIssue, Repo
 
 GROUPINGS = {
     "state": "By state",
@@ -98,18 +100,8 @@ class ListRow:
     @property
     def filter_text(self) -> str:
         """What the filter field looks in, in lower case, with that of its pair."""
-        issue = self.issue
-        parts = [
-            *(row.filter_text for row in self.pair),
-            issue.full_id,
-            issue.title,
-            issue.issue_type.value,
-            f"p{issue.priority}",
-            *issue.labels,
-            self.state.replace("_", " "),
-            *(["manual"] if self.manual else []),
-        ]
-        return " ".join(parts).lower()
+        texts = [row.filter_text for row in self.pair]
+        return " ".join([*texts, filter_text(self.issue, self.state)])
 
     def has(self, issue: Issue | None) -> bool:
         """Return whether an issue is this row or folds below it."""
@@ -136,6 +128,52 @@ class Group:
     def has(self, issue: Issue | None) -> bool:
         """Return whether an issue is in the group."""
         return any(row.has(issue) for row in self.rows)
+
+
+@dataclass
+class ClosedRows:
+    """The first closed issues, newest first.
+
+    ``count`` is the number of all of them, and ``hits`` of those that the text of the
+    filter leaves. A pair is one. ``times`` has when each of the hits was closed, in the
+    order of the rows, also for those that are not in ``rows``.
+    """
+
+    rows: list[ListRow]
+    count: int
+    hits: int
+    times: list[float]
+
+
+def closed_rows(
+    repos: Iterable[Repo],
+    limit: int,
+    *,
+    chosen: Filter | None = None,
+    pairs: Mapping[Key, Key] | None = None,
+) -> ClosedRows:
+    """Return at most ``limit`` rows of closed issues, newest first.
+
+    A row is built only for the issues that are shown: most issues are closed.
+    """
+    chosen = chosen or Filter()
+    pairs = pairs or {}
+    by_name = {repo.name: repo for repo in repos}
+    closed = [
+        x for repo in by_name.values() for x in repo.closed if chosen.chooses(x.issue)
+    ]
+    closed.sort(key=lambda x: x.at, reverse=True)
+    groups: dict[Key, list[ClosedIssue]] = {}
+    for x in closed:
+        groups.setdefault(pairs.get(x.key, x.key), []).append(x)
+    hits = [group for group in groups.values() if chosen.matches(x.text for x in group)]
+    rows = [
+        ListRow(by_name[x.key.repo], x.issue, "closed", named_state=False)
+        for group in hits[:limit]
+        for x in group
+    ]
+    times = [group[0].at for group in hits]
+    return ClosedRows(merge_pairs(rows, pairs), len(groups), len(hits), times)
 
 
 def urgency(row: ListRow) -> tuple[int, int, float]:
@@ -261,20 +299,13 @@ def _indented(
 
 
 def _closed_group(repo: Repo, batches: int, chosen: Filter) -> Group:
-    closed = [
-        ListRow(repo, issue, "closed", named_state=False)
-        for issue in repo.issues.values()
-        if issue.status.value == "closed" and chosen.chooses(issue)
-    ]
-    closed.sort(key=lambda x: x.issue.closed_at or x.issue.updated_at, reverse=True)
-    hits = [row for row in closed if chosen.matches(row)]
-    shown = hits[: CLOSED_BATCH * batches]
+    closed = closed_rows([repo], CLOSED_BATCH * batches, chosen=chosen)
     return Group(
         "Closed",
-        shown,
-        len(closed),
+        closed.rows,
+        closed.count,
         folds=True,
         closed=True,
-        more=min(CLOSED_BATCH, len(hits) - len(shown)),
-        hits=len(hits),
+        more=min(CLOSED_BATCH, closed.hits - len(closed.rows)),
+        hits=closed.hits,
     )

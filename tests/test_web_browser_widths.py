@@ -129,7 +129,7 @@ class TestPhone:
     def test_tabs(self, page: Page, several_repos: str) -> None:
         """All six are at the bottom, and each one works."""
         page.goto(several_repos)
-        names = ["Board", "Latest", "Ready", "Closed", "Repos", "Search"]
+        names = ["Board", "Ready", "Latest", "Closed", "Repos", "Search"]
         tabs = page.locator(".top nav a")
         assert [text.split()[0] for text in tabs.all_inner_texts()] == names
         for name in names:

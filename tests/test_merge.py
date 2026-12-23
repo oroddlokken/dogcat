@@ -406,58 +406,54 @@ class TestMergeBranches:
 
     # -- Branch-aware compaction ------------------------------------------------
 
-    def test_auto_compaction_skips_on_feature_branch(self, git_repo: GitRepo) -> None:
-        """Auto-compaction is suppressed on non-default branches.
+    @staticmethod
+    def _update_in_new_instances(repo: GitRepo, count: int) -> None:
+        """Update an issue ``count`` times, as that many CLI commands would."""
+        for i in range(count):
+            repo.storage().update(f"test-seed{i % 15}", {"title": f"Title {i}"})
 
-        _maybe_compact() checks the current git branch and skips compaction
-        if not on main/master. This prevents the "both sides compact"
-        conflict when multiple branches trigger compaction independently.
+    def test_auto_compaction_skips_on_feature_branch(self, git_repo: GitRepo) -> None:
+        """On a feature branch the file is only appended to.
+
+        Compacting there would put a whole-file diff in the pull request.
         """
         repo = git_repo
-
-        # Seed enough issues to exceed compaction threshold
-        # (_COMPACTION_MIN_BASE=20 and each create writes 2 lines: issue+event)
         s = repo.storage()
         for i in range(15):
             s.create(Issue(id=f"seed{i}", namespace="test", title=f"Seed {i}"))
         repo.commit_all("Seed issues on main")
-        lines_before = len(repo.read_jsonl_lines())
+        before = repo.storage_path.read_bytes()
 
-        # On a feature branch, create enough issues to trigger auto-compaction
         repo.create_branch("feature")
-        s = repo.storage()
-        for i in range(15):
-            s.create(Issue(id=f"feat{i}", namespace="test", title=f"Feat {i}"))
+        self._update_in_new_instances(repo, 100)
 
-        lines_after = len(repo.read_jsonl_lines())
-        # Auto-compaction was suppressed — file only grew (no rewrite)
-        assert lines_after > lines_before
+        assert repo.storage_path.read_bytes().startswith(before)
+        assert len(repo.read_jsonl_lines()) == 15 * 2 + 100 * 2
 
-        # Verify all issues still load correctly
-        s2 = repo.storage()
-        assert len(s2.list()) == 30
+    def test_auto_compaction_runs_across_instances_on_main(
+        self, git_repo: GitRepo
+    ) -> None:
+        """Updates from separate processes add up until the file is compacted.
 
-    def test_auto_compaction_runs_on_main(self, git_repo: GitRepo) -> None:
-        """Auto-compaction proceeds normally on the default branch."""
+        Each CLI command counted only its own appends, so none of them ever
+        reached the limit (dogcat-49nq).
+        """
         repo = git_repo
-
         s = repo.storage()
         for i in range(15):
             s.create(Issue(id=f"seed{i}", namespace="test", title=f"Seed {i}"))
+        unknown = '{"record_type":"from_the_future","x":1}'
+        with repo.storage_path.open("a") as f:
+            f.write(unknown + "\n")
 
-        lines_before = len(repo.read_jsonl_lines())
+        self._update_in_new_instances(repo, 100)
 
-        # On main, create enough to exceed threshold — compaction should run
-        s = repo.storage()
-        for i in range(15):
-            s.create(Issue(id=f"more{i}", namespace="test", title=f"More {i}"))
-
-        lines_after = len(repo.read_jsonl_lines())
-        # Compaction ran — file should be smaller than purely appending would produce
-        # 30 issues * 2 lines (issue+event) = 60 lines without compaction
-        # With compaction: 30 issue records + 30 event records = 60, but
-        # the compacted form removes superseded records
-        assert lines_after <= lines_before + 30 + 15  # generous upper bound
-
-        s2 = repo.storage()
-        assert len(s2.list()) == 30
+        lines = repo.read_jsonl_lines()
+        records = [orjson.loads(line) for line in lines]
+        kinds = [r["record_type"] for r in records]
+        assert kinds.count("issue") < 15 + 100
+        assert kinds.count("event") == 15 + 100
+        assert lines.count(unknown) == 1
+        titles = {i.id: i.title for i in repo.storage().list()}
+        assert len(titles) == 15
+        assert titles["seed9"] == "Title 99"

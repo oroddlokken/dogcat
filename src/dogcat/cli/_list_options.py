@@ -116,6 +116,14 @@ SinceOpt = Annotated[
     ),
 ]
 
+ArchivedOpt = Annotated[
+    bool,
+    typer.Option(
+        "--archived",
+        help="Also read the issues that dcat archive moved to .dogcats/archive/",
+    ),
+]
+
 # -- Display ---------------------------------------------------------------
 # Both flags name the other: passing them together exits 1
 # (``_cmd_read.py`` rejects the combination), which neither help said.

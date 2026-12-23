@@ -118,11 +118,12 @@ them back too (dogcat-68ij). Stores in other repositories may still contain an `
 `proposal` records from dcat 0.14 or older. dcat does not read that file, but `.gitattributes`
 matches it, so git runs the merge driver on it.
 
-The store is not permanently append-only. Once appended lines exceed `COMPACTION_RATIO`, `_append`
-rewrites the whole file with current state only, and that rewrite runs on a default branch alone
-(the `should_compact` branch in `JSONLStorage._append`). A large all-lines-changed diff on
-`issues.jsonl` after merging to `main` is a
-compaction, not corruption — leave it. Writes take an advisory lock, so concurrent `dcat` processes
+The store is not permanently append-only. Once superseded records exceed `COMPACTION_RATIO` of the
+compacted file size, `_append` rewrites the whole file with current state only. `_load` counts them,
+so the writes of separate `dcat` commands add up. The rewrite runs on a default branch alone (the
+`should_compact` branch in `JSONLStorage._append`), so the first write on `main` after a merge can
+compact. A large all-lines-changed diff on `issues.jsonl` is then a compaction, not corruption —
+leave it. Writes take an advisory lock, so concurrent `dcat` processes
 are safe and concurrent hand-edits are not. A new `JSONLStorage` mutator needs `@_mutating` (or must
 run inside `_mutation()`): that reloads under the lock when another process has written, and without
 it a long-lived TUI process writes back fields that process changed (dogcat-8cg1).

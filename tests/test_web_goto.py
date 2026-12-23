@@ -29,7 +29,7 @@ def _go(stores: Stores, query: str) -> list[dict[str, Any]]:
 def test_without_words(sources: list[tuple[str, Path]], tmp_path: Path) -> None:
     """Pages and repos, but no issues."""
     found = _go(Stores([*sources, ("gone", tmp_path / "gone")]), "")
-    assert [x["text"] for x in found[:4]] == ["Board", "Latest", "Ready", "Closed"]
+    assert [x["text"] for x in found[:4]] == ["Board", "Ready", "Latest", "Closed"]
     repos = {x["text"]: x["note"] for x in found[4:]}
     assert repos.keys() == {"orchard", "lighthouse", "teapot", "cellar", "gone"}
     assert repos["teapot"] == "0 open"

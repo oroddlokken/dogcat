@@ -10,6 +10,7 @@ updates the indexes.
 
 from __future__ import annotations
 
+from collections import Counter
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Protocol
 
@@ -21,10 +22,15 @@ if TYPE_CHECKING:
 
 @dataclass(frozen=True)
 class ArchivePartition:
-    """Result of partitioning candidates into archivable + skipped sets."""
+    """Result of partitioning candidates into archivable + skipped sets.
+
+    ``kept_parents`` pairs each parent that stays in the store with the number of
+    its children in ``archivable``.
+    """
 
     archivable: list[Issue]
     skipped: list[tuple[Issue, str]]
+    kept_parents: list[tuple[Issue, int]]
 
 
 class ArchiveQueries(Protocol):
@@ -38,99 +44,84 @@ class ArchiveQueries(Protocol):
     def get_incoming_links(self, issue_id: str) -> list[Link]: ...
 
 
+def _skip_reason(
+    issue: Issue, moving_ids: set[str], queries: ArchiveQueries
+) -> str | None:
+    """Return why ``issue`` must stay when ``moving_ids`` move, or None."""
+
+    def listed(ids: list[str]) -> str:
+        return ", ".join(ids[:3])
+
+    full_id = issue.full_id
+    children = queries.get_children(full_id)
+    open_children = [c.full_id for c in children if c.status != Status.CLOSED]
+    if open_children:
+        return f"has {len(open_children)} open child(ren): {listed(open_children)}"
+
+    checks = (
+        (
+            "has closed child(ren) that are not being archived: ",
+            [c.full_id for c in children],
+        ),
+        (
+            "depends on non-archived issue(s): ",
+            [d.depends_on_id for d in queries.get_dependencies(full_id)],
+        ),
+        (
+            "is depended on by non-archived issue(s): ",
+            [d.issue_id for d in queries.get_dependents(full_id)],
+        ),
+        (
+            "has links to non-archived issue(s): ",
+            [link.to_id for link in queries.get_links(full_id)],
+        ),
+        (
+            "has incoming links from non-archived issue(s): ",
+            [link.from_id for link in queries.get_incoming_links(full_id)],
+        ),
+    )
+    for reason, related in checks:
+        staying = [i for i in related if i not in moving_ids]
+        if staying:
+            return reason + listed(staying)
+    return None
+
+
 def partition_archivable(
     candidates: list[Issue], queries: ArchiveQueries
 ) -> ArchivePartition:
     """Split ``candidates`` into archivable issues and skipped-with-reason.
 
-    An issue is archivable iff it has no non-closed children (any child not
-    in status ``closed`` blocks — deferred, blocked, draft and tombstone
-    included), no parent staying behind, no dependencies / dependents /
-    links / incoming links pointing outside the candidate set.
-    ``candidates`` is treated as the set under consideration — a dependency
-    on another candidate is not a blocker.
+    An issue is archivable iff all its children are closed (deferred, blocked,
+    draft and tombstone are not) and every child, dependency, dependent and link
+    is archived with it. Its parent may stay: a live parent does not refer to its
+    children, while a live child refers to its parent.
+
+    A skipped candidate stays in the store, so the rest are checked again without
+    it until a pass skips nothing. Otherwise a live record could refer to an
+    archived issue, which ``dcat doctor`` reports.
     """
-    candidate_ids = {i.full_id for i in candidates}
-    archivable: list[Issue] = []
-    skipped: list[tuple[Issue, str]] = []
+    moving = {i.full_id: i for i in candidates}
+    reasons: dict[str, str] = {}
+    while True:
+        moving_ids = set(moving)
+        newly_skipped = {
+            full_id: reason
+            for full_id, issue in moving.items()
+            if (reason := _skip_reason(issue, moving_ids, queries)) is not None
+        }
+        if not newly_skipped:
+            break
+        reasons.update(newly_skipped)
+        for full_id in newly_skipped:
+            del moving[full_id]
 
-    for issue in candidates:
-        children = queries.get_children(issue.full_id)
-        open_children = [c for c in children if c.status != Status.CLOSED]
-        if open_children:
-            skipped.append(
-                (
-                    issue,
-                    f"has {len(open_children)} open child(ren): "
-                    + ", ".join(c.full_id for c in open_children[:3]),
-                )
-            )
-            continue
-
-        if issue.parent and issue.parent not in candidate_ids:
-            parent_issue = queries.get(issue.parent)
-            parent_status = parent_issue.status.value if parent_issue else "unknown"
-            skipped.append(
-                (
-                    issue,
-                    (
-                        f"parent {issue.parent} is not being archived"
-                        f" (status: {parent_status})"
-                    ),
-                )
-            )
-            continue
-
-        deps = queries.get_dependencies(issue.full_id)
-        bad_deps = [d for d in deps if d.depends_on_id not in candidate_ids]
-        if bad_deps:
-            skipped.append(
-                (
-                    issue,
-                    "depends on non-archived issue(s): "
-                    + ", ".join(d.depends_on_id for d in bad_deps[:3]),
-                )
-            )
-            continue
-
-        dependents = queries.get_dependents(issue.full_id)
-        bad_dependents = [d for d in dependents if d.issue_id not in candidate_ids]
-        if bad_dependents:
-            skipped.append(
-                (
-                    issue,
-                    "is depended on by non-archived issue(s): "
-                    + ", ".join(d.issue_id for d in bad_dependents[:3]),
-                )
-            )
-            continue
-
-        links = queries.get_links(issue.full_id)
-        bad_links = [link for link in links if link.to_id not in candidate_ids]
-        if bad_links:
-            skipped.append(
-                (
-                    issue,
-                    "has links to non-archived issue(s): "
-                    + ", ".join(link.to_id for link in bad_links[:3]),
-                )
-            )
-            continue
-
-        incoming_links = queries.get_incoming_links(issue.full_id)
-        bad_incoming = [
-            link for link in incoming_links if link.from_id not in candidate_ids
-        ]
-        if bad_incoming:
-            skipped.append(
-                (
-                    issue,
-                    "has incoming links from non-archived issue(s): "
-                    + ", ".join(link.from_id for link in bad_incoming[:3]),
-                )
-            )
-            continue
-
-        archivable.append(issue)
-
-    return ArchivePartition(archivable=archivable, skipped=skipped)
+    counts = Counter(
+        i.parent for i in moving.values() if i.parent and i.parent not in moving
+    )
+    parents = ((queries.get(parent_id), n) for parent_id, n in counts.items())
+    return ArchivePartition(
+        archivable=list(moving.values()),
+        skipped=[(i, reasons[i.full_id]) for i in candidates if i.full_id in reasons],
+        kept_parents=[(p, n) for p, n in parents if p and not p.is_tombstone()],
+    )

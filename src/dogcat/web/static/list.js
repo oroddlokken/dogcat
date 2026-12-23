@@ -198,9 +198,25 @@ watchEnd();
  */
 const inputs = (name) => all(`[name=${name}]`).filter((x) => x instanceof HTMLInputElement);
 
-function showTitles() {
+function showChoices() {
   const chosen = root.classList.contains("one") ? "one" : "two";
   for (const x of inputs("rows")) x.checked = x.value === chosen;
+  for (const x of inputs("reclick")) x.checked = root.classList.contains("reclick");
+}
+
+/**
+ * Sets a choice that is a class of the page. early.js sets it again on the next page.
+ * @param {string} name
+ * @param {boolean} on
+ */
+function remember(name, on) {
+  root.classList.toggle(name, on);
+  try {
+    if (on) localStorage.setItem(`dcat_${name}`, "1");
+    else localStorage.removeItem(`dcat_${name}`);
+  } catch {
+    // Storage can be turned off. The choice then lasts until the next page.
+  }
 }
 
 async function regroup() {
@@ -251,13 +267,9 @@ document.addEventListener("change", ({ target }) => {
   if (!(target instanceof HTMLInputElement)) return;
   if (target.name === "inc") void include(target);
   if (target.name === "rows") {
-    root.classList.toggle("one", target.value === "one");
-    try {
-      if (target.value === "one") localStorage.setItem("dcat_one", "1");
-      else localStorage.removeItem("dcat_one");
-    } catch {
-      // Storage can be turned off. The choice then lasts until the next page.
-    }
+    remember("one", target.value === "one");
+  } else if (target.name === "reclick") {
+    remember("reclick", target.checked);
   } else if (target.name === "list") {
     document.cookie = `dcat_list=${target.value}; path=/; max-age=31536000; samesite=strict`;
     // The board is grouped by state.
@@ -267,7 +279,7 @@ document.addEventListener("change", ({ target }) => {
     void regroup();
   }
 });
-addEventListener("pageshow", showTitles);
+addEventListener("pageshow", showChoices);
 if (wide()) {
   for (const x of all(".mid .it[aria-current], .rail a[aria-current]"))
     x.scrollIntoView({ block: "center" });

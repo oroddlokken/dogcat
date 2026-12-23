@@ -1,15 +1,19 @@
 {% extends "list.html" %}
 {% import "parts.html" as parts with context %}
+{% import "filters.html" as filters with context %}
 {% block list %}
-<h1 class="vh">Closed</h1>
-{% if groups %}
-{% set group = groups[0] %}
-<div class="grp" data-list="k">
-{% if group.more > 0 %}<p class="limit">{{ group.rows | length }} of {{ group.count }}</p>{% endif %}
-{{ parts.rows(group.rows, chosen.issue, mixed=not single) }}
-{% if group.more > 0 %}<button type="button" class="older">Show {{ group.more }} more</button>{% endif %}
+<header><h1 class="vh">Closed</h1>
+{% if groups or filter.text %}<div class="tools">{{ filters.field() }}</div>{% endif %}</header>
+<p class="none nohit" hidden>No match.</p>
+<div data-list="k" data-hits="{{ groups | map(attribute="rows") | map("length") | sum + left }}">
+{% if left > 0 %}{% set shown = groups | map(attribute="rows") | map("length") | sum %}<p class="limit">{{ shown }} of {{ shown + left }}</p>{% endif %}
+{% for day in groups %}
+<div class="grp"><h2>{{ day.title }}<small>{{ day.counts }}</small></h2>
+{% for x in day.rows %}{{ parts.row(x, x.issue is sameas chosen.issue, not single, timed=True) }}{% endfor %}
 </div>
 {% else %}
-<div class="none"><p>{{ empty }}</p></div>
-{% endif %}
+{% if not filter.text %}<div class="none"><p>{{ empty }}</p></div>{% endif %}
+{% endfor %}
+{% if more > 0 %}<button type="button" class="older">Show {{ more }} more</button>{% endif %}
+</div>
 {% endblock %}

@@ -5,7 +5,8 @@
 {% macro repo_link(r) %}<a href="{{ url_for('board', repo=r.name) if columns else url_for('repo', name=r.name) }}"{{ current(repo and r.name == repo.name) }}><span>{{ r.name }}</span><span>{{ marks.repo_mark(r) }}{{ r.open | length or "" }}</span></a>{% endmacro -%}
 {% set keys %}<div class="keys"><span><kbd>j</kbd> next issue</span><span><kbd>k</kbd> previous issue</span><span><kbd>space</kbd> scroll the issue</span><span><kbd>d</kbd> one-line titles</span><span><kbd>/</kbd> search</span><button class="keygo" type="button"><kbd><span class="on-mac">⌘ K</span><span class="off-mac">Ctrl K</span></kbd> go to</button></div>{% endset -%}
 {% import "filters.html" as filters with context -%}
-{% set kept = ("start", "issues") if single else ("start", "ready") -%}
+{# Latest and Closed have the text of the filter, but not the filters of a single repo. -#}
+{% set chosen_on = ("start", "issues") if single else () -%}
 <!doctype html>
 <html lang="en" data-version="{{ version }}"{% if theme %} data-theme="{{ theme }}"{% endif %}>
 <head>
@@ -33,7 +34,7 @@
 {% if not single %}<button type="button" class="drawer" aria-expanded="false">Repos{{ flag() }}</button>{% endif %}
 <a class="logo" href="{{ url_for('start') }}">{{ single.name if single else "dogcat" }}</a>
 <nav aria-label="Pages">
-{% for name, text in tabs %}{% set keeps = filter and name in kept and (single or not repo) %}<a href="{{ url_for(name, **(filter.address if keeps else {})) }}"{{ current(name == tab and (single or not repo)) }}{% if keeps %} data-keep{% endif %}>{{ text }}</a>
+{% for name, text in tabs %}{% set keeps = filter and (single or not repo) %}<a href="{{ url_for(name, **(filter.address if keeps and name in chosen_on else {'flt': filter.text} if keeps and filter.text else {})) }}"{{ current(name == tab and (single or not repo)) }}{% if keeps %} data-keep{% endif %}>{{ text }}</a>
 {% endfor %}
 {% if not single %}<a class="ph tab-repos" href="{{ url_for('repos') }}"{{ current(tab == "repos") }}>Repos{{ flag() }}</a>{% endif %}
 <a class="ph tab-search" href="{{ url_for('search') }}"{{ current(tab == "search") }}>Search</a>

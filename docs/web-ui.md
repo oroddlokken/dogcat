@@ -56,6 +56,21 @@ replaces the old one in one assignment, so a request never reads half of it. Whi
 for example during a git checkout, the last snapshot is shown. States such as "ready" and "snoozed"
 depend on the clock, so each request calculates them.
 
+The server reads every store in the background when it starts, one after another. A request that comes
+earlier waits only for the stores that are not read yet. The thread is a daemon, so Ctrl+C does not
+wait for it.
+
+What is computed from a snapshot is kept with it, until its store changes:
+
+- `Repo.closed` has the closed issues, newest first. `closed_rows` in `lists.py` merges those of the
+  repos for the board, Closed and a repo's list, and builds rows only for the issues that are shown.
+- The events are read when a page first needs them, with `history=True` in `Stores.repos` and
+  `Stores.get`. Latest needs those of every repo, and an open issue those of its own repo; the board
+  needs none. Without `history=True`, `Repo.changes` and `Repo.history` raise an error. The events have to
+  be from the same file as the issues, so a store that has changed in between is read again. While
+  the file is missing, the history has only what the issues say themselves: when they were created, and
+  their comments.
+
 An open page asks `/version` every second, but not while its tab is hidden. `live.js` fetches the
 page again when the answer has changed, and `morph.js` replaces only the parts that differ.
 
@@ -124,17 +139,19 @@ email = "me@work.example"
 
 ### Pages
 
-- Tabs: Board, Latest, Ready, Closed. The board is the start page, also for a single repo. Latest lists each issue once, at its last change, with the time and only that change ("closed"). The heading of a day counts the rows below it, and has the year when it is not this year. A name is shown only when someone else made the change.
-- Ready: the issues whose state is ready, so not those in progress, which `dcat ready` includes. It has a heading with a count for each priority, and the same filter field as the board, whose text is kept between the two. The newest is first in each priority. Epics are among the others and have their number of open subtasks. Subtasks name their epic.
+- Tabs: Board, Ready, Latest, Closed. The board is the start page, also for a single repo. Latest lists each issue once, at its last change, with the time and only that change ("closed"). The heading of a day counts the rows below it, and has the year when it is not this year. A name is shown only when someone else made the change.
+- Closed: by day, like Latest, with the time each issue was closed on the left. The heading of a day counts every issue closed that day, also those that are not loaded yet.
+- Latest and Closed have the same filter field as Ready. It finds issues that are not loaded yet, and the headings then count only the matches. Its text is kept between Board, Ready, Latest and Closed. The type, priority and label filters of a single repo do not apply to these two.
+- Ready: the issues whose state is ready, so not those in progress, which `dcat ready` includes. It has a heading with a count for each priority, and the same filter field as the board. The newest is first in each priority. Epics are among the others and have their number of open subtasks. Subtasks name their epic.
 - Every row and card has the issue's ID in the lower right corner. In lists that mix repos it is a badge in the colour of the repo, which replaces the repo's name; a pair has both IDs.
 - Repo page: grouped by state by default. Display has six groupings, the same choice for all repos: by state, by state folded, by state with epic name, by epic folded, by epic unfolded, by priority. In progress is always on top, and closed issues are folded. A filter field takes title, ID, label or type (its text says "Title, ID or label"), and finds closed issues that are not loaded yet. While it is used, the numbers in the headings are only the matches, "Ready (2)".
-- Rows show the full title, or one line (key d, or Display), where the facts and the ID stay on the line and the title is cut. From 761 to 1080 pixels a repo's one-line rows have the facts and the ID on a second line. In lists that mix repos, one-line titles have the facts and the repo on a second line.
+- Rows show the full title, or one line (key d, or Display), where the facts and the ID stay on the line and the title is cut. From 761 to 1080 pixels a repo's one-line rows have the facts and the ID on a second line. In lists that mix repos, one-line titles have the facts and the repo on a second line. So do Latest and Closed, also for a single repo.
 - Issue page: what blocks the issue is above the text. Parent, subtasks, dependencies and folded history are in a column on the right.
 - Issue IDs in text are links that show the ID. Long comments are folded, except the newest one, and "Show all" opens all of them. Comments are oldest first, with a switch, as in Jira.
 - Board: one column per state, in this order: deferred (with snoozed and draft), blocked, ready, in progress, in review, closed. An issue with an unknown status, written by a newer dcat, is in the first column. Deferred is folded to a strip, and so is every column without issues; a column widens when an issue arrives. When no other column except closed has issues, deferred is open each time the board opens, and folding it there is not remembered. The phone has the same strips, and shows the edge of the next column. It starts on in progress when something is there, otherwise on ready; Back and Reload return to the column you left. Clicking a heading folds or opens a column, and that is remembered. Cards are read-only and cannot be dragged.
 - Board: a menu beside the filter field sorts the cards by Priority (the most recently updated first in each), Updated (newest first) or Created (oldest first). Priority is the default. Choosing the order in use again reverses it, and an arrow shows the direction: down for highest or newest first. One choice applies to every column, except that closed is always newest first. By Created, a card has the time since it was created. For a single repo on a phone the button has only the arrow.
 - Board tab: all repos, with the ID badge on the card. A repo's page has a List / Board switch, and its board names the epic on the card. The repo column stays on the board when another repo is chosen. Its first row is "All repos", which stays at the top and is chosen on the pages for all repos; on a repo's pages the repo is chosen there, and no tab at the top is.
-- Board: an issue opens beside the columns, and the address keeps it. Esc, Close, a click between the cards or another click on its card closes it. The columns keep their places meanwhile, and scroll sideways. A card that an agent moves goes to its new column and is yellow for a few seconds.
+- Board: an issue opens beside the columns, and the address keeps it. Esc, Close or a click between the cards closes it. Another click on its card does so only with "Second click hides the issue" under Display, which is off by default. The columns keep their places meanwhile, and scroll sideways. A card that an agent moves goes to its new column and is yellow for a few seconds.
 - An issue whose status is blocked, but with every dependency closed, has "No open blockers" in the "Blocked by" box.
 - The close reason is in a box like "Blocked by", above the description.
 - Opening an issue keeps the list and its address, so Reload and Back return to it. The filter's text is in the address too.
@@ -173,7 +190,7 @@ email = "me@work.example"
 
 ### Phone
 
-- Tabs at the bottom, search as a tab. The board is the first one, and all six stay: Board, Latest, Ready, Closed, Repos, Search. Back is a link above the title, and it scrolls away with the text. Back returns to the list you came from. The issue's title stays at the top.
+- Tabs at the bottom, search as a tab. The board is the first one, and all six stay: Board, Ready, Latest, Closed, Repos, Search. Back is a link above the title, and it scrolls away with the text. Back returns to the list you came from. The issue's title stays at the top.
 
 ### Words
 

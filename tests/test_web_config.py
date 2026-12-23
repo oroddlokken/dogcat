@@ -415,8 +415,8 @@ class TestIdentity:
         """The email of the other repo is somebody else."""
         monkeypatch.chdir(repos)
         stores = self._stores(choose(1, print))
-        assert self._mine(stores.get("barn")) == {"horse@farm.example"}
-        assert self._mine(stores.get("shop")) == {"kim@shop.test"}
+        assert self._mine(stores.get("barn", history=True)) == {"horse@farm.example"}
+        assert self._mine(stores.get("shop", history=True)) == {"kim@shop.test"}
 
     def test_email_in_the_file(
         self, repos: Path, monkeypatch: pytest.MonkeyPatch
@@ -461,7 +461,7 @@ class TestIdentity:
         monkeypatch.setattr("getpass.getuser", lambda: "sam")
         monkeypatch.chdir(repos)
         stores = self._stores(choose(1, print))
-        assert self._mine(stores.get("mill")) == {"sam"}
+        assert self._mine(stores.get("mill", history=True)) == {"sam"}
 
     @pytest.mark.parametrize("depth", [None, 0])
     def test_store_in_another_repo(
@@ -472,7 +472,7 @@ class TestIdentity:
         (repos / "field" / ".dogcatrc").write_text("../shop/.dogcats")
         monkeypatch.chdir(repos / "field")
         stores = self._stores(choose(depth, print))
-        assert self._mine(stores.repos()[0]) == {"horse@farm.example"}
+        assert self._mine(stores.repos(history=True)[0]) == {"horse@farm.example"}
 
     def test_git_is_started_once_per_repo(
         self, repos: Path, monkeypatch: pytest.MonkeyPatch

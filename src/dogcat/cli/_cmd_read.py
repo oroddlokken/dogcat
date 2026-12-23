@@ -24,6 +24,8 @@ from ._completions import (
 )
 from ._formatting import (
     DeferredView,
+    format_archived_brief,
+    format_archived_line,
     format_event,
     format_issue_brief,
     format_issue_full,
@@ -34,8 +36,10 @@ from ._formatting import (
 )
 from ._helpers import (
     _make_alias,
+    archived_hint,
     get_storage,
     get_storage_or_exit,
+    open_archive_or_exit,
     resolve_limit,
     with_ns_shim,
 )
@@ -43,6 +47,7 @@ from ._json_state import echo_error, is_json, set_json
 from ._list_options import (
     AgentOnlyOpt,
     AllNamespacesOpt,
+    ArchivedOpt,
     DogcatsDirOpt,
     ExcludeTypeFilterOpt,
     HasCommentsOpt,
@@ -58,6 +63,7 @@ from ._list_options import (
 )
 
 if TYPE_CHECKING:
+    from dogcat.archive_reader import StoreWithArchive
     from dogcat.config import DogcatConfig
     from dogcat.event_log import EventRecord
     from dogcat.models import Issue
@@ -447,42 +453,54 @@ def _render_issue_show(
     issue: Issue,
     storage: JSONLStorage,
     blocked_map: _BlockedMapCache | None = None,
+    with_archive: StoreWithArchive | None = None,
 ) -> str:
     """Render an issue exactly like `dcat show` does (text mode).
 
     Shared so `random` displays its pick the same way. Pass ``blocked_map``
     when rendering several issues so the blocked-issue map is built once for
-    the whole command.
+    the whole command. With ``with_archive``, the issue and the issues it refers to
+    may be archived.
     """
+    reader = with_archive or storage
+
+    def brief(other: Issue, blocked_by: dict[str, list[str]] | None = None) -> str:
+        if with_archive and with_archive.is_archived(other):
+            return format_archived_brief(other)
+        return format_issue_brief(other, blocked_by_map=blocked_by)
+
     parent_title = None
     if issue.parent:
-        parent_issue = storage.get(issue.parent)
+        parent_issue = reader.get(issue.parent)
         if parent_issue:
             parent_title = parent_issue.title
     output_lines = format_issue_full(issue, parent_title=parent_title).split("\n")
+    if with_archive and with_archive.is_archived(issue):
+        path = with_archive.archive.file_of(issue.full_id)
+        output_lines.insert(1, format_archived_line(path.name))
 
-    deps = storage.get_dependencies(issue.full_id)
+    deps = reader.get_dependencies(issue.full_id)
     if deps:
         output_lines.append("\nDependencies:")
         for dep in deps:
-            dep_issue = storage.get(dep.depends_on_id)
+            dep_issue = reader.get(dep.depends_on_id)
             if dep_issue:
-                output_lines.append(f"  → {format_issue_brief(dep_issue)}")
+                output_lines.append(f"  → {brief(dep_issue)}")
             else:
                 output_lines.append(f"  → {dep.depends_on_id}")
 
-    dependents = storage.get_dependents(issue.full_id)
+    dependents = reader.get_dependents(issue.full_id)
     if dependents:
         output_lines.append("\nBlocks:")
         for dep in dependents:
-            dep_issue = storage.get(dep.issue_id)
+            dep_issue = reader.get(dep.issue_id)
             if dep_issue:
-                output_lines.append(f"  ← {format_issue_brief(dep_issue)}")
+                output_lines.append(f"  ← {brief(dep_issue)}")
             else:
                 output_lines.append(f"  ← {dep.issue_id}")
 
-    links = storage.get_links(issue.full_id)
-    incoming = storage.get_incoming_links(issue.full_id)
+    links = reader.get_links(issue.full_id)
+    incoming = reader.get_incoming_links(issue.full_id)
     if links or incoming:
         output_lines.append("\nLinks:")
         if links:
@@ -492,7 +510,7 @@ def _render_issue_show(
             for link in incoming:
                 output_lines.append(f"  ← {link.from_id} ({link.link_type})")
 
-    children = storage.get_children(issue.full_id)
+    children = reader.get_children(issue.full_id)
     if children:
         if blocked_map is None:
             blocked_map = _BlockedMapCache(storage)
@@ -501,7 +519,7 @@ def _render_issue_show(
         output_lines.append("\nChildren:")
         for child in children:
             output_lines.append(
-                f"  ↳ {format_issue_brief(child, blocked_by_map=blocked_by_map)}",
+                f"  ↳ {brief(child, blocked_by_map)}",
             )
 
     if issue.metadata:
@@ -841,6 +859,7 @@ def register(app: typer.Typer) -> None:
             "--include-history",
             help="Append the issue's full history",
         ),
+        archived: ArchivedOpt = False,
         json_output: JsonOpt = False,
         dogcats_dir: DogcatsDirOpt = ".dogcats",
     ) -> None:
@@ -854,49 +873,65 @@ def register(app: typer.Typer) -> None:
         With --include-history, every event recorded for the issue is
         appended in chronological order, as `dcat history --issue <id>`
         shows it. In JSON mode the events are under a `history` key.
+
+        With --archived, issues that `dcat archive` moved to .dogcats/archive/
+        are found too, also as children of a shown issue. They are marked as
+        archived, in JSON mode with `"archived": true`. An ID that is in both
+        places shows the issue that is not archived.
         """
         set_json(json_output)
         storage = get_storage_or_exit(dogcats_dir)
         blocked_map = _BlockedMapCache(storage)
         events_by_issue = _read_events_by_issue(storage) if include_history else {}
 
+        with_archive: StoreWithArchive | None = None
+        if archived:
+            with_archive = open_archive_or_exit(storage)
+
         has_errors = False
         shown = 0
         for issue_id in issue_ids:
             try:
-                issue = storage.get(issue_id)
+                issue = (with_archive or storage).get(issue_id)
             except Exception as e:
                 echo_error(str(e))
                 has_errors = True
                 continue
 
             if issue is None:
-                echo_error(f"Issue {issue_id} not found")
+                hint = "" if archived else archived_hint(storage)
+                echo_error(f"Issue {issue_id} not found{hint}")
                 has_errors = True
                 continue
+
+            is_archived = with_archive is not None and with_archive.is_archived(issue)
+            events: list[EventRecord] = []
+            if include_history:
+                if with_archive is not None and is_archived:
+                    events = with_archive.archive.events(issue.full_id)
+                else:
+                    events = events_by_issue.get(issue.full_id, [])
 
             if is_json():
                 from dogcat.event_log import _serialize
                 from dogcat.models import issue_to_dict
 
                 payload = issue_to_dict(issue)
+                if is_archived:
+                    payload["archived"] = True
                 if include_history:
-                    payload["history"] = [
-                        _serialize(e) for e in events_by_issue.get(issue.full_id, [])
-                    ]
+                    payload["history"] = [_serialize(e) for e in events]
                 typer.echo(orjson.dumps(payload).decode())
             else:
                 if shown > 0:
                     typer.echo()
                     typer.echo(_issue_separator(issue.full_id))
                     typer.echo()
-                typer.echo(_render_issue_show(issue, storage, blocked_map))
+                typer.echo(
+                    _render_issue_show(issue, storage, blocked_map, with_archive)
+                )
                 if include_history:
-                    typer.echo(
-                        _render_issue_history(
-                            issue, events_by_issue.get(issue.full_id, [])
-                        )
-                    )
+                    typer.echo(_render_issue_history(issue, events))
             shown += 1
 
         if include_history and shown and not is_json():

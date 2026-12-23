@@ -20,6 +20,13 @@ if TYPE_CHECKING:
 pytestmark = pytest.mark.browser
 
 _BOARD = "/board?repo=orchard"
+_CHOICE = "Second click hides the issue"
+
+
+def _close_with_a_click(page: Page) -> None:
+    page.locator(".topview summary").click()
+    page.locator(".topview").get_by_label(_CHOICE).check()
+    page.keyboard.press("Escape")
 
 
 def _card(page: Page, title: str) -> None:
@@ -71,6 +78,8 @@ def test_deferred_is_open_when_it_is_alone(page: Page, tmp_path: Path) -> None:
 @pytest.mark.parametrize("way", ["escape", "button", "between", "card"])
 def test_open_and_close(page: Page, several_repos: str, way: str) -> None:
     page.goto(several_repos + _BOARD)
+    if way == "card":
+        _close_with_a_click(page)
     expect(page.locator(".read")).to_be_hidden()
     _card(page, "Clean the press")
     assert page.url.endswith("&open=orchard%2Forchard-pres")
@@ -91,11 +100,42 @@ def test_open_and_close(page: Page, several_repos: str, way: str) -> None:
     expect(page.locator(".it[aria-current]")).to_have_count(0)
 
 
+def test_a_click_on_the_open_card_does_nothing_by_default(
+    page: Page, several_repos: str
+) -> None:
+    page.goto(several_repos + _BOARD)
+    choice = page.locator(".topview").get_by_label(_CHOICE)
+    page.locator(".topview summary").click()
+    expect(choice).not_to_be_checked()
+    page.keyboard.press("Escape")
+    _card(page, "Clean the press")
+    address = page.url
+    page.locator(".it[aria-current]").click()
+    page.wait_for_timeout(200)
+    expect(page.locator(".read h1")).to_have_text("Clean the press")
+    expect(page.locator(".it[aria-current]")).to_have_count(1)
+    assert page.url == address
+
+
+def test_closing_with_a_click_is_remembered(page: Page, several_repos: str) -> None:
+    page.goto(several_repos + _BOARD)
+    _close_with_a_click(page)
+    page.reload()
+    page.locator(".topview summary").click()
+    choice = page.locator(".topview").get_by_label(_CHOICE)
+    expect(choice).to_be_checked()
+    choice.uncheck()
+    page.reload()
+    page.locator(".topview summary").click()
+    expect(choice).not_to_be_checked()
+
+
 def test_a_click_while_the_issue_loads_cancels_it(
     page: Page, several_repos: str
 ) -> None:
     waiting: list[Route] = []
     page.goto(several_repos + _BOARD)
+    _close_with_a_click(page)
     page.route("**/i/orchard?*", waiting.append)
     card = page.locator(".cards .it", has_text="Clean the press").first
     with page.expect_request("**/i/orchard?*"):
@@ -113,6 +153,7 @@ def test_a_click_while_the_issue_loads_cancels_it(
 
 def test_a_double_click_is_one_click(page: Page, several_repos: str) -> None:
     page.goto(several_repos + _BOARD)
+    _close_with_a_click(page)
     card = page.locator(".cards .it", has_text="Clean the press").first
     card.dblclick()
     expect(page.locator(".read h1")).to_have_text("Clean the press")

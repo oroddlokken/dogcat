@@ -136,6 +136,7 @@ function closeIssue() {
   if (visible instanceof HTMLElement) visible.focus({ preventScroll: true });
 }
 
+// A click on the open card closes its issue only when that is chosen under Display.
 // In the capture phase, so that this runs before list.js opens the issue of the card.
 document.addEventListener(
   "click",
@@ -145,7 +146,7 @@ document.addEventListener(
     const again = event.detail > 1; // the second click of a double-click does nothing
     if (!again && !card.hasAttribute("aria-current")) return;
     event.preventDefault();
-    if (!again) closeIssue();
+    if (!again && document.documentElement.classList.contains("reclick")) closeIssue();
   },
   true,
 );

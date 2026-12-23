@@ -17,13 +17,14 @@ from typing import IO, TYPE_CHECKING, Any, cast
 
 import meteorjson as orjson
 
-from dogcat._records import dependency_to_record, link_to_record
+from dogcat._records import dependency_to_record, link_to_record, record_key
 from dogcat.models import issue_to_dict
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
     from pathlib import Path
 
+    from dogcat._compaction import RecordSizes
     from dogcat.models import Dependency, Issue, Link
 
 _logger = logging.getLogger(__name__)
@@ -39,6 +40,7 @@ def compact_snapshot(
     preserved: Iterable[dict[str, Any]] = (),
     prune_event_ids: set[str] | None = None,
     rename_event_ids: dict[str, str] | None = None,
+    sizes: RecordSizes | None = None,
 ) -> int:
     """Write a compacted snapshot to ``out`` and return the line count.
 
@@ -72,32 +74,37 @@ def compact_snapshot(
             Not applied to ``preserved`` records — the id fields of a record type we
             do not model cannot be located, so a namespace rename leaves them
             pointing at the old namespace.
+        sizes: If set, every line written is counted in it.
     """
     line_count = 0
-    for issue in issues:
-        out.write(orjson.dumps(issue_to_dict(issue)))
-        out.write(b"\n")
+
+    def write_record(record: dict[str, Any], record_type: str) -> None:
+        nonlocal line_count
+        line = orjson.dumps(record) + b"\n"
+        out.write(line)
         line_count += 1
+        if sizes is not None:
+            sizes.add(record_key(record, record_type), len(line))
+
+    for issue in issues:
+        write_record(issue_to_dict(issue), "issue")
 
     # Reuse the canonical record serializers so a new persisted
     # dependency/link field only has to be added in one place —
     # missing this copy would drop the field on every compaction
     # rewrite without an error.
     for dep in dependencies:
-        out.write(orjson.dumps(dependency_to_record(dep)))
-        out.write(b"\n")
-        line_count += 1
+        write_record(dependency_to_record(dep), "dependency")
 
     for link in links:
-        out.write(orjson.dumps(link_to_record(link)))
-        out.write(b"\n")
-        line_count += 1
+        write_record(link_to_record(link), "link")
 
     line_count += _preserve_events(
         out,
         source=source,
         prune_event_ids=prune_event_ids,
         rename_event_ids=rename_event_ids,
+        sizes=sizes,
     )
 
     # Sorted by canonical serialization, matching how merge_jsonl orders the
@@ -105,9 +112,7 @@ def compact_snapshot(
     for record in sorted(
         preserved, key=lambda r: orjson.dumps(r, option=orjson.OPT_SORT_KEYS)
     ):
-        out.write(orjson.dumps(record))
-        out.write(b"\n")
-        line_count += 1
+        write_record(record, "unknown")
 
     return line_count
 
@@ -118,6 +123,7 @@ def _preserve_events(
     source: Path,
     prune_event_ids: set[str] | None,
     rename_event_ids: dict[str, str] | None,
+    sizes: RecordSizes | None,
 ) -> int:
     """Copy event records from ``source`` to ``out``; return lines written.
 
@@ -166,4 +172,6 @@ def _preserve_events(
             out.write(stripped)
             out.write(b"\n")
             written += 1
+            if sizes is not None:
+                sizes.add(None, len(stripped) + 1)
     return written

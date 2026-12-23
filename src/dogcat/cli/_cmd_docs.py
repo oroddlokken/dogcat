@@ -845,6 +845,7 @@ def register(app: typer.Typer) -> None:
     dcat show <issue_id>
     dcat show <id1> <id2> <id3>           # in order, with a separator line between them
     dcat show <id1> <id2> --json          # one JSON object per line (JSONL)
+    dcat show <id> --archived             # also find issues moved by dcat archive
 
   Render the full show block for every issue matching `dcat list` filters
   (description, dependencies, links, children, metadata) — same separator line,
@@ -861,6 +862,7 @@ def register(app: typer.Typer) -> None:
     dcat search "API" --type bug          # filter by type
     dcat search "auth" --status open      # filter by status
     dcat search "API" -c                  # case-sensitive
+    dcat search "API" --archived          # search archived issues too
 
   See recently closed issues:
 
@@ -1319,7 +1321,7 @@ Allowed issue types, priorities, and statuses:
   dcat show <id> [<id> ...]                  - View one or more issues
   dcat show <id> --include-history           - View an issue with its events
   dcat random                                - Show one random issue (same filters)
-  dcat search <query>                        - Search issues (supports --type filter)
+  dcat search <query>                        - Search issues (--type, --archived)
   dcat close <id>                            - Mark issue as closed
   dcat reopen <id>                           - Reopen a closed issue
   dcat delete <id>                           - Delete an issue (permanent)

@@ -2,41 +2,58 @@
 
 from __future__ import annotations
 
-from dogcat._compaction import COMPACTION_MIN_BASE, COMPACTION_RATIO, should_compact
+from dogcat._compaction import (
+    COMPACTION_MIN_SUPERSEDED_BYTES,
+    COMPACTION_RATIO,
+    RecordSizes,
+    should_compact,
+)
 from dogcat._indexes import rebuild_indexes
 from dogcat.models import Dependency, DependencyType, Issue, Link, LinkType
 
 
 class TestShouldCompact:
-    """Test the additive compaction trigger."""
+    """Superseded bytes must exceed a minimum and a share of the compacted size."""
 
-    def test_returns_false_below_min_base(self) -> None:
-        """Files below the minimum base size never auto-compact."""
-        assert not should_compact(base_lines=0, appended_lines=100)
-        assert not should_compact(
-            base_lines=COMPACTION_MIN_BASE - 1, appended_lines=100
-        )
+    def test_false_at_the_minimum(self) -> None:
+        """A small store is not rewritten, however much of it is superseded."""
+        size = COMPACTION_MIN_SUPERSEDED_BYTES
+        assert not should_compact(size, size)
+        assert should_compact(size + 1, size + 1)
 
-    def test_returns_false_below_ratio_threshold(self) -> None:
-        """At/above min base, must also exceed appended-vs-base ratio."""
-        base = COMPACTION_MIN_BASE
-        below = int(base * COMPACTION_RATIO)
-        assert not should_compact(base_lines=base, appended_lines=below)
+    def test_false_at_the_ratio(self) -> None:
+        """The share is of the compacted size, not of the whole file."""
+        compacted = COMPACTION_MIN_SUPERSEDED_BYTES * 10
+        limit = int(compacted * COMPACTION_RATIO)
+        assert not should_compact(compacted + limit, limit)
+        assert should_compact(compacted + limit + 1, limit + 1)
 
-    def test_returns_true_above_both_thresholds(self) -> None:
-        """When both thresholds are exceeded, compaction is triggered."""
-        base = COMPACTION_MIN_BASE * 4
-        appended = int(base * COMPACTION_RATIO) + 1
-        assert should_compact(base_lines=base, appended_lines=appended)
 
-    def test_exact_min_base_trigger_boundary(self) -> None:
-        """At exactly (base=20, appended=11) — both thresholds satisfied."""
-        # COMPACTION_MIN_BASE is 20; 20 * 0.5 = 10; appended must exceed 10.
-        # So (20, 11) is the smallest pair that triggers compaction.
-        assert COMPACTION_MIN_BASE == 20
-        assert should_compact(base_lines=20, appended_lines=11)
-        # And (20, 10) is the largest pair that does not trigger.
-        assert not should_compact(base_lines=20, appended_lines=10)
+class TestRecordSizes:
+    """Which bytes a compaction would remove."""
+
+    def test_later_record_supersedes_the_earlier_one(self) -> None:
+        """The size of the earlier record is superseded, not that of the later."""
+        sizes = RecordSizes()
+        sizes.add(("issue", "t-a"), 100)
+        sizes.add(("issue", "t-b"), 10)
+        sizes.add(("issue", "t-a"), 120)
+        assert (sizes.total, sizes.superseded) == (230, 100)
+
+    def test_remove_supersedes_itself_and_the_add(self) -> None:
+        """Compaction drops both records of a removed dependency."""
+        sizes = RecordSizes()
+        key = ("dependency", "t-a", "t-b", "blocks")
+        sizes.add(key, 100)
+        sizes.add(key, 110, removes=True)
+        assert (sizes.total, sizes.superseded) == (210, 210)
+
+    def test_records_without_a_key_are_never_superseded(self) -> None:
+        """Events and unknown record types only add to the total."""
+        sizes = RecordSizes()
+        sizes.add(None, 100)
+        sizes.add(None, 100)
+        assert (sizes.total, sizes.superseded) == (200, 0)
 
 
 class TestRebuildIndexes:

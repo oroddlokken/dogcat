@@ -242,26 +242,42 @@ class TestArchiveWithChildren:
         assert "No issues can be archived" in result.stdout
         assert "open child" in result.stdout
 
-    def test_skip_child_with_open_parent(self, tmp_path: Path) -> None:
-        """Test that closed children with open parents are skipped."""
+    def test_archive_child_with_open_parent(self, tmp_path: Path) -> None:
+        """A closed child is archived, and its open parent works without it."""
         dogcats_dir = tmp_path / ".dogcats"
         init_repo(dogcats_dir)
+        parent_id = create_issue(dogcats_dir, "Long epic")
+        child_id = create_issue(dogcats_dir, "Closed child", parent=parent_id)
+        open_id = create_issue(dogcats_dir, "Open child", parent=parent_id)
+        # A closed sub-parent whose own child must stay, because of the link.
+        sub_id = create_issue(dogcats_dir, "Closed sub-parent", parent=parent_id)
+        leaf_id = create_issue(dogcats_dir, "Linked leaf", parent=sub_id)
+        JSONLStorage(str(dogcats_dir / "issues.jsonl")).add_link(leaf_id, open_id)
+        for issue_id in (child_id, leaf_id, sub_id):
+            close_issue(dogcats_dir, issue_id)
+        where = ["--dogcats-dir", str(dogcats_dir)]
 
-        # Create parent and child
-        parent_id = create_issue(dogcats_dir, "Parent issue")
-        child_id = create_issue(dogcats_dir, "Child issue", parent=parent_id)
+        def doctor_validation() -> object:
+            result = runner.invoke(app, ["doctor", "--json", *where])
+            return json.loads(result.stdout).get("validation_details", [])
 
-        # Close only the child
-        close_issue(dogcats_dir, child_id)
+        before = doctor_validation()
 
-        result = runner.invoke(
-            app,
-            ["archive", "--dry-run", "--dogcats-dir", str(dogcats_dir)],
-        )
-        assert result.exit_code == 0
-        assert "No issues can be archived" in result.stdout
-        assert "parent" in result.stdout
-        assert "not being archived" in result.stdout
+        preview = runner.invoke(app, ["archive", "--dry-run", *where])
+        assert preview.exit_code == 0
+        assert f"{parent_id}: 1 (Long epic)" in preview.stdout
+
+        result = runner.invoke(app, ["archive", "--yes", *where])
+        assert result.exit_code == 0, result.stdout
+        assert f"{parent_id}: 1 (Long epic)" in result.stdout
+
+        storage = JSONLStorage(str(dogcats_dir / "issues.jsonl"))
+        assert storage.get_issue_ids() == {parent_id, open_id, sub_id, leaf_id}
+        shown = runner.invoke(app, ["show", parent_id, *where])
+        assert shown.exit_code == 0
+        assert open_id in shown.stdout
+        assert child_id not in shown.stdout
+        assert doctor_validation() == before == []
 
     def test_skip_child_with_closed_but_non_candidate_parent(
         self, tmp_path: Path

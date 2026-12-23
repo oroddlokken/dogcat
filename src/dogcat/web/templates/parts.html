@@ -3,25 +3,27 @@
 {# An issue that is filed in two repos has the ID in both. #}
 {% macro badges(x) %}{% if x.badges | length > 1 %}<span class="rns">{% for y in x.badges %}{{ badge(y.repo, y.issue) }}{% endfor %}</span>{% else %}{{ badge(x.repo, x.issue) }}{% endif %}{% endmacro %}
 
-{# The facts after the priority are in ".ta", and ".lb" is left out of one-line rows. #}
-{% macro row(x, selected, mixed) %}
+{# The facts after the priority are in ".ta", and ".lb" is left out of one-line rows.
+   A timed row has the clock time of "x.when" on the left, and not its age. #}
+{% macro row(x, selected, mixed, timed=False) %}
 {% set issue = x.issue %}
 {% set comments = issue.comments | length %}
 <a class="it{% if x.indent %} d{{ x.indent }}{% endif %}"{% if mixed %} data-r="{{ x.repo.name }}"{% endif %} href="{{ url_for('issue', name=x.repo.name, id=issue.full_id) }}"{% if filter %} data-f="{{ x.filter_text }}"{% endif %}{% if selected %} aria-current="true"{% endif %}>
+{%- if timed %}<span class="ev"><time>{{ x.when.strftime("%H:%M") }}</time><span>{% endif -%}
 {%- if mixed %}{{ badges(x) }}{% else %}<span class="iid">{{ issue.full_id }}</span>{% endif -%}
 <b>{{ x.title or issue.title }}</b><small>
 {%- if x.named_state and x.state != "ready" %}<span class="w s-{{ x.state }}">{{ x.state | words }}</span>, {% endif -%}
 <span{% if issue.priority <= 1 %} class="p01"{% endif %}>P{{ issue.priority }}</span><span class="ta">
 {%- if issue.issue_type.value != "task" %}, {{ issue.issue_type.value }}{% endif -%}
 {%- if x.manual %}, manual{% endif -%}
-, {{ (x.when or (issue.closed_at if x.state == "closed" and issue.closed_at else issue.updated_at)) | ago }}
+{%- if not timed %}, {{ (x.when or (issue.closed_at if x.state == "closed" and issue.closed_at else issue.updated_at)) | ago }}{% endif -%}
 {%- if x.subtasks %}, {{ x.subtasks }} open subtask{{ "" if x.subtasks == 1 else "s" }}{% endif -%}
 {%- if issue.labels %}<span class="lb">, {{ issue.labels | join(", ") }}</span>{% endif -%}
 {%- if comments %}<span class="cc" title="{{ comments }} comment{{ '' if comments == 1 else 's' }}"><svg width="13" height="13" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 2.5h12v8.5H7.5L4 14v-3H2z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>{{ comments }}<span class="vh"> comment{{ "" if comments == 1 else "s" }}</span></span>{% endif -%}
 </span>
 {%- if x.epic %}<span class="ln ep">in {{ x.epic }}</span>{% endif -%}
 {%- if x.blocked_by %}<span class="ln">blocked by {{ x.blocked_by }}</span>{% endif -%}
-</small>{% if x.excerpt %}<span class="ex">{{ x.excerpt }}</span>{% endif %}</a>
+</small>{% if x.excerpt %}<span class="ex">{{ x.excerpt }}</span>{% endif %}{% if timed %}</span></span>{% endif %}</a>
 {% endmacro %}
 
 {# "current" is the open issue. #}

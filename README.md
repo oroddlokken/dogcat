@@ -95,8 +95,10 @@ You can run `diff <(dcat prime) <(dcat prime --opinionated)` to see the differen
 | `dcat show $id` | Show full details about an issue |
 | `dcat show $id1 $id2` | Show several issues, with a separator line between them (JSONL with `--json`) |
 | `dcat show $id --include-history` | Show an issue with its full history appended |
+| `dcat show $id --archived` | Show an issue also if `dcat archive` moved it, and list archived children |
 | `dcat search "login"` | Search issues across all fields |
 | `dcat search "bug" --type bug` | Search with type filter |
+| `dcat search "login" --archived` | Search archived issues too |
 | `dcat labels` | List all labels with counts |
 | **Visualizing** | |
 | `dcat graph` | Show all dependencies and parent-child relationships as a text diagram |

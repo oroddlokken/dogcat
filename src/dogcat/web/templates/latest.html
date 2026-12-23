@@ -1,18 +1,21 @@
 {% extends "list.html" %}
 {% import "parts.html" as parts with context %}
+{% import "filters.html" as filters with context %}
 {% block list %}
-<h1 class="vh">Latest</h1>
-<div data-list="k">
+<header><h1 class="vh">Latest</h1>
+{% if groups or filter.text %}<div class="tools">{{ filters.field() }}</div>{% endif %}</header>
+<p class="none nohit" hidden>No match.</p>
+<div data-list="k" data-hits="{{ groups | map(attribute="rows") | map("length") | sum + left }}">
 {% for day in groups %}
 <div class="grp"><h2>{{ day.title }}<small>{{ day.counts }}</small></h2>
 {% for x in day.rows %}
-<a class="it"{% if not single %} data-r="{{ x.repo.name }}"{% endif %} href="{{ url_for('issue', name=x.repo.name, id=x.issue.full_id) }}"{% if x.issue is sameas chosen.issue %} aria-current="true"{% endif %}><span class="ev"><time>{{ x.at.strftime("%H:%M") }}</time><span>
+<a class="it"{% if not single %} data-r="{{ x.repo.name }}"{% endif %} href="{{ url_for('issue', name=x.repo.name, id=x.issue.full_id) }}" data-f="{{ x.filter_text }}"{% if x.issue is sameas chosen.issue %} aria-current="true"{% endif %}><span class="ev"><time>{{ x.at.strftime("%H:%M") }}</time><span>
 {%- if single %}<span class="iid">{{ x.issue.full_id }}</span>{% else %}{{ parts.badges(x) }}{% endif -%}
 <b>{{ x.issue.title }}</b><small><span class="w">{{ x.what }}</span>{% if x.by %}, {{ x.by }}{% endif %}</small></span></span></a>
 {% endfor %}
 </div>
 {% else %}
-<div class="none"><p>{{ empty }}</p></div>
+{% if not filter.text %}<div class="none"><p>{{ empty }}</p></div>{% endif %}
 {% endfor %}
 {% if more > 0 %}<button type="button" class="older">Show {{ more }} more</button>{% endif %}
 </div>

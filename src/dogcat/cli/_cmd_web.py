@@ -88,12 +88,13 @@ def register(app: typer.Typer) -> None:
             file = choice.config
             host, port = resolve_address(host, port, file.host, file.port)
             inherited = reloader.inherited_socket()
+            stores = Stores(
+                choice.sources,
+                single=choice.single,
+                identities=choice.identities,
+            )
             app = create_app(
-                Stores(
-                    choice.sources,
-                    single=choice.single,
-                    identities=choice.identities,
-                ),
+                stores,
                 folder=choice.scope,
                 trusted_hosts=trusted_hosts(host, allow_host or ()),
                 reload=inherited is not None,
@@ -106,4 +107,4 @@ def register(app: typer.Typer) -> None:
             if warning := exposure_warning(host):
                 warn(warning)
             print(format_url(host, sock.getsockname()[1]), flush=True)
-        serve(app, sock)
+        serve(app, sock, stores)

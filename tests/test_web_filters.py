@@ -83,8 +83,8 @@ class TestText:
         """Every word, anywhere and in any order."""
         issue = orchard.issues[f"orchard-{name}"]
         row = ListRow(orchard, issue, orchard.states()[issue.full_id])
-        assert Filter(text).matches(row)
-        assert not Filter(f"{text} zebra").matches(row)
+        assert Filter(text).matches([row.filter_text])
+        assert not Filter(f"{text} zebra").matches([row.filter_text])
 
     @pytest.mark.parametrize("path", ["/r/orchard?", "/board?repo=orchard&"])
     def test_closed_issues_that_are_not_loaded(
@@ -105,16 +105,42 @@ class TestText:
         assert 'data-hits="0"' in html
 
     def test_text_is_escaped_and_in_the_links(self, several: FlaskClient) -> None:
-        """List and Board, and Board and Ready for all repos, keep it."""
+        """List and Board keep it, and so do the tabs for all repos."""
         html = _html(several, '/r/orchard?flt="><b>')
         assert 'value="&#34;&gt;&lt;b&gt;"' in html
         assert 'href="/board?repo=orchard&amp;flt=' in html
-        assert 'href="/ready?flt=lamp" data-keep' in _html(several, "/?flt=lamp")
+        for path in ("/", "/ready", "/latest", "/closed"):
+            html = _html(several, f"{path}?flt=lamp")
+            for tab in ("/", "/ready", "/latest", "/closed"):
+                assert re.search(rf'href="{tab}\?flt=lamp"[^>]* data-keep', html)
         assert 'href="/ready"' in _html(several, "/r/orchard?flt=lamp")
 
-    @pytest.mark.parametrize("path", ["/latest", "/closed", "/search?q=x", "/r/nope"])
+    def test_latest_and_closed(self, several: FlaskClient) -> None:
+        """Every issue is looked in, and the numbers are only of the matches."""
+        html = _html(several, "/closed?flt=crate+200")
+        assert re.findall(r"<b>(.*?)</b>", html.split('class="read"')[0]) == [
+            "Fill crate 200"
+        ]
+        assert "<small>1 closed</small>" in html
+        assert 'data-hits="1"' in html
+        html = _html(several, "/closed?flt=fill+crate")
+        assert "100 of 240" in html
+        assert 'data-hits="240"' in html
+        html = _html(several, "/latest?flt=crate+200")
+        rows = re.findall(r'<a class="it".*?</a>', html, re.DOTALL)
+        assert ["Fill crate 200" in row for row in rows] == [True]
+
+    @pytest.mark.parametrize("path", ["/latest", "/closed"])
+    def test_no_match(self, several: FlaskClient, path: str) -> None:
+        """The field stays, and the page does not say that there are no issues."""
+        html = _html(several, f"{path}?flt=zebra")
+        assert 'class="flt"' in html
+        assert 'data-hits="0"' in html
+        assert "issues.</p>" not in html.split('class="read"')[0]
+
+    @pytest.mark.parametrize("path", ["/search?q=x", "/r/nope"])
     def test_pages_without_the_field(self, several: FlaskClient, path: str) -> None:
-        """Only the board, a repo's list and Ready have it."""
+        """Search has its own field."""
         html = several.get(path).get_data(as_text=True)
         assert 'class="flt"' not in html
         assert "filter.js" not in html
@@ -154,7 +180,9 @@ class TestSingleRepo:
         tabs = html.split('aria-label="Pages"')[1].split("</nav>", maxsplit=1)[0]
         assert f'href="/issues?{query}&amp;flt=e"' in tabs
         assert f'href="/?{query}&amp;flt=e"' in tabs
-        assert tabs.count("data-keep") == 2
+        assert 'href="/latest?flt=e"' in tabs
+        assert 'href="/closed?flt=e"' in tabs
+        assert tabs.count("data-keep") == 4
 
     def test_no_issue_is_left(self, single: FlaskClient) -> None:
         """The field and the menu stay, so the filter can be changed."""
@@ -163,8 +191,13 @@ class TestSingleRepo:
         assert 'class="flt"' in html
 
     def test_other_tabs_mark_none(self, single: FlaskClient) -> None:
-        """Latest and Closed are not filtered."""
-        assert _marked(_html(single, "/latest?type=bug")) == []
+        """Latest and Closed have the field, but not these filters."""
+        for path in ("/latest", "/closed"):
+            html = _html(single, f"{path}?type=bug")
+            assert _marked(html) == []
+            assert 'class="flt"' in html
+            assert 'class="view fm"' not in html
+            assert _html(single, path).count('class="it"') == html.count('class="it"')
 
     def test_only_for_a_single_repo_and_one_at_a_time(self) -> None:
         """The first kind in the address is used."""
@@ -181,6 +214,6 @@ def test_a_row_for_two_issues_matches_either(orchard: Repo) -> None:
         for name in ("orchard-pres", "orchard-ladr")
     )
     first.pair = [second]
-    assert Filter("press").matches(first)
-    assert Filter("ladder").matches(first)
-    assert not Filter("zebra").matches(first)
+    assert Filter("press").matches([first.filter_text])
+    assert Filter("ladder").matches([first.filter_text])
+    assert not Filter("zebra").matches([first.filter_text])

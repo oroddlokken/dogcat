@@ -15,8 +15,10 @@ import hashlib
 import os
 import threading
 from concurrent.futures import Future, ThreadPoolExecutor
+from contextlib import suppress
 from dataclasses import dataclass, field, replace
 from datetime import datetime
+from functools import cached_property
 from types import MappingProxyType
 from typing import TYPE_CHECKING, Any, NamedTuple, cast
 
@@ -29,6 +31,8 @@ from dogcat.event_log import EventLog
 from dogcat.git import user_email
 from dogcat.models import Comment, Issue, Status
 from dogcat.storage import JSONLStorage
+from dogcat.web.filters import filter_text
+from dogcat.web.references import Key
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Mapping, Sequence
@@ -39,6 +43,8 @@ if TYPE_CHECKING:
 
 _CONFLICT_MARKERS = (b"<<<<<<<", b"|||||||", b"=======", b">>>>>>>")
 _NO_ISSUES: Mapping[str, Issue] = MappingProxyType({})
+# How often to read a store again when it changes while its events are read.
+_EVENT_READS = 3
 
 
 class BadLine(NamedTuple):
@@ -67,6 +73,37 @@ class Change:
 
 
 @dataclass(frozen=True)
+class ClosedIssue:
+    """A closed issue, with what the lists of closed issues sort and filter by.
+
+    ``at`` is when it was closed, or last changed when that is not known.
+    """
+
+    key: Key
+    issue: Issue
+    at: float
+
+    @cached_property
+    def text(self) -> str:
+        """What the filter field looks in."""
+        return filter_text(self.issue, "closed")
+
+
+@dataclass
+class _Past:
+    """The changes of a snapshot, filled in when they are first asked for.
+
+    Threads that have the snapshot share this, so ``known`` is set last.
+    """
+
+    changes: tuple[Change, ...] = ()
+    history: Mapping[str, tuple[Change, ...]] = field(
+        default_factory=dict[str, "tuple[Change, ...]"]
+    )
+    known: bool = True
+
+
+@dataclass(frozen=True)
 class Repo:
     """One store as it was when its file was last read.
 
@@ -81,7 +118,6 @@ class Repo:
         unreadable: Why the whole file cannot be read, "" when it can.
         blockers: Issue ID to the IDs of its open blockers, whatever the status of
             the issue itself.
-        changes: Every change to ``issues``, comments included, newest first.
     """
 
     name: str
@@ -95,18 +131,39 @@ class Repo:
     blockers: Mapping[str, tuple[str, ...]] = field(
         default_factory=dict[str, "tuple[str, ...]"]
     )
-    changes: tuple[Change, ...] = ()
-    _history: Mapping[str, tuple[Change, ...]] = field(
-        default_factory=dict[str, "tuple[Change, ...]"], repr=False
-    )
+    _past: _Past = field(default_factory=_Past, repr=False)
     _indexes: IssueIndexes = field(default_factory=IssueIndexes, repr=False)
     _store: JSONLStorage | None = field(default=None, repr=False)
     _me: Future[frozenset[str]] | None = field(default=None, repr=False)
+
+    @cached_property
+    def closed(self) -> tuple[ClosedIssue, ...]:
+        """The closed issues, newest first. Built once for each snapshot."""
+        found = [
+            ClosedIssue(
+                Key(self.name, full_id),
+                issue,
+                (issue.closed_at or issue.updated_at).timestamp(),
+            )
+            for full_id, issue in self.issues.items()
+            if issue.status == Status.CLOSED
+        ]
+        found.sort(key=lambda x: x.at, reverse=True)
+        return tuple(found)
 
     @property
     def me(self) -> frozenset[str]:
         """The names in ``Change.by`` that are the user, empty when not looked up."""
         return self._me.result() if self._me else frozenset()
+
+    @property
+    def changes(self) -> tuple[Change, ...]:
+        """Every change to ``issues``, comments included, newest first.
+
+        Raises:
+            RuntimeError: The repo was not asked for with ``history=True``.
+        """
+        return self._known_past().changes
 
     @property
     def file(self) -> Path:
@@ -193,8 +250,17 @@ class Repo:
 
         Comments are not included. The last entry is always "created", from the issue
         itself when the log has no such event with a name.
+
+        Raises:
+            RuntimeError: The repo was not asked for with ``history=True``.
         """
-        return self._history.get(issue_id, ())
+        return self._known_past().history.get(issue_id, ())
+
+    def _known_past(self) -> _Past:
+        if not self._past.known:
+            msg = f"The events of {self.name} are not read: ask with history=True"
+            raise RuntimeError(msg)
+        return self._past
 
     def _known(self, ids: Iterable[str]) -> list[Issue]:
         """Return the issues for ``ids``, each one once, without deleted ones."""
@@ -226,6 +292,21 @@ class Stores:
             name: _Source(name, path, me.get(name)) for name, path in sources
         }
 
+    def load_in_background(self) -> None:
+        """Start reading every store, without waiting for it.
+
+        A request that comes meanwhile waits only for the stores that are not read yet.
+        The thread is a daemon, so that it does not delay the end of the process.
+        """
+        threading.Thread(target=self._load, name="load", daemon=True).start()
+
+    def _load(self) -> None:
+        for source in self._sources.values():
+            # What a store cannot be read for is in its Repo. After any other error the
+            # first request reads the store again and reports it.
+            with suppress(Exception):
+                source.repo()
+
     def version(self) -> str:
         """Return a value that changes when the file of any store changes.
 
@@ -236,14 +317,21 @@ class Stores:
         marks = repr([source.fingerprint() for source in self._sources.values()])
         return hashlib.sha256(marks.encode()).hexdigest()[:16]
 
-    def repos(self) -> list[Repo]:
-        """Return every repo in the order of the sources, read again if changed."""
-        return [source.repo() for source in self._sources.values()]
+    def repos(self, *, history: bool = False) -> list[Repo]:
+        """Return every repo in the order of the sources, read again if changed.
 
-    def get(self, name: str) -> Repo | None:
-        """Return one repo, read again if changed, or None for an unknown name."""
+        Args:
+            history: Also read the events, for ``Repo.changes`` and ``Repo.history``.
+        """
+        return [source.repo(history=history) for source in self._sources.values()]
+
+    def get(self, name: str, *, history: bool = False) -> Repo | None:
+        """Return one repo, read again if changed, or None for an unknown name.
+
+        ``history`` is that of :meth:`repos`.
+        """
         source = self._sources.get(name)
-        return source.repo() if source else None
+        return source.repo(history=history) if source else None
 
 
 class _Loaded(NamedTuple):
@@ -251,6 +339,10 @@ class _Loaded(NamedTuple):
 
     fingerprint: tuple[int, ...] | None
     repo: Repo
+
+
+def _fingerprint(st: os.stat_result) -> tuple[int, ...]:
+    return (st.st_ino, st.st_mtime_ns, st.st_size, st.st_mode)
 
 
 class _Source:
@@ -280,28 +372,69 @@ class _Source:
             return loaded.fingerprint if loaded else None
         except OSError as e:
             return (-(e.errno or errno.EIO),)
-        return (st.st_ino, st.st_mtime_ns, st.st_size, st.st_mode)
+        return _fingerprint(st)
 
-    def repo(self) -> Repo:
-        """Return the snapshot, after reading the file again if it has changed."""
+    def repo(self, *, history: bool = False) -> Repo:
+        """Return the snapshot, after reading the file again if it has changed.
+
+        Args:
+            history: Also read the events, unless this snapshot already has them.
+        """
         loaded = self._loaded
-        if loaded and loaded.fingerprint == self.fingerprint():
+        if (
+            loaded
+            and (loaded.repo._past.known or not history)
+            and loaded.fingerprint == self.fingerprint()
+        ):
             return loaded.repo
         # Other threads wait here instead of using the old snapshot: the page they
         # build is already marked with the new version.
         with self._reload_lock:
-            loaded = self._loaded
-            fingerprint = self.fingerprint()
-            if loaded and loaded.fingerprint == fingerprint:
+            loaded = self._refresh()
+            return self._with_history(loaded) if history else loaded.repo
+
+    def _refresh(self) -> _Loaded:
+        """Read the issues again if the file has changed. Needs the lock."""
+        loaded = self._loaded
+        fingerprint = self.fingerprint()
+        if loaded and loaded.fingerprint == fingerprint:
+            return loaded
+        repo = self._read(fingerprint)
+        if repo is None:  # removed since the stat
+            if loaded:
+                return loaded
+            fingerprint, repo = None, self._without_file()
+        self._loaded = _Loaded(fingerprint, replace(repo, _me=self._me))
+        return self._loaded
+
+    def _with_history(self, loaded: _Loaded) -> Repo:
+        """Read the events of a snapshot. Needs the lock.
+
+        The events have to be from the same file as the issues. If it has changed since
+        the stat before the issues were read, the issues are read again. A file that is
+        missing, or that changes every time, gives a snapshot for this request only,
+        with the events that could be read.
+        """
+        events: dict[str, list[Change]] = {}
+        for _ in range(_EVENT_READS):
+            if loaded.repo._past.known:
                 return loaded.repo
-            repo = self._read(fingerprint)
-            if repo is None:  # removed since the stat
-                if loaded:
+            try:
+                events = _read_events(self.path)
+                st = self._file.stat()
+            except OSError:
+                events = {}
+            else:
+                if _fingerprint(st) == loaded.fingerprint:
+                    past = _past(loaded.repo, events)
+                    shared = loaded.repo._past
+                    shared.changes, shared.history = past.changes, past.history
+                    shared.known = True
                     return loaded.repo
-                fingerprint, repo = None, self._without_file()
-            repo = replace(repo, _me=self._me)
-            self._loaded = _Loaded(fingerprint, repo)
-            return repo
+            loaded = self._refresh()
+        if loaded.repo._past.known:
+            return loaded.repo
+        return replace(loaded.repo, _past=_past(loaded.repo, events))
 
     def _without_file(self) -> Repo:
         """Return the repo of a store whose file has never been there."""
@@ -319,7 +452,6 @@ class _Source:
             store = JSONLStorage(str(self._file))
             if store._load_stat is None:
                 return None
-            events = _read_events(self.path)
         except ValueError:  # the folder is gone
             return None
         except (RuntimeError, OSError) as e:
@@ -337,7 +469,7 @@ class _Source:
             return Repo(
                 self.name, self.path, unreadable="the file contains no valid JSON"
             )
-        return _snapshot(self.name, self.path, store, events)
+        return _snapshot(self.name, self.path, store)
 
 
 def _look_up(
@@ -363,23 +495,27 @@ def _find_me(who: Identity) -> frozenset[str]:
         return frozenset()
 
 
-def _snapshot(
-    name: str, path: Path, store: JSONLStorage, events: dict[str, list[Change]]
-) -> Repo:
-    """Build the snapshot of a store that has been read."""
-    everything = store.list()
-    issues = {i.full_id: i for i in everything if i.status != Status.TOMBSTONE}
+def _past(repo: Repo, events: Mapping[str, list[Change]]) -> _Past:
+    """Return the changes to the issues of a snapshot, from its events."""
+    everything = (*repo.issues.values(), *repo.deleted.values())
     history = {
         i.full_id: tuple(_with_created(i, events.get(i.full_id, [])))
         for i in everything
     }
-    changes = [x for full_id in issues for x in history[full_id]]
+    changes = [x for full_id in repo.issues for x in history[full_id]]
     changes += [
         Change(i.full_id, c.created_at.astimezone(), "commented", c.author, comment=c)
-        for i in issues.values()
+        for i in repo.issues.values()
         for c in i.comments
     ]
     changes.sort(key=lambda x: x.when, reverse=True)
+    return _Past(tuple(changes), MappingProxyType(history))
+
+
+def _snapshot(name: str, path: Path, store: JSONLStorage) -> Repo:
+    """Build the snapshot of a store that has been read."""
+    everything = store.list()
+    issues = {i.full_id: i for i in everything if i.status != Status.TOMBSTONE}
     return Repo(
         name=name,
         path=path,
@@ -396,8 +532,7 @@ def _snapshot(
                 for b in get_blocked_issues(store)
             }
         ),
-        changes=tuple(changes),
-        _history=MappingProxyType(history),
+        _past=_Past(known=False),
         _indexes=rebuild_indexes(
             ((i.full_id, i.parent) for i in everything),
             store.all_dependencies,
@@ -458,7 +593,7 @@ def _has_no_json(store: JSONLStorage) -> bool:
     bad = store._bad_lines
     return (
         bool(bad)
-        and store._base_lines == len(bad)
+        and store._loaded_lines == len(bad)
         and not any(_is_json_object(raw.strip()) for _, raw, _ in bad)
     )
 

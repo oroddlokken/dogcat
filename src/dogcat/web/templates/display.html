@@ -3,6 +3,7 @@
 <details class="view {{ place or 'topview' }}"><summary>Display</summary><form>
 <fieldset><legend>Group issues</legend>{{ choices("list", groupings.items(), grouping) }}</fieldset>
 <fieldset class="rowset"><legend>Titles</legend>{{ choices("rows", (("two", "Full"), ("one", "One line")), "two") }}</fieldset>
+<fieldset class="rowset"><legend>Board</legend><label class="opt"><input type="checkbox" name="reclick">Second click hides the issue</label></fieldset>
 {% if not single %}<fieldset><legend>Same issue in two repos</legend>{{ choices("pairs", (("one", "One row"), ("two", "Two rows")), pairs) }}</fieldset>
 {% endif %}<fieldset><legend>Colours</legend>{{ choices("theme", (("", "System"), ("light", "Light"), ("dark", "Dark")), theme) }}</fieldset>
 </form></details>

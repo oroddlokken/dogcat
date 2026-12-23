@@ -85,7 +85,6 @@ ALLOWLIST = [
     Allowed("src/dogcat/_jsonl_io.py", r"Callers already hold the$", LOCK),
     Allowed("src/dogcat/cli/_cmd_docs.py", r"same lock path, so holding it", LOCK),
     Allowed("src/dogcat/locking.py", r"usually dcat, holds it: wait", LOCK),
-    Allowed("src/dogcat/storage.py", r"aborts at 30s while we hold it", LOCK),
     Allowed("src/dogcat/tui/detail_panel.py", r"worker either holds the adv", LOCK),
     Allowed("tests/test_archive.py", r"asserting the archive holds the$", LOCK),
     Allowed("tests/test_tui_concurrency.py", r"^hold for up to the lock", LOCK),

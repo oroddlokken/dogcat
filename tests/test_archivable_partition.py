@@ -1,7 +1,7 @@
 """Direct unit tests for ``JSONLStorage.archivable_partition``.
 
 The CLI ``dcat archive`` exercises these branches end-to-end, but the
-seven skip-reason branches were not covered at the API level. Each test
+skip-reason branches were not covered at the API level. Each test
 below targets one branch and asserts the human-readable reason string.
 """
 
@@ -46,19 +46,62 @@ class TestArchivablePartitionSkipReasons:
         assert skipped_issue.full_id == parent.full_id
         assert "open child" in reason
 
-    def test_skipped_for_parent_outside_candidate_set(
+    def test_archivable_when_the_parent_stays(self, storage: JSONLStorage) -> None:
+        """A closed child moves, and the parent that stays is counted."""
+        parent = _make(storage, "p2", status=Status.OPEN)
+        children = [_make(storage, f"c{n}", parent=parent.full_id) for n in range(2)]
+
+        partition = storage.archivable_partition(children)
+
+        assert partition.archivable == children
+        assert partition.skipped == []
+        assert [(p.full_id, n) for p, n in partition.kept_parents] == [
+            (parent.full_id, 2)
+        ]
+
+    def test_no_kept_parent_when_the_parent_moves_too(
         self, storage: JSONLStorage
     ) -> None:
-        """Skipped for parent outside candidate set."""
-        parent = _make(storage, "p2", status=Status.OPEN)
-        child = _make(storage, "c2", status=Status.CLOSED, parent=parent.full_id)
+        """A parent archived with its children is not counted as staying."""
+        parent = _make(storage, "p3")
+        child = _make(storage, "c3", parent=parent.full_id)
 
-        partition = storage.archivable_partition([child])
+        partition = storage.archivable_partition([parent, child])
+
+        assert partition.archivable == [parent, child]
+        assert partition.kept_parents == []
+
+    def test_skipped_for_closed_child_outside_candidate_set(
+        self, storage: JSONLStorage
+    ) -> None:
+        """A closed child that stays keeps its parent, or its parent id dangles."""
+        parent = _make(storage, "p4")
+        child = _make(storage, "c4", parent=parent.full_id)
+
+        partition = storage.archivable_partition([parent])
+
         assert partition.archivable == []
-        skipped_issue, reason = partition.skipped[0]
-        assert skipped_issue.full_id == child.full_id
-        assert "parent" in reason
-        assert parent.full_id in reason
+        reason = partition.skipped[0][1]
+        assert "closed child" in reason
+        assert child.full_id in reason
+
+    def test_skipping_a_candidate_skips_what_refers_to_it(
+        self, storage: JSONLStorage
+    ) -> None:
+        """A skipped candidate stays, so its closed parent and its dependent stay."""
+        live = _make(storage, "live", status=Status.OPEN)
+        parent = _make(storage, "p5")
+        child = _make(storage, "c5", parent=parent.full_id)
+        dependent = _make(storage, "d5")
+        storage.add_link(child.full_id, live.full_id, LinkType.RELATES_TO.value)
+        storage.add_dependency(
+            dependent.full_id, parent.full_id, DependencyType.BLOCKS.value
+        )
+
+        partition = storage.archivable_partition([parent, child, dependent])
+
+        assert partition.archivable == []
+        assert [i for i, _ in partition.skipped] == [parent, child, dependent]
 
     def test_skipped_for_dependency_outside_candidate_set(
         self, storage: JSONLStorage

@@ -4,16 +4,17 @@ from __future__ import annotations
 
 from collections import Counter
 from dataclasses import dataclass
-from datetime import date, datetime
+from datetime import date, datetime, timezone
 from typing import TYPE_CHECKING
 
-from dogcat.web.lists import Group, ListRow
+from dogcat.web.lists import Group, ListRow, closed_rows
 from dogcat.web.references import merge_pairs
 from dogcat.web.text import field_name
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Mapping
 
+    from dogcat.web.filters import Filter
     from dogcat.web.references import Key
     from dogcat.web.stores import Change, Repo
 
@@ -42,18 +43,22 @@ class LatestRow(ListRow):
 
 @dataclass
 class Day(Group):
-    """The issues whose last change was on one day. ``counts`` has them by kind."""
+    """The issues last changed, or closed, on one day. ``counts`` has them by kind."""
 
     counts: str = ""
 
 
 def latest_days(
-    repos: Iterable[Repo], batches: int = 1, pairs: Mapping[Key, Key] | None = None
+    repos: Iterable[Repo],
+    batches: int = 1,
+    pairs: Mapping[Key, Key] | None = None,
+    chosen: Filter | None = None,
 ) -> tuple[list[Day], int]:
     """Return each issue once, at its last change, by day, and how many rows remain.
 
     The counts of a day include the rows that are not shown yet. Issues that are the
-    same work are one row when the same happened to both on one day.
+    same work are one row when the same happened to both on one day. The text of
+    ``chosen`` leaves out rows, also from the counts.
     """
     rows = [row for repo in repos for row in _last_changes(repo)]
     rows.sort(key=lambda row: row.at, reverse=True)
@@ -61,6 +66,8 @@ def latest_days(
     for row in rows:
         times = [other.at for other in row.pair if isinstance(other, LatestRow)]
         row.at = max([row.at, *times])
+    if chosen and chosen.text:
+        rows = [row for row in rows if chosen.matches([row.filter_text])]
     counts: dict[date, Counter[str]] = {}
     for row in rows:
         kind = row.what if row.what in _COUNTED else "changed"
@@ -102,21 +109,29 @@ def ready_groups(
     return groups
 
 
-def closed_group(
-    repos: Iterable[Repo], batches: int = 1, pairs: Mapping[Key, Key] | None = None
-) -> Group:
-    """Return the closed issues, newest first."""
-    rows = [
-        ListRow(repo, issue, "closed", named_state=False)
-        for repo in repos
-        for issue in repo.issues.values()
-        if issue.status.value == "closed"
-    ]
-    rows.sort(key=lambda x: x.issue.closed_at or x.issue.updated_at, reverse=True)
-    rows = merge_pairs(rows, pairs or {})
-    shown = rows[: CLOSED_PAGE_BATCH * batches]
-    more = min(CLOSED_PAGE_BATCH, len(rows) - len(shown))
-    return Group("", shown, len(rows), more=more)
+def closed_days(
+    repos: Iterable[Repo],
+    batches: int = 1,
+    pairs: Mapping[Key, Key] | None = None,
+    chosen: Filter | None = None,
+) -> tuple[list[Day], int]:
+    """Return the closed issues by day, newest first, and how many rows remain.
+
+    The counts of a day include the rows that are not shown yet. The text of
+    ``chosen`` leaves out rows, also from the counts.
+    """
+    closed = closed_rows(repos, CLOSED_PAGE_BATCH * batches, chosen=chosen, pairs=pairs)
+    times = [datetime.fromtimestamp(x, timezone.utc).astimezone() for x in closed.times]
+    counts = Counter(time.date() for time in times)
+    days: dict[date, Day] = {}
+    for row, time in zip(closed.rows, times, strict=False):
+        row.when = time
+        day = time.date()
+        if day not in days:
+            count = counts[day]
+            days[day] = Day(_day_name(day), [], count, counts=f"{count} closed")
+        days[day].rows.append(row)
+    return list(days.values()), closed.hits - len(closed.rows)
 
 
 def _last_changes(repo: Repo) -> list[LatestRow]:

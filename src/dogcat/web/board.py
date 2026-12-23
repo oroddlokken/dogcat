@@ -6,12 +6,13 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, NamedTuple
 
 from dogcat.web.filters import Filter
-from dogcat.web.lists import ListRow
+from dogcat.web.lists import ListRow, closed_rows
 from dogcat.web.references import merge_pairs
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Mapping
 
+    from dogcat.models import Issue
     from dogcat.web.references import Key
     from dogcat.web.stores import Repo
 
@@ -125,41 +126,44 @@ def build_columns(
     order = SORT_ORDERS[sort.key].key
     columns = {key: Column(key, title) for key, title, _ in _COLUMNS}
     place = {state: key for key, _, states in _COLUMNS for state in states}
+    repos = list(repos)
+
+    def epic(repo: Repo, issue: Issue) -> str:
+        parent = repo.issues.get(issue.parent or "") if name_epics else None
+        return parent.title if parent else ""
+
     for repo in repos:
         states = repo.states()
-        for full_id, issue in repo.issues.items():
+        for issue in repo.open:
             if not chosen.chooses(issue):
                 continue
-            key = place.get(states[full_id], "parked")
-            parent = repo.issues.get(issue.parent or "") if name_epics else None
+            state = states[issue.full_id]
+            key = place.get(state, "parked")
             columns[key].rows.append(
                 ListRow(
                     repo,
                     issue,
-                    states[full_id],
+                    state,
                     named_state=key == "parked",
-                    epic=parent.title if parent else "",
-                    when=issue.created_at
-                    if sort.key == "created" and key != "closed"
-                    else None,
+                    epic=epic(repo, issue),
+                    when=issue.created_at if sort.key == "created" else None,
                 )
             )
     for column in columns.values():
-        if column.key == "closed":
-            column.rows.sort(key=_closed_at, reverse=True)
-        else:
-            column.rows.sort(key=order, reverse=sort.reverse)
+        column.rows.sort(key=order, reverse=sort.reverse)
         column.rows = merge_pairs(column.rows, pairs or {})
         column.count = len(column.rows)
     # A pair is at the place of its first row. In Ready the row that is shown decides.
     columns["ready"].rows.sort(key=order, reverse=sort.reverse)
-    closed = columns["closed"]
-    hits = [row for row in closed.rows if chosen.matches(row)]
-    closed.hits = len(hits)
-    closed.rows = hits[: CLOSED_CARDS * batches]
-    closed.more = min(CLOSED_CARDS, closed.hits - len(closed.rows))
+    found = closed_rows(repos, CLOSED_CARDS * batches, chosen=chosen, pairs=pairs)
+    for row in found.rows:
+        row.epic = epic(row.repo, row.issue)
+    columns["closed"] = Column(
+        "closed",
+        columns["closed"].title,
+        found.rows,
+        count=found.count,
+        more=min(CLOSED_CARDS, found.hits - len(found.rows)),
+        hits=found.hits,
+    )
     return list(columns.values())
-
-
-def _closed_at(row: ListRow) -> float:
-    return (row.issue.closed_at or row.issue.updated_at).timestamp()

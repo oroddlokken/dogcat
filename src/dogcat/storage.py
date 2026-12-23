@@ -6,6 +6,7 @@ import contextlib
 import dataclasses
 import functools
 import logging
+import os
 from datetime import datetime
 from pathlib import Path
 from typing import IO, TYPE_CHECKING, Any, TypeVar, cast
@@ -13,7 +14,7 @@ from typing import IO, TYPE_CHECKING, Any, TypeVar, cast
 import meteorjson as orjson
 
 from dogcat._archive import ArchivePartition, partition_archivable
-from dogcat._compaction import should_compact
+from dogcat._compaction import RecordSizes, should_compact
 from dogcat._diff import field_value, tracked_changes
 from dogcat._events import EventEmitterMixin
 from dogcat._id_resolve import resolve_partial_id
@@ -32,6 +33,7 @@ from dogcat._records import (
     link_to_record,
     parse_dependency_record,
     parse_link_record,
+    record_key,
 )
 from dogcat._schema import warn_if_records_from_newer_version
 from dogcat.constants import (
@@ -177,11 +179,11 @@ _STRING_OR_NONE_UPDATE_FIELDS: frozenset[str] = frozenset(
 
 _R = TypeVar("_R")
 
-# Lines of headroom below the compaction threshold at which a mutation warms
-# the default-branch memo before taking the lock. Covers any one mutation's
-# payload short of a mass rename; a larger one runs the git check under the
-# lock, once per instance, rather than skip compaction.
-_BRANCH_CHECK_MARGIN_LINES = 64
+# Bytes of headroom below the compaction threshold at which a mutation warms
+# the default-branch memo before taking the lock. Covers an ordinary update; one that
+# supersedes more runs the git check under the lock, once per instance, rather than
+# skip compaction.
+_BRANCH_CHECK_MARGIN_BYTES = 16 * 1024
 if TYPE_CHECKING:
     _P = ParamSpec("_P")
 
@@ -202,6 +204,15 @@ def _mutating(
             return method(self, *args, **kwargs)
 
     return wrapper
+
+
+def _fingerprint(st: os.stat_result) -> tuple[int, int, int]:
+    """Return ``(st_ino, st_mtime_ns, st_size)``, which changes when the file does.
+
+    The inode is included because a whole-file rewrite (another process compacting,
+    ``git checkout``) replaces the file by rename.
+    """
+    return (st.st_ino, st.st_mtime_ns, st.st_size)
 
 
 def _is_id_collision(data: dict[str, Any], created_at_by_id: dict[str, str]) -> bool:
@@ -262,9 +273,10 @@ class JSONLStorage(EventEmitterMixin):
         self._links_by_from: dict[str, list[Link]] = {}
         self._links_by_to: dict[str, list[Link]] = {}
         self._children_by_parent: dict[str, list[str]] = {}
-        # Track lines for compaction decisions
-        self._base_lines: int = 0
-        self._appended_lines: int = 0
+        # Bytes in the file and how many are superseded, for compaction decisions
+        self._sizes = RecordSizes()
+        # Non-blank lines, malformed ones included, at the last load or rewrite
+        self._loaded_lines: int = 0
         # When set, _append() buffers records here instead of writing to disk;
         # the batch() context manager flushes everything in one locked write.
         self._batch_records: list[dict[str, Any]] | None = None
@@ -359,12 +371,17 @@ class JSONLStorage(EventEmitterMixin):
         dep_map: dict[tuple[str, str, str], Dependency] = {}
         link_map: dict[tuple[str, str, str], Link] = {}
         line_count = 0
+        sizes = RecordSizes()
         # Collect successfully-parsed records so the shared schema helper can
         # warn (once) if any was written by a newer tool.
         parsed_records: list[dict[str, Any]] = []
 
         try:
             with self.path.open("rb") as f:
+                # Before the read, and of the open file: a write or a rename that
+                # comes later gives another fingerprint, so the next mutation reloads
+                # (dogcat-lwo8).
+                load_stat = _fingerprint(os.fstat(f.fileno()))
                 lines = f.readlines()
         except OSError as e:
             msg = f"Failed to read store file: {e}"
@@ -395,6 +412,7 @@ class JSONLStorage(EventEmitterMixin):
                 and line.startswith(EVENT_LINE_PREFIX)
                 and line.endswith(b"}")
             ):
+                sizes.add(None, len(raw_line))
                 continue
 
             try:
@@ -412,6 +430,7 @@ class JSONLStorage(EventEmitterMixin):
                         event_issue_id = data.get("issue_id", "")
                         if event_issue_id:
                             event_issue_ids.add(event_issue_id)
+                    sizes.add(None, len(raw_line))
                     continue
                 if rtype == "link":
                     parse_link_record(data, link_map)
@@ -435,6 +454,12 @@ class JSONLStorage(EventEmitterMixin):
                     # Default: treat as an issue record (the last record for an id
                     # is kept).
                     issues.set_raw(precheck_issue_record(data), data)
+                # Last, so that a record the parsers reject is not counted.
+                sizes.add(
+                    record_key(data, rtype),
+                    len(raw_line),
+                    removes=data.get("op") == "remove",
+                )
             except (
                 orjson.JSONDecodeError,
                 ValueError,
@@ -459,9 +484,9 @@ class JSONLStorage(EventEmitterMixin):
         self._needs_compaction = needs_compaction
         self._id_collision = id_collision
         self._event_issue_ids = event_issue_ids
-        self._base_lines = line_count
-        self._appended_lines = 0
-        self._load_stat = self._current_stat()
+        self._loaded_lines = line_count
+        self._sizes = sizes
+        self._load_stat = load_stat
         self._rebuild_indexes()
 
         # Warn (once per load) if any record was written by a newer tool than
@@ -470,16 +495,11 @@ class JSONLStorage(EventEmitterMixin):
         warn_if_records_from_newer_version(parsed_records, source=str(self.path))
 
     def _current_stat(self) -> tuple[int, int, int] | None:
-        """Return ``(st_ino, st_mtime_ns, st_size)`` of the store, None if absent.
-
-        The inode is in the fingerprint because a whole-file rewrite (another
-        process compacting, ``git checkout``) replaces the file by rename.
-        """
+        """Return the :func:`_fingerprint` of the store, None if absent."""
         try:
-            st = self.path.stat()
+            return _fingerprint(self.path.stat())
         except OSError:
             return None
-        return (st.st_ino, st.st_mtime_ns, st.st_size)
 
     def _rebuild_indexes(self) -> None:
         """Rebuild dependency, link, and parent indexes from the source lists.
@@ -526,13 +546,14 @@ class JSONLStorage(EventEmitterMixin):
         held: every waiter polls at 50ms and aborts at 30s (dogcat-681d). A
         changed file may mean a ``git checkout`` moved this long-lived process
         to another branch, so the memo is dropped then (dogcat-2ag1). It is
-        warmed only when the store is within ``_BRANCH_CHECK_MARGIN_LINES`` lines of
+        warmed only when the store is within ``_BRANCH_CHECK_MARGIN_BYTES`` of
         compacting, which keeps ordinary writes free of the fork.
         """
         if self._current_stat() != self._load_stat:
             self._default_branch_cache = None
         if should_compact(
-            self._base_lines, self._appended_lines + _BRANCH_CHECK_MARGIN_LINES
+            self._sizes.total + _BRANCH_CHECK_MARGIN_BYTES,
+            self._sizes.superseded + _BRANCH_CHECK_MARGIN_BYTES,
         ):
             self._is_default_branch()
 
@@ -575,8 +596,7 @@ class JSONLStorage(EventEmitterMixin):
     ) -> None:
         """Compact: rewrite the entire file with only current state.
 
-        Eliminates superseded issue records, removed dependencies/links,
-        and resets the append counter.
+        Eliminates superseded issue records and removed dependencies/links.
 
         Args:
             _reload: If True (default), reload from disk under the lock
@@ -614,6 +634,8 @@ class JSONLStorage(EventEmitterMixin):
         if _reload and self.path.exists():
             self._load()
 
+        sizes = RecordSizes()
+
         def _write(tmp_file: IO[bytes]) -> int:
             count = compact_snapshot(
                 tmp_file,
@@ -624,15 +646,18 @@ class JSONLStorage(EventEmitterMixin):
                 preserved=self._preserved,
                 prune_event_ids=_prune_event_ids,
                 rename_event_ids=_rename_event_ids,
+                sizes=sizes,
             )
             for record in _extra_records or []:
-                tmp_file.write(orjson.dumps(record) + b"\n")
+                line = orjson.dumps(record) + b"\n"
+                tmp_file.write(line)
+                sizes.add(record_key(record, classify_record(record)), len(line))
                 count += 1
             return count
 
         line_count = atomic_rewrite_jsonl(self.path, self.dogcats_dir, _write)
-        self._base_lines = line_count
-        self._appended_lines = 0
+        self._loaded_lines = line_count
+        self._sizes = sizes
         # The file now contains exactly what is in memory: malformed lines are gone and
         # nothing external is pending.
         self._needs_compaction = False
@@ -682,19 +707,14 @@ class JSONLStorage(EventEmitterMixin):
 
         # Pre-serialize so the hook receives exactly the bytes that get written, and the
         # file write is a single operation.
-        payload = b"".join(orjson.dumps(r) + b"\n" for r in records)
+        lines = [orjson.dumps(r) + b"\n" for r in records]
+        payload = b"".join(lines)
         self._run_pre_write_hook(payload)
 
-        # Warm the default-branch memo before taking the lock: the check forks
-        # `git rev-parse` (plus a second fork for init.defaultBranch), and every
-        # waiter polls at 50ms and aborts at 30s while we hold it. Outside a mutation
-        # the counts below are the exact ones the locked check uses, so the memo is warm
-        # by then (dogcat-681d). Inside one the lock is already held and _mutation
-        # warmed it on the way in.
-        if self._lock_depth == 0 and should_compact(
-            self._base_lines, self._appended_lines + len(records)
-        ):
-            self._is_default_branch()
+        # Inside a mutation the lock is already held and _mutation did this on the
+        # way in.
+        if self._lock_depth == 0:
+            self._warm_branch_memo()
 
         with self._locked():
             # A caller outside _mutation computed these records from memory
@@ -702,7 +722,12 @@ class JSONLStorage(EventEmitterMixin):
             # fingerprint forward, or the next mutation would skip the reload.
             fresh = self._fresh_under_lock and self._current_stat() == self._load_stat
             append_jsonl_payload(self.path, payload)
-            self._appended_lines += len(records)
+            for record, line in zip(records, lines, strict=True):
+                self._sizes.add(
+                    record_key(record, classify_record(record)),
+                    len(line),
+                    removes=record.get("op") == "remove",
+                )
             if fresh:
                 self._load_stat = self._current_stat()
             # A load that skipped a malformed line set _needs_compaction; the rewrite
@@ -713,7 +738,7 @@ class JSONLStorage(EventEmitterMixin):
             # used. Otherwise two processes can both read counts that look
             # stale-and-eligible and rewrite the file twice.
             if self._needs_compaction or (
-                should_compact(self._base_lines, self._appended_lines)
+                should_compact(self._sizes.total, self._sizes.superseded)
                 and self._is_default_branch()
             ):
                 self._save_locked()
@@ -1995,8 +2020,8 @@ class JSONLStorage(EventEmitterMixin):
         self._bad_lines = []
         self._needs_compaction = False
         self._id_collision = False
-        self._base_lines = 0
-        self._appended_lines = 0
+        self._loaded_lines = 0
+        self._sizes = RecordSizes()
         self._load_stat = None
         self._rebuild_indexes()
 
@@ -2100,8 +2125,10 @@ class JSONLStorage(EventEmitterMixin):
         ]
 
         self._rebuild_indexes()
-        self._base_lines = remaining_lines
-        self._appended_lines = 0
+        self._loaded_lines = remaining_lines
+        # Empty, not recounted: the archive replaced the file, so the next mutation
+        # reloads it and counts the records then.
+        self._sizes = RecordSizes()
 
     @property
     def all_dependencies(self) -> list[Dependency]:

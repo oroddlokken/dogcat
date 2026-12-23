@@ -28,6 +28,8 @@ if TYPE_CHECKING:
     from collections.abc import Callable, Iterable
     from contextlib import AbstractContextManager
 
+    from dogcat.archive_reader import StoreWithArchive
+
 
 _type_keys = "/".join(sorted(TYPE_SHORTHANDS.keys()))
 _status_keys = "/".join(sorted(STATUS_SHORTHANDS.keys()))
@@ -475,6 +477,31 @@ def get_storage_or_exit(dogcats_dir: str = ".dogcats") -> JSONLStorage:
     except (ValueError, OSError) as e:
         echo_error(str(e))
         raise typer.Exit(1) from e
+
+
+def open_archive_or_exit(storage: JSONLStorage) -> StoreWithArchive:
+    """Read the archive of ``storage``, or print a one-line error and exit 1."""
+    from dogcat.archive_reader import StoreWithArchive
+
+    from ._json_state import echo_error
+
+    try:
+        return StoreWithArchive(storage)
+    except OSError as e:
+        echo_error(f"Cannot read the archive: {e}")
+        raise typer.Exit(1) from e
+
+
+def archived_hint(storage: JSONLStorage) -> str:
+    """Return a sentence that names --archived, if the store has archive files.
+
+    Looks at the file names only, and opens no archive file.
+    """
+    from dogcat.archive_reader import archive_files
+
+    if not archive_files(storage.dogcats_dir):
+        return ""
+    return ". Use --archived to look in the archive too"
 
 
 def check_agent_manual_exclusive(*, agent_only: bool, manual_only: bool) -> None:

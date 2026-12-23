@@ -243,6 +243,16 @@ def format_issue_brief(
     return f"{base}{suffixes}"
 
 
+def format_archived_brief(issue: Issue) -> str:
+    """Format an archived issue for brief display, marked as archived."""
+    return f"{format_issue_brief(issue)} {typer.style('[archived]', fg='yellow')}"
+
+
+def format_archived_line(file_name: str) -> str:
+    """Format the line of the full display that names the archive file."""
+    return f"{_styled_key('Archived:')} {file_name}"
+
+
 def _styled_key(label: str) -> str:
     """Style a field label as bold cyan."""
     return typer.style(label, fg="cyan", bold=True)

@@ -5,11 +5,13 @@ from pathlib import Path
 
 from benchmark import (
     DeterministicIssueGenerator,
+    benchmark_store,
     generate_test_data,
     run_benchmarks,
     write_test_jsonl,
 )
 from dogcat.models import IssueType, Status
+from dogcat.storage import JSONLStorage
 
 
 class TestDeterministicIssueGenerator:
@@ -380,3 +382,33 @@ class TestRunBenchmarks:
         assert "median_ms" in stats
         assert "stdev_ms" in stats
         assert stats["avg_ms"] > 0
+
+
+class TestSupersededLinesAndRealStores:
+    """Generated stores resemble real ones, and a real one can be measured."""
+
+    def test_superseded_share_of_issue_lines(self, tmp_path: Path) -> None:
+        """The share is of the issue lines; loading gives the current versions."""
+        issues, deps, links, events = generate_test_data(60)
+        path = tmp_path / "issues.jsonl"
+
+        write_test_jsonl(issues, deps, links, path, events, superseded_share=0.4)
+
+        lines = path.read_bytes().splitlines()
+        assert sum(b'"record_type":"issue"' in line for line in lines) == 100
+        loaded = {i.full_id: i.status for i in JSONLStorage(str(path)).list()}
+        assert loaded == {i.full_id: i.status for i in issues}
+
+    def test_store_is_measured_on_a_copy(self, tmp_path: Path) -> None:
+        """Compaction is timed, and the store itself is not rewritten."""
+        issues, deps, links, events = generate_test_data(20)
+        path = tmp_path / "issues.jsonl"
+        write_test_jsonl(issues, deps, links, path, events, superseded_share=0.5)
+        before = path.read_bytes()
+
+        count, stats = benchmark_store(tmp_path, iterations=1)
+
+        assert count == 20
+        assert stats["compacted_kb"] < stats["size_kb"]
+        assert path.read_bytes() == before
+        assert [p.name for p in tmp_path.iterdir()] == ["issues.jsonl"]

@@ -1,8 +1,8 @@
 #!/usr/bin/env python
 """Benchmarking utility for dogcat storage operations.
 
-Tests loading performance with varying numbers of issues:
-500, 1000, 2000, 5000, 10000 issues.
+Measures loading, listing and compaction, on generated stores of the sizes in
+ISSUE_COUNTS or on a copy of a real store (--store).
 
 Uses deterministic random generation for reproducible results.
 """
@@ -10,6 +10,7 @@ Uses deterministic random generation for reproducible results.
 from __future__ import annotations
 
 import random
+import shutil
 import statistics
 import tempfile
 import time
@@ -19,7 +20,9 @@ from typing import Any
 
 import meteorjson as orjson
 
+from dogcat._records import dependency_to_record, link_to_record
 from dogcat._version import version as _dcat_version
+from dogcat.constants import ISSUES_FILENAME
 from dogcat.models import (
     Comment,
     Dependency,
@@ -40,6 +43,10 @@ ITERATIONS = 3
 
 # Random seed for deterministic generation
 DEFAULT_SEED = 42
+
+# Share of the issue lines that a later line for the same issue supersedes. A store
+# that is compacted on its default branch stays below about this share.
+SUPERSEDED_SHARE = 0.4
 
 # Sample data for realistic issue generation
 TITLE_VERBS = [
@@ -799,6 +806,7 @@ def write_test_jsonl(
     links: list[Link],
     path: Path,
     events: list[dict[str, Any]] | None = None,
+    superseded_share: float = 0.0,
 ) -> None:
     """Write issues, dependencies, links, and events to a JSONL file.
 
@@ -808,8 +816,17 @@ def write_test_jsonl(
         links: List of links to write
         path: Path to write to
         events: Raw event records to write (already serialized dicts)
+        superseded_share: Share of the issue lines to write as earlier versions of
+            the issues, at least 0 and below 1
     """
+    superseded = round(len(issues) * superseded_share / (1 - superseded_share))
     with path.open("wb") as f:
+        # Earlier versions first: the last record for an issue is the current one
+        for i in range(superseded):
+            data = issue_to_dict(issues[i % len(issues)])
+            f.write(orjson.dumps({**data, "status": Status.OPEN.value}))
+            f.write(b"\n")
+
         # Write issues
         for issue in issues:
             data = issue_to_dict(issue)
@@ -818,26 +835,12 @@ def write_test_jsonl(
 
         # Write dependencies
         for dep in dependencies:
-            dep_data = {
-                "issue_id": dep.issue_id,
-                "depends_on_id": dep.depends_on_id,
-                "type": dep.dep_type.value,
-                "created_at": dep.created_at.isoformat(),
-                "created_by": dep.created_by,
-            }
-            f.write(orjson.dumps(dep_data))
+            f.write(orjson.dumps(dependency_to_record(dep)))
             f.write(b"\n")
 
         # Write links
         for link in links:
-            link_data = {
-                "from_id": link.from_id,
-                "to_id": link.to_id,
-                "link_type": link.link_type,
-                "created_at": link.created_at.isoformat(),
-                "created_by": link.created_by,
-            }
-            f.write(orjson.dumps(link_data))
+            f.write(orjson.dumps(link_to_record(link)))
             f.write(b"\n")
 
         # Write event log records
@@ -890,6 +893,60 @@ def benchmark_load(
     }
 
 
+def benchmark_compaction(
+    storage_path: Path, iterations: int = ITERATIONS
+) -> dict[str, float]:
+    """Time a compaction of the store, reload under the lock included.
+
+    Each iteration compacts a new copy, because only the first compaction of a file
+    has superseded records to drop.
+
+    Args:
+        storage_path: Path to the JSONL file, which is left unchanged
+        iterations: Number of times to run the benchmark
+
+    Returns:
+        The average time, and the file size before and after
+    """
+    times: list[float] = []
+    with tempfile.TemporaryDirectory() as tmpdir:
+        copy = Path(tmpdir) / storage_path.name
+        for _ in range(iterations):
+            shutil.copyfile(storage_path, copy)
+            storage = JSONLStorage(path=str(copy), create_dir=False)
+            start = time.perf_counter()
+            storage._save()  # pyright: ignore[reportPrivateUsage]
+            times.append((time.perf_counter() - start) * 1000)
+        compacted_kb = copy.stat().st_size / 1024
+    return {
+        "compact_avg_ms": statistics.mean(times),
+        "size_kb": storage_path.stat().st_size / 1024,
+        "compacted_kb": compacted_kb,
+    }
+
+
+def benchmark_store(
+    source: Path, iterations: int = ITERATIONS
+) -> tuple[int, dict[str, float]]:
+    """Benchmark a copy of an existing store.
+
+    Args:
+        source: A .dogcats folder or an issues.jsonl file. It is only read.
+        iterations: Number of times to run each benchmark
+
+    Returns:
+        The number of issues, and the timing statistics
+    """
+    if source.is_dir():
+        source /= ISSUES_FILENAME
+    with tempfile.TemporaryDirectory() as tmpdir:
+        path = Path(tmpdir) / ISSUES_FILENAME
+        shutil.copyfile(source, path)
+        stats = benchmark_load(path, iterations)
+        stats.update(benchmark_compaction(path, iterations))
+        return len(JSONLStorage(path=str(path)).list()), stats
+
+
 def format_results(count: int, stats: dict[str, float]) -> str:
     """Format benchmark results for display.
 
@@ -907,7 +964,9 @@ def format_results(count: int, stats: dict[str, float]) -> str:
         f"min={stats['min_ms']:>8.2f}ms  "
         f"max={stats['max_ms']:>8.2f}ms  "
         f"stdev={stats['stdev_ms']:>6.2f}ms  "
-        f"list={stats['list_avg_ms']:>8.2f}ms"
+        f"list={stats['list_avg_ms']:>8.2f}ms  "
+        f"compact={stats['compact_avg_ms']:>8.2f}ms "
+        f"({stats['size_kb']:,.0f} -> {stats['compacted_kb']:,.0f} KB)"
     )
 
 
@@ -918,6 +977,8 @@ def run_benchmarks(
     verbose: bool = True,
     *,
     include_events: bool = True,
+    superseded_share: float = SUPERSEDED_SHARE,
+    summary: bool = True,
 ) -> dict[int, dict[str, float]]:
     """Run benchmarks for different issue counts.
 
@@ -928,6 +989,8 @@ def run_benchmarks(
         verbose: Whether to print progress
         include_events: Generate event log records alongside issues
             (matches real stores; disable to isolate issue-parsing cost)
+        superseded_share: Share of issue lines that are earlier versions
+        summary: Whether to print the results at the end
 
     Returns:
         Dictionary mapping issue count to timing statistics
@@ -960,7 +1023,14 @@ def run_benchmarks(
                 seed=seed,
                 include_events=include_events,
             )
-            write_test_jsonl(issues, dependencies, links, storage_path, events=events)
+            write_test_jsonl(
+                issues,
+                dependencies,
+                links,
+                storage_path,
+                events=events,
+                superseded_share=superseded_share,
+            )
 
             # Count relationships for reporting
             num_with_parent = sum(1 for i in issues if i.parent is not None)
@@ -989,6 +1059,7 @@ def run_benchmarks(
 
             # Run benchmark
             stats = benchmark_load(storage_path, iterations)
+            stats.update(benchmark_compaction(storage_path, iterations))
             results[count] = stats
 
             if verbose:
@@ -996,7 +1067,7 @@ def run_benchmarks(
                 print(f"  {format_results(count, stats)}")
                 print()
 
-    if verbose:
+    if summary:
         print("=" * 80)
         print("Summary")
         print("=" * 80)
@@ -1013,12 +1084,21 @@ def run_benchmarks(
     return results
 
 
+def _share(value: str) -> float:
+    """Parse a command line share: at least 0 and below 1."""
+    share = float(value)
+    if not 0 <= share < 1:
+        msg = f"must be at least 0 and below 1, got {value}"
+        raise ValueError(msg)
+    return share
+
+
 def main() -> None:
     """Run the benchmark suite."""
     import argparse
 
     parser = argparse.ArgumentParser(
-        description="Benchmark dogcat storage loading performance",
+        description="Benchmark dogcat storage loading and compaction",
     )
     parser.add_argument(
         "--counts",
@@ -1054,6 +1134,21 @@ def main() -> None:
         help="Only show summary results",
     )
     parser.add_argument(
+        "--superseded",
+        type=_share,
+        default=SUPERSEDED_SHARE,
+        metavar="SHARE",
+        help="Share of issue lines that a later line supersedes "
+        f"(default: {SUPERSEDED_SHARE})",
+    )
+    parser.add_argument(
+        "--store",
+        type=Path,
+        metavar="PATH",
+        help="Measure a copy of this store (a .dogcats folder or an issues.jsonl "
+        "file) instead of generated ones",
+    )
+    parser.add_argument(
         "--json",
         action="store_true",
         help="Output results as JSON",
@@ -1061,12 +1156,25 @@ def main() -> None:
 
     args = parser.parse_args()
 
+    if args.store is not None:
+        try:
+            count, stats = benchmark_store(args.store, args.iterations)
+        except OSError as e:
+            parser.error(f"cannot read {args.store}: {e.strerror}")
+        if args.json:
+            print(orjson.dumps(stats, option=orjson.OPT_INDENT_2).decode())
+        else:
+            print(format_results(count, stats))
+        return
+
     results = run_benchmarks(
         counts=args.counts,
         iterations=args.iterations,
         seed=args.seed,
         verbose=not args.quiet and not args.json,
         include_events=not args.no_events,
+        superseded_share=args.superseded,
+        summary=not args.json,
     )
 
     if args.json:

@@ -84,6 +84,40 @@ def test_a_closed_issue_that_is_not_loaded(
     expect(page.locator(".nohit")).to_be_hidden()
 
 
+@pytest.mark.parametrize("path", ["/latest", "/closed"])
+def test_latest_and_closed(page: Page, several_repos: str, path: str) -> None:
+    page.goto(several_repos + path)
+    before = _headings(page)
+    title = page.locator(".mid .it b", has_text="Fill crate 199")
+    expect(title).to_have_count(0)
+    _field(page).fill("crate 199")
+    expect(title).to_be_visible()
+    expect(_rows(page)).to_have_count(1)
+    expect(page.locator(".mid .grp h2 small")).to_have_text(
+        "1 closed" if path == "/closed" else "1 created"
+    )
+    page.reload()
+    expect(_field(page)).to_have_value("crate 199")
+    expect(_rows(page)).to_have_count(1)
+    _field(page).fill("zebra")
+    expect(page.locator(".nohit")).to_be_visible()
+    expect(_rows(page)).to_have_count(0)
+    _field(page).fill("")
+    expect(page.locator(".nohit")).to_be_hidden()
+    expect(page.locator(".mid .grp h2")).to_have_count(len(before))
+    assert _headings(page) == before
+    assert "flt" not in page.url
+
+
+def test_more_matches_load_on_closed(page: Page, several_repos: str) -> None:
+    page.goto(f"{several_repos}/closed")
+    _field(page).fill("fill crate")
+    expect(page.locator(".limit")).to_have_text("100 of 240")
+    page.locator(".older").scroll_into_view_if_needed()
+    expect(page.locator(".limit")).to_have_text("200 of 240")
+    expect(_rows(page)).to_have_count(200)
+
+
 def test_no_match_only_after_the_answer(page: Page, several_repos: str) -> None:
     page.goto(several_repos + _LIST)
     held: list[Route] = []

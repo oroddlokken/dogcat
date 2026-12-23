@@ -16,8 +16,9 @@ from dogcat.web.damage import damage_summary, describe_damage
 from dogcat.web.filters import Filter, filter_links, read_filter
 from dogcat.web.issue_view import IssueView, build_issue
 from dogcat.web.latest import (
+    CLOSED_PAGE_BATCH,
     LATEST_BATCH,
-    closed_group,
+    closed_days,
     latest_days,
     ready_groups,
 )
@@ -48,8 +49,8 @@ _MAX_BATCHES = 500
 
 _TABS_MANY = (
     ("start", "Board"),
-    ("latest", "Latest"),
     ("ready", "Ready"),
+    ("latest", "Latest"),
     ("closed", "Closed"),
 )
 _TABS_SINGLE = (
@@ -113,20 +114,30 @@ def add_pages(app: Flask, stores: Stores, version: Callable[[], str]) -> None:
             "filter_sections": [],
         }
         if stores.single and not repos[0].unreadable:
-            sections = filter_links(repos[0].open, values.get("filter"))
+            # Latest and Closed have only the text, so no link is marked there.
+            chosen = None if tab in {"latest", "closed"} else values.get("filter")
+            sections = filter_links(repos[0].open, chosen)
             defaults["filter_sections"] = sections
         return render_template(template, **{**defaults, **values})
 
     def view_of(shown: ListRow | None) -> IssueView | None:
         if not shown:
             return None
+        # Only the open issue needs events, so no other repo reads them. This can be a
+        # newer snapshot than the one of the list, which has no history then.
+        repo = stores.get(shown.repo.name, history=True)
+        full_id = shown.issue.full_id
+        issue = repo and (repo.issues.get(full_id) or repo.deleted.get(full_id))
+        if not repo or not issue:  # removed from the file since the list was made
+            return None
+        repos = [repo if x.name == repo.name else x for x in stores.repos()]
         return build_issue(
-            shown.repo,
-            shown.issue,
-            stores.repos(),
+            repo,
+            issue,
+            repos,
             _remember_states(),
             newest_first=_newest_first(),
-            references=references.get(stores.repos()),
+            references=references.get(repos),
         )
 
     def listing(
@@ -250,9 +261,18 @@ def add_pages(app: Flask, stores: Stores, version: Callable[[], str]) -> None:
 
     @app.get("/latest")
     def latest() -> str:
-        days, more = latest_days(stores.repos(), _batches(), pairs())
-        more = min(more, LATEST_BATCH)
-        return listing("Latest", "latest", days, template="latest.html", more=more)
+        asked = read_filter(request.args, choices=False)
+        repos = stores.repos(history=True)
+        days, left = latest_days(repos, _batches(), pairs(), asked)
+        return listing(
+            "Latest",
+            "latest",
+            days,
+            template="latest.html",
+            left=left,
+            more=min(left, LATEST_BATCH),
+            filter=asked,
+        )
 
     @app.get("/ready")
     def ready() -> str:
@@ -263,13 +283,17 @@ def add_pages(app: Flask, stores: Stores, version: Callable[[], str]) -> None:
 
     @app.get("/closed")
     def closed() -> str:
-        group = closed_group(stores.repos(), _batches(), pairs())
+        asked = read_filter(request.args, choices=False)
+        days, left = closed_days(stores.repos(), _batches(), pairs(), asked)
         return listing(
             "Closed",
             "closed",
-            [group] if group.rows else [],
+            days,
             template="closed.html",
+            left=left,
+            more=min(left, CLOSED_PAGE_BATCH),
             empty="No closed issues.",
+            filter=asked,
         )
 
     @app.get("/search")

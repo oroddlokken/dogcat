@@ -95,7 +95,11 @@ def register(app: typer.Typer) -> None:
 
         Issues are NOT archived if:
         - They have any open (non-closed) child issues
-        - They have dependencies or links pointing to issues NOT being archived
+        - They have closed child issues that are NOT being archived
+        - They have dependencies or links to or from issues NOT being archived
+
+        A closed issue is archived even when its parent stays, for example an
+        open epic. The output counts the archived children of each such parent.
 
         Examples:
             dcat archive                      # Archive all closed issues
@@ -168,6 +172,13 @@ def register(app: typer.Typer) -> None:
                 typer.echo(f"  {issue.full_id}: {issue.title}")
             if len(archivable) > 10:
                 typer.echo(f"  ... and {len(archivable) - 10} more")
+
+            if partition.kept_parents:
+                typer.echo("\nClosed children to archive, by parent that stays:")
+                for parent, count in partition.kept_parents[:10]:
+                    typer.echo(f"  {parent.full_id}: {count} ({parent.title})")
+                if len(partition.kept_parents) > 10:
+                    typer.echo(f"  ... and {len(partition.kept_parents) - 10} more")
 
             if skipped:
                 typer.echo(f"\nSkipping {len(skipped)} issue(s):")

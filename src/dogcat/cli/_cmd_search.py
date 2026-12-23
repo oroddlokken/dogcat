@@ -15,10 +15,16 @@ from ._completions import (
     complete_statuses,
     complete_types,
 )
-from ._formatting import format_issue_brief
-from ._helpers import apply_common_filters, get_storage
+from ._formatting import format_archived_brief, format_issue_brief
+from ._helpers import (
+    apply_common_filters,
+    archived_hint,
+    get_storage,
+    open_archive_or_exit,
+)
 from ._json_state import echo_error, is_json, set_json
 from ._list_options import (
+    ArchivedOpt,
     DogcatsDirOpt,
     JsonOpt,
 )
@@ -126,6 +132,7 @@ def register(app: typer.Typer) -> None:
             "--without-comments",
             help="Only show issues that have no comments",
         ),
+        archived: ArchivedOpt = False,
         json_output: JsonOpt = False,
         dogcats_dir: DogcatsDirOpt = ".dogcats",
     ) -> None:
@@ -135,10 +142,16 @@ def register(app: typer.Typer) -> None:
         notes, acceptance criteria, design, and comments.
         By default, search is case-insensitive.
 
+        Closed issues are left out unless you use --status closed. With
+        --archived, issues that `dcat archive` moved to .dogcats/archive/ are
+        searched too, without --status closed. They are marked as archived, with
+        --json as `"archived": true`.
+
         Examples:
             dcat search "login"              # Find issues mentioning login
             dcat search "bug" --type bug     # Find bug issues mentioning bug
             dcat search "API" -c             # Case-sensitive search
+            dcat search "API" --archived     # Search archived issues too
         """
         set_json(json_output)
         from dogcat.models import Issue
@@ -146,6 +159,11 @@ def register(app: typer.Typer) -> None:
         try:
             storage = get_storage(dogcats_dir)
             issues = storage.list()
+            archived_ids: set[str] = set()
+            if archived:
+                archived_issues = open_archive_or_exit(storage).archived_issues
+                archived_ids = {i.full_id for i in archived_issues}
+                issues = [*issues, *archived_issues]
 
             # Apply status/type filters first
             if status:
@@ -153,10 +171,14 @@ def register(app: typer.Typer) -> None:
             if issue_type:
                 issues = [i for i in issues if i.issue_type.value == issue_type]
 
-            # Exclude closed/tombstone by default
+            # Exclude closed/tombstone by default. Every archived issue is closed, so
+            # --archived would find nothing if that applied to them.
             if not status:
                 issues = [
-                    i for i in issues if i.status.value not in ("closed", "tombstone")
+                    i
+                    for i in issues
+                    if i.status.value not in ("closed", "tombstone")
+                    or (i.full_id in archived_ids and i.status.value == "closed")
                 ]
 
             # Apply common filters (namespace, priority, label, owner, manual/agent)
@@ -212,14 +234,23 @@ def register(app: typer.Typer) -> None:
             if is_json():
                 from dogcat.models import issue_to_dict
 
-                output = [issue_to_dict(issue) for issue, _ in matches]
+                output = [
+                    issue_to_dict(issue)
+                    | ({"archived": True} if issue.full_id in archived_ids else {})
+                    for issue, _ in matches
+                ]
                 typer.echo(orjson.dumps(output).decode())
             elif not matches:
-                typer.echo(f"No issues found matching '{query}'")
+                hint = "" if archived else archived_hint(storage)
+                typer.echo(f"No issues found matching '{query}'{hint}")
             else:
                 typer.echo(f"Found {len(matches)} issue(s) matching '{query}':\n")
                 for issue, matched_fields in matches:
-                    typer.echo(format_issue_brief(issue))
+                    typer.echo(
+                        format_archived_brief(issue)
+                        if issue.full_id in archived_ids
+                        else format_issue_brief(issue)
+                    )
                     for field_name, snippet in matched_fields:
                         if field_name == "Title":
                             continue  # Title is already visible

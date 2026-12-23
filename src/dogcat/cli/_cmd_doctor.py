@@ -5,7 +5,7 @@ from __future__ import annotations
 import shutil
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, cast
+from typing import TYPE_CHECKING, Any, cast
 
 import meteorjson as orjson
 import typer
@@ -37,6 +37,9 @@ from ._validate import (
     detect_concurrent_edits,
     validate_jsonl,
 )
+
+if TYPE_CHECKING:
+    from dogcat.storage import JSONLStorage
 
 
 def register(app: typer.Typer) -> None:
@@ -363,6 +366,8 @@ def register(app: typer.Typer) -> None:
 
         # Check 6: Issue ID uniqueness
         issue_ids_unique = True
+        # Loaded once, for this check and the dependency check below.
+        storage: JSONLStorage | None = None
         if issues_file.exists() and issues_valid:
             try:
                 storage = get_storage(dogcats_dir)
@@ -421,7 +426,8 @@ def register(app: typer.Typer) -> None:
         dangling_deps: list[Any] = []
         if issues_file.exists() and issues_valid:
             try:
-                storage = get_storage(dogcats_dir)
+                if storage is None:
+                    storage = get_storage(dogcats_dir)
                 dangling_deps = storage.find_dangling_dependencies()
                 if dangling_deps:
                     deps_ok = False
@@ -429,9 +435,8 @@ def register(app: typer.Typer) -> None:
                 deps_ok = False
 
         # Fix dangling dependencies if requested
-        if fix and not deps_ok and dangling_deps:
+        if fix and storage is not None and dangling_deps:
             try:
-                storage = get_storage(dogcats_dir)
                 storage.remove_dependencies(dangling_deps)
                 deps_ok = True
                 typer.echo(

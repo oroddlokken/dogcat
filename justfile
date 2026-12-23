@@ -82,6 +82,11 @@ test-all:
 test-perf:
     DCAT_RUN_PERF_TESTS=1 uv run pytest --timeout 60 tests/test_merge_scale.py
 
+# measure load, list and compaction time. To measure a copy of a real store:
+# just benchmark --store .dogcats
+benchmark *args:
+    uv run python benchmark.py {{args}}
+
 # generate JSONL fixture for a specific tag (or all tags)
 generate-fixture tag="":
     python tests/generate_fixture.py {{tag}}

@@ -11,10 +11,11 @@ in for a ``dcat`` command run in another terminal.
 from __future__ import annotations
 
 import json
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 import pytest
 
+import dogcat.storage as storage_mod
 from dogcat.models import DEP_TYPE_FIELD, Comment, Issue, Status
 from dogcat.storage import JSONLStorage
 
@@ -161,6 +162,40 @@ class TestStaleInstanceKeepsExternalChanges:
         assert b.title == "B renamed elsewhere"
         assert b.priority == 0
         assert _on_disk(temp_dogcats_dir, "t-a").status == Status.CLOSED
+
+
+class TestWriteDuringLoad:
+    """A write that comes while another instance loads the file is not missed."""
+
+    def test_update_keeps_a_close_made_during_the_load(
+        self,
+        pair: tuple[JSONLStorage, JSONLStorage],
+        temp_dogcats_dir: Path,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        """The fingerprint is of the file as it was before the read (dogcat-lwo8)."""
+        _, other = pair
+        real_precheck = storage_mod.precheck_issue_record
+        closed: list[str] = []
+
+        def close_once(data: dict[str, Any]) -> str:
+            # The first record is parsed after the whole file has been read.
+            if not closed:
+                closed.append("t-a")
+                other.close("t-a", reason="done elsewhere")
+            return real_precheck(data)
+
+        monkeypatch.setattr(storage_mod, "precheck_issue_record", close_once)
+        loading = _open(temp_dogcats_dir)
+        in_memory = loading.get("t-a")
+        assert in_memory is not None
+        assert in_memory.status == Status.OPEN
+
+        loading.update("t-a", {"title": "Edited"})
+
+        issue = _on_disk(temp_dogcats_dir, "t-a")
+        assert issue.status == Status.CLOSED
+        assert issue.title == "Edited"
 
 
 class TestStaleCompaction:

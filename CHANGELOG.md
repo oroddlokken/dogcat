@@ -5,6 +5,28 @@
 ### Added
 
 - **`dcat web --depth` can leave out repos with `--exclude`.** It takes a folder or a pattern such as `'forks/*'`, relative to the current folder, and can be repeated. Without `--depth` it is an error (closes dogcat-2wmz).
+- **`dcat show` and `dcat search` find archived issues with `--archived`.** The results are marked as archived, with `--json` as `"archived": true`, and `dcat show` lists the archived children of an issue. Without the option no archive file is read, but a search or ID that finds nothing suggests it (closes dogcat-322a).
+- **Latest and Closed in `dcat web` have the filter field.** It also finds issues that are not loaded yet, and its text is kept between Board, Ready, Latest and Closed (closes dogcat-dm1t).
+
+### Changed
+
+- **`dcat archive` archives closed issues whose parent is still open.** One open epic used to keep all its closed children in `issues.jsonl`. The output, also with `--dry-run`, counts the archived children of each parent that stays. A closed issue now stays if one of its closed children stays, or if it depends on or links to an issue that was skipped, so no live issue refers to an archived one (closes dogcat-355l).
+- **The board and the Closed page of `dcat web` load faster with many closed issues.** With 9,300 issues in 64 repos the board takes less than half the CPU time (closes dogcat-40x5).
+- **`dcat web` reads the history of issues only for the pages that show it.** The first load of many repos takes about half the CPU time, and the board updates faster after a change (closes dogcat-jp6p).
+- **`dcat web` starts loading the repos when it starts, not at the first page request** (closes dogcat-8mj8).
+- **The Closed page of `dcat web` is grouped by day and shows when each issue was closed.** The heading of a day has the number closed that day (closes dogcat-5qna).
+- **The tabs of `dcat web` have Ready before Latest** (closes dogcat-26j5).
+- **On the board of `dcat web`, a click on the open card no longer closes its details by default.** Turn it on with "Second click hides the issue" under Display (closes dogcat-zko6).
+
+### Fixed
+
+- **`issues.jsonl` is compacted when it is written by separate `dcat` commands.** Each command counted only its own writes, so the file grew without limit unless a long-lived process such as `dcat tui` wrote to it. **The first write on the default branch after upgrading can rewrite the whole file, which gives a large git diff.** No issue or event is lost, and other branches are still only appended to (closes dogcat-49nq).
+- **A change that another process writes while dcat loads the store is no longer overwritten.** It could go unnoticed, and the next change to the same issue, for example from an open `dcat tui`, then reverted it (closes dogcat-lwo8).
+- **`dcat doctor` loads the store once instead of twice** (closes dogcat-5tdx).
+
+### Development
+
+- **A test counts the store loads, issue objects, fsyncs and git processes of common commands, and `just benchmark` measures load, list and compaction time.** `just benchmark --store PATH` measures a copy of a real store (closes dogcat-5tdx).
 
 ## 0.16.0 (2026-12-23)
 

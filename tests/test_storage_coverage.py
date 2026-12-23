@@ -237,42 +237,49 @@ class TestDependencyOperationErrors:
 class TestCompaction:
     """Test automatic compaction behavior."""
 
-    def test_compaction_triggers_on_threshold(self, temp_dogcats_dir: Path) -> None:
-        """Compaction shrinks the file once the append ratio crosses threshold.
+    def test_long_lived_instance_compacts(self, temp_dogcats_dir: Path) -> None:
+        """One instance that keeps updating an issue drops the superseded records."""
+        storage_path = temp_dogcats_dir / "issues.jsonl"
+        storage = JSONLStorage(str(storage_path), create_dir=True)
+        for i in range(25):
+            storage.create(Issue(id=f"issue-{i}", title=f"Issue {i}"))
 
-        Verifies behaviour by file-size: after enough updates the file
-        must shrink — earlier this assertion read ``_appended_lines``
-        directly, which couples the test to the compaction counter
-        scheme. (dogcat-308p)
+        for i in range(100):
+            storage.update("issue-0", {"title": f"Updated {i}"})
+
+        # 25 creates + 100 updates, each an issue record and an event.
+        assert len(storage_path.read_bytes().splitlines()) < 250
+
+    def test_counts_match_a_fresh_load(self, temp_dogcats_dir: Path) -> None:
+        """Appending and rewriting count the same bytes as loading the result.
+
+        If they differed, the TUI and the CLI would compact at different times.
         """
         storage_path = temp_dogcats_dir / "issues.jsonl"
         storage = JSONLStorage(str(storage_path), create_dir=True)
 
-        # Create enough issues to have a base > COMPACTION_MIN_BASE (20).
-        for i in range(25):
-            storage.create(Issue(id=f"issue-{i}", title=f"Issue {i}"))
+        def assert_counts_match() -> None:
+            fresh = JSONLStorage(str(storage_path))
+            assert storage._sizes.total == storage_path.stat().st_size
+            assert storage._sizes.total == fresh._sizes.total
+            assert storage._sizes.superseded == fresh._sizes.superseded
 
-        # Force a full save to set the on-disk base so compaction can
-        # decide based on a real ratio. ``_save`` is a private method that other tests
-        # in the suite also call (see also TestAtomicRewrite).
-        storage._save()
-        base_lines = sum(
-            1 for line in storage_path.read_text().splitlines() if line.strip()
-        )
-        assert base_lines == 50
+        for name in ("a", "b"):
+            storage.create(Issue(id=name, namespace="t", title=name))
+        storage.add_dependency("t-a", "t-b", "blocks")
+        storage.add_link("t-a", "t-b")
+        storage.update("t-a", {"title": "Updated"})
+        storage.remove_dependency("t-a", "t-b")
+        assert storage._sizes.superseded > 0
+        assert_counts_match()
 
-        # Each update appends issue + event together. Compaction triggers
-        # when appended exceeds 50% of base; 13 updates → 26 appended
-        # lines, above the threshold. Without compaction we would have
-        # 76 lines on disk; with compaction the file shrinks back below
-        # base.
-        for i in range(13):
-            storage.update("issue-0", {"title": f"Updated {i}"})
+        storage.change_namespace("t-b", "other")
+        assert storage._sizes.superseded == 0
+        assert_counts_match()
 
-        post_update_lines = sum(
-            1 for line in storage_path.read_text().splitlines() if line.strip()
-        )
-        assert post_update_lines < base_lines + 26
+        storage.update("other-b", {"title": "Updated"})
+        assert storage._sizes.superseded > 0
+        assert_counts_match()
 
     def test_compaction_check_runs_under_append_lock(
         self, temp_dogcats_dir: Path, monkeypatch: pytest.MonkeyPatch

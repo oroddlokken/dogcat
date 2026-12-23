@@ -14,12 +14,22 @@ if TYPE_CHECKING:
 
     from flask import Flask
 
+    from dogcat.web.stores import Stores
 
-def serve(app: Flask, sock: socket.socket) -> None:
-    """Answer requests on a listening socket until Ctrl+C."""
+
+def serve(app: Flask, sock: socket.socket, stores: Stores | None = None) -> None:
+    """Answer requests on a listening socket until Ctrl+C.
+
+    Args:
+        app: The app.
+        sock: The listening socket.
+        stores: The stores to read in the background, before a page asks for them.
+    """
     # A short queue is normal when several pages ask at once, so it is not logged.
     logging.getLogger("waitress.queue").setLevel(logging.ERROR)
     stop_line_warnings()
+    if stores:
+        stores.load_in_background()
     server = create_server(app, sockets=[sock], threads=8)  # pyright: ignore[reportUnknownMemberType, reportUnknownVariableType]
     try:
         server.run()  # pyright: ignore[reportUnknownMemberType]

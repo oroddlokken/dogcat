@@ -72,7 +72,7 @@ class TestTabs:
     ) -> None:
         """All repos is marked on the pages for all repos."""
         html = _html(open_client("shop", "bakery"), path)
-        names = ["Board", "Latest", "Ready", "Closed"]
+        names = ["Board", "Ready", "Latest", "Closed"]
         assert _tabs(html) == [(name, name == tab) for name in names]
         assert _marked_repos(html) == ["All repos"]
 

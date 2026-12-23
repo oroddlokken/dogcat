@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 import re
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from html import unescape
 from typing import TYPE_CHECKING, Any
 
@@ -17,7 +17,12 @@ from dogcat.models import Comment, Issue, Status
 from dogcat.models_serde import issue_to_dict
 from dogcat.web.app import create_app
 from dogcat.web.config import Identity
-from dogcat.web.latest import CLOSED_PAGE_BATCH, LATEST_BATCH, latest_days
+from dogcat.web.latest import (
+    CLOSED_PAGE_BATCH,
+    LATEST_BATCH,
+    closed_days,
+    latest_days,
+)
 from dogcat.web.stores import Stores
 
 if TYPE_CHECKING:
@@ -174,7 +179,7 @@ class TestLatest:
         for number in range(LATEST_BATCH + 20):
             shop.add(f"a{number:03}", at=NOON - timedelta(minutes=number))
         stores = shop.stores()
-        days, more = latest_days(stores.repos())
+        days, more = latest_days(stores.repos(history=True))
         assert (days[0].count, len(days[0].rows), more) == (170, 150, 20)
         client = create_app(stores).test_client()
         html = client.get("/latest").get_data(as_text=True)
@@ -253,6 +258,38 @@ class TestClosed:
         assert [len(ids) for ids in shown] == [100, 200, 240]
         order = [int(number) * 7 % total for number in shown[-1]]
         assert order == sorted(order)
+
+    def test_days_and_times(self, shop: _Shop) -> None:
+        """A row has the time it was closed, or last changed, and not its age."""
+        for name, back, known in (
+            ("aa0", 0, True),
+            ("aa1", 1, True),
+            ("aa2", 1, False),
+        ):
+            when = NOON - timedelta(days=back, minutes=int(name[-1]))
+            shop.add(
+                name,
+                at=when,
+                status=Status.CLOSED,
+                closed_at=when.astimezone(timezone.utc) if known else None,
+                labels=["till"],
+            )
+        html = shop.page("/closed")
+        assert _headings(html) == ["Today 1 closed", "Yesterday 2 closed"]
+        assert _rows(html) == [
+            "12:00 shop -aa0 Title aa0 P2 , till",
+            "11:59 shop -aa1 Title aa1 P2 , till",
+            "11:58 shop -aa2 Title aa2 P2 , till",
+        ]
+
+    def test_a_day_counts_rows_that_are_not_shown(self, shop: _Shop) -> None:
+        """Those that a click on Show more would add."""
+        for number in range(CLOSED_PAGE_BATCH + 20):
+            when = NOON - timedelta(minutes=number)
+            shop.add(f"a{number:03}", at=when, status=Status.CLOSED, closed_at=when)
+        days, left = closed_days(shop.stores().repos())
+        assert [(x.count, len(x.rows)) for x in days] == [(120, 100)]
+        assert left == 20
 
 
 @pytest.mark.parametrize(

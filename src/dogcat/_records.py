@@ -14,7 +14,7 @@ from __future__ import annotations
 import logging
 from dataclasses import dataclass
 from datetime import datetime
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import meteorjson as orjson
 
@@ -29,6 +29,10 @@ from dogcat.models import (
     classify_record,
     enum_wire_value,
 )
+from dogcat.models_serde import _migrate_namespace
+
+if TYPE_CHECKING:
+    from dogcat._compaction import RecordKey
 
 _logger = logging.getLogger(__name__)
 
@@ -68,6 +72,29 @@ def link_to_record(link: Link, *, op: str = "add") -> dict[str, Any]:
     if op != "add":
         record["op"] = op
     return record
+
+
+def record_key(data: dict[str, Any], record_type: str) -> RecordKey | None:
+    """Return the identity that a later record of the same key supersedes.
+
+    None for an event or a record type this dcat does not model: compaction keeps
+    every one of those. The keys match the maps that ``JSONLStorage._load`` replays
+    records into, so ``data`` must be a record that it accepted.
+
+    Args:
+        data: The record.
+        record_type: What :func:`~dogcat.models.classify_record` returned for it. Passed
+            in because that function logs a warning for each unknown record.
+    """
+    if record_type in ("event", "unknown"):
+        return None
+    if record_type == "dependency":
+        return (record_type, data["issue_id"], data["depends_on_id"], data["type"])
+    if record_type == "link":
+        link_type = data.get("link_type", "relates_to")
+        return (record_type, data["from_id"], data["to_id"], link_type)
+    namespace, issue_id = _migrate_namespace(data)
+    return ("issue", f"{namespace}-{issue_id}")
 
 
 def parse_link_record(data: dict[str, Any], link_map: LinkMap) -> None:

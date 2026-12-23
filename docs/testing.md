@@ -54,6 +54,10 @@ The timing budgets in `tests/test_merge_scale.py` are no-ops unless `DCAT_RUN_PE
 runner speed varies several-fold. Run them with `just test-perf` when touching `merge_driver.py`;
 CI never does, so a green pipeline does not rule out a perf regression.
 
+`tests/test_command_costs.py` does run in CI: it counts the store loads, issue objects, fsyncs and git
+processes of common commands. For timings, `just benchmark` measures generated stores, and
+`just benchmark --store PATH` a copy of a real one.
+
 ## TUI tests
 
 TUI tests drive the real Textual app rather than mocking it:
