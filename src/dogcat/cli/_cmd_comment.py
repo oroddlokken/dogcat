@@ -75,7 +75,7 @@ def register(app: typer.Typer) -> None:
                 from dogcat.idgen import next_comment_id
 
                 new_comment_id = next_comment_id(
-                    issue_id, (c.id for c in issue.comments)
+                    issue.full_id, (c.id for c in issue.comments)
                 )
 
                 new_comment = Comment(

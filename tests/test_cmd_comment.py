@@ -51,6 +51,25 @@ class TestCLIComments:
         assert result.exit_code == 0
         assert "Added comment" in result.stdout
 
+    def test_comment_add_with_short_id_uses_full_id(self, tmp_path: Path) -> None:
+        """A shortened issue ID gives the same comment ID prefix (dogcat-6dov)."""
+        dogcats_dir = tmp_path / ".dogcats"
+        store_args = ["--dogcats-dir", str(dogcats_dir)]
+        runner.invoke(app, ["init", *store_args])
+        created = runner.invoke(app, ["create", "Test issue", "--json", *store_args])
+        issue = json.loads(created.stdout)
+        full_id = f"{issue['namespace']}-{issue['id']}"
+
+        for typed_id in (full_id, issue["id"]):
+            result = runner.invoke(
+                app, ["comment", typed_id, "add", "-t", "text", *store_args]
+            )
+            assert result.exit_code == 0
+
+        listed = runner.invoke(app, ["comment", full_id, "list", "--json", *store_args])
+        ids = [c["id"] for c in json.loads(listed.stdout)]
+        assert ids == [f"{full_id}-c1", f"{full_id}-c2"]
+
     def test_comment_add_accepts_m_flag(self, tmp_path: Path) -> None:
         """`-m` works as an alias for --text on comment add.
 

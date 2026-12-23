@@ -17,6 +17,7 @@
 ### Fixed
 
 - **Commands that take an issue ID no longer print a traceback in a folder without a store.** `dcat show`, `close`, `reopen`, `delete` and `stage` now print the same one-line error as `dcat list` (closes dogcat-1vy9).
+- **`dcat comment <id> add` uses the full issue ID in the new comment's ID.** A shortened issue ID gave comments on one issue different prefixes. Existing comment IDs are unchanged (closes dogcat-6dov).
 
 ### Development
 
