@@ -7,6 +7,7 @@ real store into this file.
 from __future__ import annotations
 
 import json
+import socket
 import threading
 from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
@@ -172,14 +173,19 @@ def _cellar(folder: Path) -> Path:
 def running(stores: Stores) -> Generator[str]:
     """Serve the stores on a free port, and give the address."""
     app = create_app(stores, trusted_hosts=trusted_hosts("127.0.0.1"))
-    server = make_server("127.0.0.1", 0, app, threaded=True)
+    # http.server asks DNS for the name of an address that it binds itself, and that can
+    # take longer than the timeout of a test.
+    sock = socket.create_server(("127.0.0.1", 0))
+    port = sock.getsockname()[1]
+    server = make_server("127.0.0.1", port, app, threaded=True, fd=sock.fileno())
     thread = threading.Thread(
         target=server.serve_forever, kwargs={"poll_interval": 0.02}, daemon=True
     )
     thread.start()
     try:
-        yield f"http://127.0.0.1:{server.server_port}"
+        yield f"http://127.0.0.1:{port}"
     finally:
         server.shutdown()
         thread.join()
         server.server_close()
+        sock.close()
