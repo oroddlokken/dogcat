@@ -11,7 +11,7 @@ import typer
 import dogcat.git as git_helpers
 
 from ._completions import complete_issue_ids
-from ._helpers import get_storage, with_ns_shim
+from ._helpers import get_storage_or_exit, with_ns_shim
 from ._json_state import echo_error, is_json, set_json
 from ._list_options import DogcatsDirOpt, JsonOpt
 
@@ -45,7 +45,7 @@ def register(app: typer.Typer) -> None:
         from dogcat.stage import plan_stage
 
         set_json(json_output)
-        storage = get_storage(dogcats_dir)
+        storage = get_storage_or_exit(dogcats_dir)
 
         resolved: list[str] = []
         for issue_id in issue_ids:

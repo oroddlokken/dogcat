@@ -911,3 +911,23 @@ class TestShowSharedWork:
         assert len(payloads[0]["history"]) == len(payloads[1]["history"]) + 1
         timestamps = [e["timestamp"] for e in payloads[0]["history"]]
         assert timestamps == sorted(timestamps)
+
+
+class TestMissingStore:
+    """Commands that take an issue ID print one error line without a store."""
+
+    @pytest.mark.parametrize(
+        "command", ["show", "close", "reopen", "delete", "remove", "stage"]
+    )
+    def test_same_error_as_list(self, tmp_path: Path, command: str) -> None:
+        """The error is the one ``dcat list`` prints, not a traceback (dogcat-1vy9)."""
+        store_args = ["--dogcats-dir", str(tmp_path / "missing")]
+        expected = runner.invoke(app, ["list", *store_args])
+        assert "does not exist" in expected.stderr
+
+        result = runner.invoke(app, [command, "abc-1234", *store_args])
+
+        assert result.exit_code == 1
+        assert isinstance(result.exception, SystemExit)
+        assert result.stderr == expected.stderr
+        assert result.stdout == ""

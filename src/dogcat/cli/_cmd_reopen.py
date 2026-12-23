@@ -12,7 +12,7 @@ from ._completions import complete_closed_issue_ids
 from ._helpers import (
     apply_to_each_in_batch,
     get_default_operator,
-    get_storage,
+    get_storage_or_exit,
     with_ns_shim,
 )
 from ._json_state import is_json, set_json
@@ -50,7 +50,7 @@ def register(app: typer.Typer) -> None:
     ) -> None:
         """Reopen one or more closed issues."""
         set_json(json_output)
-        storage = get_storage(dogcats_dir)
+        storage = get_storage_or_exit(dogcats_dir)
         final_reopened_by = (
             reopened_by if reopened_by is not None else get_default_operator()
         )

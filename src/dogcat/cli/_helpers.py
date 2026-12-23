@@ -462,6 +462,21 @@ def get_storage(
     return JSONLStorage(f"{dogcats_dir}/issues.jsonl", create_dir=create_dir)
 
 
+def get_storage_or_exit(dogcats_dir: str = ".dogcats") -> JSONLStorage:
+    """Return the storage, or print a one-line error and exit 1.
+
+    For commands that open the store outside a ``try`` block, where a missing store
+    would otherwise print a traceback.
+    """
+    from ._json_state import echo_error
+
+    try:
+        return get_storage(dogcats_dir)
+    except (ValueError, OSError) as e:
+        echo_error(str(e))
+        raise typer.Exit(1) from e
+
+
 def check_agent_manual_exclusive(*, agent_only: bool, manual_only: bool) -> None:
     """Reject --agent-only combined with --manual."""
     if agent_only and manual_only:

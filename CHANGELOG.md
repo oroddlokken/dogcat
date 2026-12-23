@@ -14,6 +14,10 @@
 - **`dcat dep` rejects the types `related` and `parent-child` for new dependencies.** They blocked the issue like `blocks` does, which neither the names nor the help said. The error names the command to use: `dcat link` or `dcat update --parent`. Existing dependencies of these types still load and still block (closes dogcat-2924).
 - **`dcat link` rejects the types `blocks` and `depends_on` for new links.** Such a link never blocked anything. The error names the `dcat update --depends-on` command to use. Existing links of these types still load (closes dogcat-5xir).
 
+### Fixed
+
+- **Commands that take an issue ID no longer print a traceback in a folder without a store.** `dcat show`, `close`, `reopen`, `delete` and `stage` now print the same one-line error as `dcat list` (closes dogcat-1vy9).
+
 ### Development
 
 - **The JavaScript of `dcat web` is linted and type checked, and its pages are tested in a browser.** `just lint` and `just fmt` need `pnpm install` once in a fresh clone, and CI installs Chromium for the browser tests. `just web` runs the page from the checkout and restarts it when the code changes (closes dogcat-1ukv, dogcat-4kz9, dogcat-m7jp).

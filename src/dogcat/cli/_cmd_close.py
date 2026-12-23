@@ -14,7 +14,7 @@ from ._completions import complete_issue_ids
 from ._helpers import (
     apply_to_each_in_batch,
     get_default_operator,
-    get_storage,
+    get_storage_or_exit,
     with_ns_shim,
 )
 from ._json_state import is_json, set_json
@@ -72,7 +72,7 @@ def register(app: typer.Typer) -> None:
     ) -> None:
         """Close one or more issues."""
         set_json(json_output)
-        storage = get_storage(dogcats_dir)
+        storage = get_storage_or_exit(dogcats_dir)
         final_closed_by = closed_by if closed_by is not None else get_default_operator()
         parent_ids: set[str] = set()
 
@@ -125,7 +125,7 @@ def register(app: typer.Typer) -> None:
         be hidden from normal lists but can still be viewed with --all flag.
         """
         set_json(json_output)
-        storage = get_storage(dogcats_dir)
+        storage = get_storage_or_exit(dogcats_dir)
         final_deleted_by = (
             deleted_by if deleted_by is not None else get_default_operator()
         )

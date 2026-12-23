@@ -35,6 +35,7 @@ from ._formatting import (
 from ._helpers import (
     _make_alias,
     get_storage,
+    get_storage_or_exit,
     resolve_limit,
     with_ns_shim,
 )
@@ -855,7 +856,7 @@ def register(app: typer.Typer) -> None:
         shows it. In JSON mode the events are under a `history` key.
         """
         set_json(json_output)
-        storage = get_storage(dogcats_dir)
+        storage = get_storage_or_exit(dogcats_dir)
         blocked_map = _BlockedMapCache(storage)
         events_by_issue = _read_events_by_issue(storage) if include_history else {}
 
