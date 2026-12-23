@@ -152,11 +152,13 @@ class TestGoTo:
         page.keyboard.press(key)
         rows = page.locator(".goto li")
         expect(rows.first).to_have_text("Boardpage")
-        page.keyboard.type("press")
+        field = page.get_by_role("combobox")
+        expect(field).to_be_focused()
+        # One change, so one answer. A later one would select the first row again.
+        field.fill("press")
         expect(rows).to_have_count(2)
         page.keyboard.press("ArrowDown")
         expect(rows.nth(1)).to_have_attribute("aria-selected", "true")
-        field = page.get_by_role("combobox")
         expect(field).to_have_attribute("aria-activedescendant", "go1")
         page.keyboard.press("ArrowDown")
         expect(rows.nth(0)).to_have_attribute("aria-selected", "true")
@@ -168,7 +170,7 @@ class TestGoTo:
         """The button is below the repos."""
         page.goto(several_repos + _ORCHARD)
         page.locator(".keygo").click()
-        page.keyboard.type("lighthouse")
+        page.get_by_role("combobox").fill("lighthouse")
         page.locator(".goto li", has_text="3 open").click()
         expect(page).to_have_url(re.compile("/r/lighthouse$"))
 
