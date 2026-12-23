@@ -107,6 +107,7 @@ _COMMAND_MODULES: tuple[str, ...] = (
     "_cmd_update",
     "_cmd_web",
     "_cmd_workflow",
+    "_cmd_wrapped",
 )
 
 

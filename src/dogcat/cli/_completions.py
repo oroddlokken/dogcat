@@ -260,7 +260,7 @@ def complete_dates(incomplete: str) -> list[tuple[str, str]]:
 
 def complete_config_values(
     ctx: Any,
-    args: list[str],  # noqa: ARG001
+    args: list[str],
     incomplete: str,
 ) -> list[tuple[str, str]]:
     """Complete config values based on the key being set."""
@@ -293,6 +293,9 @@ def complete_config_values(
             ]
         except Exception:
             return []
+
+    if key == "my_identities":
+        return complete_owners(ctx, args, incomplete)
 
     # For keys with documented values, show them from _KNOWN_KEYS
     info = _KNOWN_KEYS.get(key, {})

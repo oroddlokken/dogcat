@@ -275,6 +275,17 @@ def get_default_operator() -> str:
     return getpass.getuser()
 
 
+def my_identities() -> frozenset[str]:
+    """Return every name that the current user's changes are recorded under.
+
+    This is ``my_identities`` from the global config and the current
+    :func:`get_default_operator`, so the config key is optional.
+    """
+    from dogcat.global_config import load_global_config
+
+    return frozenset({*load_global_config().my_identities, get_default_operator()})
+
+
 def is_gitignored(path: str) -> bool:
     """Check if a path is covered by .gitignore.
 

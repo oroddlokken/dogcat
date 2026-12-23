@@ -145,7 +145,13 @@ Settings in the repo's `config.local.toml` (namespace, visible_namespaces) alway
 
 When dcat uses the global default store (no local `.dogcats/`, no `.dogcatrc`), the namespace is the slug of the git repo-root directory name when the cwd is inside a repo (so `myrepo/src/` yields `myrepo`, never `src`), or the slug of the cwd folder name when outside any repo — falling back to the shared store's `config.toml` namespace when that name isn't sluggable. Repos that reach the same store through a `.dogcatrc` — or the store's own home directory — do *not* count as using the global default store: they use the normal config chain above. dcat prints a one-time notice on stderr whenever the global default store is used, so a command that writes to the shared store this way always names that store.
 
-The global config accepts `default_storage`, `visible_namespaces`, and the global-only `pre_write_hook`. See [write hooks](write-hooks.md) for its security and scope. `dcat config set --global` rejects other keys.
+The global config accepts `visible_namespaces` and the global-only `default_storage`, `my_identities` and `pre_write_hook`. See [write hooks](write-hooks.md) for the security and scope of `pre_write_hook`. `dcat config set --global` rejects other keys.
+
+`my_identities` is a list of your other git emails and usernames. dcat records each change under the git `user.email` of that moment, or the machine username, so one person can appear under several names. The current one always counts as you and need not be listed:
+
+```bash
+dcat config set --global my_identities me@work.example,me@home.example,me
+```
 
 ## Environment overrides
 

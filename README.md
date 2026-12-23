@@ -125,6 +125,9 @@ You can run `diff <(dcat prime) <(dcat prime --opinionated)` to see the differen
 | **Web** | |
 | `dcat web` | Show the issues in a read-only web page, until Ctrl+C |
 | `dcat web --depth 2` | Show every repo in this folder and up to 2 levels below it |
+| **Recap** | |
+| `dcat wrapped` | Show a recap of your last 12 months of issues, in this repo or in every repo up to 3 levels below this folder |
+| `dcat wrapped --everyone --hide-repos` | Count the issues of all people, and hide the repo names for a screenshot |
 | **Git & maintenance** | |
 | `dcat git setup` | Install the JSONL merge driver for git |
 | `dcat git check` | Check that the merge driver is installed in this clone |

@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Added
+
+- **`dcat wrapped` shows a recap of your last 12 months of issues.** It covers every repo up to three levels below the current folder, or the current repo, archived issues included. `--everyone` and `--by` choose whose issues count, `--year`, `--from` and `--to` choose the days, and `--hide-repos` leaves out repo names for screenshots. List your other git emails and usernames in the new global config key `my_identities` (closes dogcat-21j2).
+
 ## 0.16.1 (2026-12-23)
 
 ### Added

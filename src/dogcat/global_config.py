@@ -31,7 +31,7 @@ _logger = logging.getLogger(__name__)
 
 # Keys the runtime actually reads from the global config file.
 GLOBAL_CONFIG_KEYS: frozenset[str] = frozenset(
-    {"default_storage", "visible_namespaces", "pre_write_hook"}
+    {"default_storage", "visible_namespaces", "my_identities", "pre_write_hook"}
 )
 
 
@@ -41,6 +41,9 @@ class GlobalConfig:
 
     default_storage: Path | None = None
     visible_namespaces: list[str] = field(default_factory=list[str])
+    # Every email and username the user has been recorded under. The current one need
+    # not be listed; see dogcat.cli._helpers.my_identities.
+    my_identities: list[str] = field(default_factory=list[str])
     # Shell command that validates records before they are written; see
     # dogcat.write_hook. Empty means no hook.
     pre_write_hook: str | None = None
@@ -122,12 +125,20 @@ def load_global_config() -> GlobalConfig:
         else []
     )
 
+    identities_raw: object = data.get("my_identities")
+    identities: list[str] = (
+        [v.strip() for v in identities_raw if isinstance(v, str) and v.strip()]  # type: ignore[reportUnknownVariableType]
+        if isinstance(identities_raw, list)
+        else []
+    )
+
     hook_raw = data.get("pre_write_hook")
     hook = hook_raw.strip() if isinstance(hook_raw, str) else None
 
     return GlobalConfig(
         default_storage=storage,
         visible_namespaces=visible,
+        my_identities=identities,
         pre_write_hook=hook or None,
     )
 

@@ -925,6 +925,14 @@ def register(app: typer.Typer) -> None:
 
     dcat web
 
+  Show a recap of your last 12 months of issues, in this repo or in
+  every repo up to 3 levels below the current folder:
+
+    dcat wrapped
+    dcat wrapped --everyone               # all people
+    dcat wrapped --by ann --by bob        # two people combined
+    dcat wrapped --hide-repos             # no repo names, for screenshots
+
 ── Dependencies & Hierarchy ────────────────────────────────────────────────
 
   Issues can have parent-child relationships for organization:

@@ -34,7 +34,12 @@ _BOOL_KEYS = frozenset({"git_tracking", "disable_legend_colors"})
 
 # Keys whose values are stored as arrays (list[str])
 _ARRAY_KEYS = frozenset(
-    {"visible_namespaces", "hidden_namespaces", "pinned_namespaces"}
+    {
+        "visible_namespaces",
+        "hidden_namespaces",
+        "pinned_namespaces",
+        "my_identities",
+    }
 )
 
 # All known config keys: type, description, default, and allowed values.
@@ -100,6 +105,17 @@ _KNOWN_KEYS: dict[str, dict[str, Any]] = {
             "Path to the .dogcats directory of the global default store (global only)"
         ),
         "default": "(unset)",
+        "global_only": True,
+    },
+    "my_identities": {
+        "type": "list[str]",
+        "description": (
+            "Your other git emails and usernames, counted as you together "
+            "with the current one (global only)"
+        ),
+        "default": "[]",
+        "unset_value": [],
+        "values": "comma-separated list of emails and usernames",
         "global_only": True,
     },
     "pre_write_hook": {
