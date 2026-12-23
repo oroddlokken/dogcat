@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## 0.16.0 (2026-12-23)
+
 ### Added
 
 - **`dcat web` shows the issues of one repo, or of every repo below a folder, in a read-only web page.** It has a board, lists and search, and changes appear while the page is open. Choose the repos with `--depth` or a `dogcatweb.toml`. This is a new page, not the `dcat web` that was removed in 0.15.0, and it adds flask, waitress and markdown-it-py to the packages that dogcat installs (dogcat-6cu1).
