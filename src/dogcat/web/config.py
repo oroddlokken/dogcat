@@ -19,12 +19,16 @@ else:
     import tomli as tomllib
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Callable, Sequence
 
     from dogcat.find_stores import FoundStore
 
 WEB_CONFIG_FILENAME = "dogcatweb.toml"
 DEFAULT_FOLDER_DEPTH = 2
+EXCLUDE_NEEDS_DEPTH = (
+    f"--exclude needs --depth. For the folders of a {WEB_CONFIG_FILENAME}, "
+    "use the exclude key in the file."
+)
 _KEYS = ("host", "port", "folder")
 _FOLDER_KEYS = ("path", "depth", "exclude", "name", "email")
 
@@ -196,8 +200,12 @@ def read_address(depth: int | None) -> tuple[str | None, int | None]:
     return config.host, config.port
 
 
-def choose(depth: int | None, warn: Callable[[str], None]) -> Choice:
+def choose(
+    depth: int | None, warn: Callable[[str], None], exclude: Sequence[str] = ()
+) -> Choice:
     """Return the repos for ``--depth``, or for the file, or the current repo.
+
+    ``exclude`` has the patterns of ``--exclude``, and is only used with ``depth``.
 
     Raises:
         ConfigError: When the file is not valid, or when there are no repos.
@@ -216,7 +224,7 @@ def choose(depth: int | None, warn: Callable[[str], None]) -> Choice:
             single=True,
         )
     if depth is not None:
-        config = WebConfig(folders=(Folder(here, depth),))
+        config = WebConfig(folders=(Folder(here, depth, tuple(exclude)),))
         scope, missing = short_path(here), f"in {short_path(here)}, depth {depth}."
     elif path:
         config, scope = load_config(path), short_path(path)

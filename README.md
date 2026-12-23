@@ -149,7 +149,7 @@ It runs until Ctrl+C. There are three ways to choose the repos:
 
 1. **One repo:** run `dcat web` in the repo, or in a folder inside it.
 
-2. **A folder of repos:** `dcat web --depth 2` shows every repo in the current folder and up to 2 levels below it.
+2. **A folder of repos:** `dcat web --depth 2` shows every repo in the current folder and up to 2 levels below it. Add `--exclude archive` to leave out a folder; it can be repeated.
 
 3. **A file:** `dcat web` reads `dogcatweb.toml` from the current folder. Without one there, and outside a repo, it reads `~/.config/dogcat/dogcatweb.toml`:
 

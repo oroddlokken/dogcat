@@ -38,7 +38,7 @@ from dogcat.web.address import (
     resolve_address,
     trusted_hosts,
 )
-from dogcat.web.config import ConfigError, read_address
+from dogcat.web.config import EXCLUDE_NEEDS_DEPTH, ConfigError, read_address
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
@@ -292,6 +292,7 @@ def reload(
     port: int | None,
     depth: int | None = None,
     allowed: Sequence[str] = (),
+    exclude: Sequence[str] = (),
 ) -> int:
     """Run ``dcat web`` with these options in a child that restarts on changes."""
     try:
@@ -308,6 +309,8 @@ def reload(
     command = [sys.executable, "-m", "dogcat.web.reloader", "--child"]
     command += ["--host", host, "--port", str(port)]
     command += ["--depth", str(depth)] if depth is not None else []
+    # With "=", a pattern that starts with a hyphen is not read as an option.
+    command += [f"--exclude={pattern}" for pattern in exclude]
     for name in allowed:
         command += ["--allow-host", name]
     with sock:
@@ -342,6 +345,7 @@ def main() -> None:
     parser.add_argument("--host")
     parser.add_argument("--port", type=int)
     parser.add_argument("--depth", type=int)
+    parser.add_argument("--exclude", action="append", default=[])
     parser.add_argument("--allow-host", action="append", default=[])
     parser.add_argument("--reload", action="store_true", help=argparse.SUPPRESS)
     # The parent and the child both run in this folder, so the child does not get it.
@@ -349,13 +353,19 @@ def main() -> None:
     chosen = parser.parse_args(arguments)
     if chosen.depth is not None and chosen.depth < 0:
         parser.error("--depth is not 0 or more")
+    if chosen.exclude and chosen.depth is None:
+        parser.error(EXCLUDE_NEEDS_DEPTH)
     if chosen.repo is not None:
         try:
             os.chdir(chosen.repo.expanduser())
         except OSError as exc:
             print(f"Error: -C {chosen.repo}: {exc.strerror}", file=sys.stderr)
             sys.exit(1)
-    sys.exit(reload(chosen.host, chosen.port, chosen.depth, chosen.allow_host))
+    sys.exit(
+        reload(
+            chosen.host, chosen.port, chosen.depth, chosen.allow_host, chosen.exclude
+        )
+    )
 
 
 if __name__ == "__main__":

@@ -320,6 +320,14 @@ path = "missing"
         choice = choose(1, print)
         assert (_names(choice), choice.single) == (["api"], False)
 
+    def test_exclude_option(self, base: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+        """Each pattern of --exclude leaves out the folders that match it."""
+        monkeypatch.chdir(base)
+        assert sorted(_names(choose(2, print))) == ["api", "deploy"]
+        assert _names(choose(2, print, ["tools/*"])) == ["api"]
+        with pytest.raises(ConfigError, match="No dogcat repos"):
+            choose(2, print, ["tools/*", "api"])
+
     def test_precedence(self, monkeypatch: pytest.MonkeyPatch) -> None:
         """Flag, variable, file, default."""
         monkeypatch.delenv("DCAT_WEB_HOST", raising=False)

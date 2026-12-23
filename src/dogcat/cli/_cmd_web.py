@@ -30,6 +30,15 @@ def register(app: typer.Typer) -> None:
             min=0,
             help="Show every repo in this folder and up to this many levels below it.",
         ),
+        exclude: Annotated[
+            list[str] | None,
+            typer.Option(
+                "--exclude",
+                metavar="PATTERN",
+                help="With --depth, leave out the folders whose path below this one "
+                "matches, such as archive or 'forks/*'. Can be repeated.",
+            ),
+        ] = None,
         allow_host: Annotated[
             list[str] | None,
             typer.Option(
@@ -56,10 +65,15 @@ def register(app: typer.Typer) -> None:
             resolve_address,
             trusted_hosts,
         )
-        from dogcat.web.config import ConfigError, choose
+        from dogcat.web.config import EXCLUDE_NEEDS_DEPTH, ConfigError, choose
 
+        if exclude and depth is None:
+            echo_error(EXCLUDE_NEEDS_DEPTH)
+            raise typer.Exit(1)
         if reload:
-            raise typer.Exit(reloader.reload(host, port, depth, allow_host or ()))
+            raise typer.Exit(
+                reloader.reload(host, port, depth, allow_host or (), exclude or ())
+            )
 
         def warn(text: str) -> None:
             if not os.environ.get(reloader.RESTART_VARIABLE):
@@ -70,7 +84,7 @@ def register(app: typer.Typer) -> None:
         from dogcat.web.stores import Stores
 
         try:
-            choice = choose(depth, warn)
+            choice = choose(depth, warn, exclude or ())
             file = choice.config
             host, port = resolve_address(host, port, file.host, file.port)
             inherited = reloader.inherited_socket()

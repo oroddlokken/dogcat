@@ -129,6 +129,26 @@ class TestCommand:
         """The error suggests --depth."""
         assert "dcat web --depth 2" in _fails(tmp_path)
 
+    @pytest.mark.parametrize("extra", [(), ("--reload",)])
+    def test_exclude_without_depth(self, repo: Path, extra: tuple[str, ...]) -> None:
+        """--exclude is never ignored without a message."""
+        assert "--exclude needs --depth" in _fails(repo, "--exclude", "x", *extra)
+
+    @pytest.mark.parametrize("extra", [(), ("--reload",)])
+    def test_exclude(self, repo: Path, extra: tuple[str, ...]) -> None:
+        """An excluded repo is not shown, also in the child process of --reload."""
+        for name in ("blog", "-old"):
+            _init_with_namespace(repo.parent / name / ".dogcats", "other")
+            _create_issue(repo.parent / name / ".dogcats", f"Issue of {name}")
+        options = ("--port", "0", "--depth", "1", "--exclude", "blog", "--exclude=-old")
+        with _running(repo.parent, *options, *extra) as (address, process):
+            with urllib.request.urlopen(address, timeout=20) as answer:  # noqa: S310
+                page = answer.read()
+            process.terminate()
+            process.wait(timeout=10)
+        assert b"apples" in page
+        assert b"Issue of" not in page
+
 
 class TestAddress:
     """Which address is used."""

@@ -13,6 +13,7 @@ Run `dcat web` in a repo and open the address that it prints. It runs until Ctrl
 | `--host` | `DCAT_WEB_HOST` | `host` | `127.0.0.1` | The address to listen on. |
 | `--port` | `DCAT_WEB_PORT` | `port` | `48042` | The port to listen on. 0 chooses a free one. |
 | `--depth` | | `depth` in `[[folder]]` | | Show every repo in the current folder and up to this many levels below it. |
+| `--exclude` | | `exclude` in `[[folder]]` | | With `--depth`, leave out the folders that match this pattern. Can be repeated. |
 | `--allow-host` | | | | Also answer requests for this host name. Can be repeated. |
 | `--reload` | | | | For development, see below. `--help` does not list it. |
 
@@ -86,6 +87,7 @@ email = "me@work.example"
 - `depth` is how many levels below `path` to search, 2 when left out and 0 for only `path` itself.
 - `exclude` has patterns for the path relative to `path`, so `archive` is only the folder directly
   below it and `*/archive` is one further down. An excluded folder is not searched.
+  `--exclude` has the same patterns, relative to the current folder. It is an error without `--depth`.
 - `name` is for a `path` that is a repo. Two repos with the same `name` give a warning, and each also
   gets the end of its path, for example `billing (work/api)`.
 - `email` is who you are in the repos of that folder: the name that Latest leaves out. Without it, each
