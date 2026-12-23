@@ -91,7 +91,7 @@ pnpm install --frozen-lockfile        # axe-core, for the accessibility checks
 ```
 
 Without them the tests are skipped, with the command to run. When the variable `CI` is set they fail
-instead, so CI never skips them.
+instead, so CI never skips them. CI runs them on one Python version, and deselects them on the other.
 
 ```bash
 uv run pytest tests/test_web_browser.py::test_escape_or_a_click_closes_the_menu
