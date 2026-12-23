@@ -24,6 +24,9 @@ class @CLASS@ < Formula
     system(*pip, *Dir["dogcat-*.whl"])
     bin.install_symlink libexec/"bin/dcat", libexec/"bin/dogcat"
     generate_completions_from_executable(bin/"dcat", shell_parameter_format: :typer)
+    # On the first Tab press zsh loads this file, and Typer's version only registers
+    # the completion function. The added line also calls it.
+    (zsh_completion/"_dcat").append_lines '_dcat_completion "$@"'
   end
 
   test do

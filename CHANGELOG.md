@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- **With the Homebrew package, the first Tab press for `dcat` in a new zsh session completes.** It did nothing before, and only later presses worked (closes dogcat-m3z6).
+
 ## 0.15.1 (2026-12-23)
 
 ### Changed
