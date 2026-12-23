@@ -52,6 +52,14 @@ module-level flag that `is_json()` and the formatters read.
 When you rename or remove a command or option, follow [hidden-aliases.md](hidden-aliases.md): the old
 name usually stays as a hidden alias, and that file lists all of them.
 
+## Deferred imports
+
+`import dogcat.cli` must not import `textual`, or a web framework if one is added. Keep every import of
+such a package inside the function that needs it; `src/dogcat/cli/_cmd_tui.py` shows the pattern.
+`textual.app` alone costs about as much as the whole CLI import, so moving one import to module scope
+roughly doubles the startup time of every `dcat` command. Ruff cannot catch this: `PLC0415` is disabled
+globally, and no test asserts it.
+
 ## Tab completions
 
 Every CLI option whose values come from a fixed set — status, type, priority, owner, namespace,

@@ -152,10 +152,7 @@ Run `just test-changed` during development for fast feedback and `just test-all`
 Run `just lint` to check, `just fmt` to fix formatting, and `just lint-all` (adds pyright) before
 committing — CI runs the same recipe, so a lint failure there reproduces locally.
 
-`just lint` covers Python. It also runs the Jinja, JavaScript and CSS linters when `src/dogcat/web`
-contains such files, which it does not today; three of those need `pnpm install --frozen-lockfile`
-once per checkout (see `docs/web-ui.md`).
-Use uv for Python dependencies and pnpm for the node ones — pip and npm are not used here.
+Use uv for dependencies; pip is not used here.
 
 Write tests for new features and for changed functionality. `docs/testing.md` covers the isolation
 fixtures, how to run a single test, where local commands diverge from CI, and the TUI test pattern.
@@ -167,11 +164,10 @@ split matters — see `docs/cli-conventions.md` before adding a status, config k
 
 Read the matching file before working in that area, and update it in the same change:
 
-- `docs/cli-conventions.md` — adding a command, tab completions, where constants are defined
+- `docs/cli-conventions.md` — adding a command, deferred imports, tab completions, where constants are defined
 - `docs/hidden-aliases.md` — old names kept for compatibility, shortcuts, how to add or remove an alias
 - `docs/testing.md` — test isolation, single tests, CI parity, TUI tests
 - `docs/releasing.md` — `just release-prep`, PyPI, the Homebrew formula
-- `docs/web-ui.md` — deferred imports, the node toolchain
 - `docs/merge-coverage.md` — the claim-to-test matrix for `src/dogcat/merge_driver.py`
 - `docs/sharing-a-database.md` — store resolution, namespaces, environment overrides
 - `docs/id-collisions.md` — the math behind `ID_LENGTH_THRESHOLDS`, read before re-tuning one

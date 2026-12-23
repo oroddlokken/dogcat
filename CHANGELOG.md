@@ -6,9 +6,17 @@
 
 - **The Homebrew formulas no longer install fastapi, uvicorn, jinja2 and python-multipart.** dcat has not used them since `dcat web` was removed in 0.15.0. An install made before this change keeps them until its next upgrade or reinstall (closes dogcat-2jh3).
 
+### Removed
+
+- **The `web` extra is gone.** Nothing in dogcat has used fastapi, uvicorn or jinja2 since `dcat web` was removed in 0.15.0. `pip install dogcat[web]` still installs dogcat, and pip warns that the extra does not exist (closes dogcat-5mar).
+
 ### Fixed
 
 - **`dcat close` no longer suggests closing an epic that is already closed.** Closing the last open child of a closed or deleted parent printed "Close the epic with: dcat close <id>" (closes dogcat-4k3g).
+
+### Development
+
+- **The node toolchain, djlint and httpx are gone.** oxlint, oxfmt, stylelint and djlint had no files left to check. `just lint-web` and `just fmt-web` are removed, and CI and the publish workflow no longer install pnpm (closes dogcat-5mar).
 
 ## 0.15.0 (2026-12-23)
 

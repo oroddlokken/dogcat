@@ -51,17 +51,8 @@ include = [
   "/LICENSE",
 ]
 
-[project.optional-dependencies]
-web = [
-    "fastapi>=0.115.0",
-    "uvicorn>=0.30.0",
-    "jinja2>=3.1.0",
-]
-
 [dependency-groups]
 dev = [
-    "dogcat[web]",
-    "httpx>=0.28.1",
     "pytest>=9.2.0",
     "pytest-asyncio>=1.5.0",
     "pytest-cov>=7.1.0",
@@ -71,7 +62,6 @@ dev = [
     "vulture>=2.16",
     "pytest-timeout>=2.4.0",
     "pytest-testmon>=2.2.0",
-    "djlint>=1.46.4",
     "hypothesis>=6.168.5",
 ]
 
@@ -210,13 +200,6 @@ reportUnusedFunction = "none"   # Vulture handles this
 deprecateTypingAliases = true
 # basedpyright rules:
 reportUnreachable = true
-
-[tool.djlint]
-ignore = "H023,H030,H031,J018"
-profile = "jinja"
-blank_line_after_tag = "load,extends,include"
-blank_line_before_tag = "load,extends,include"
-max_blank_lines = 1
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

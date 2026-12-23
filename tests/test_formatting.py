@@ -1,8 +1,8 @@
 """Tests for display and formatting functions."""
 
+import re
 from datetime import datetime, timezone
 
-import click
 import pytest
 
 from dogcat.cli._formatting import (
@@ -16,6 +16,11 @@ from dogcat.cli._formatting import (
 )
 from dogcat.event_log import EventRecord
 from dogcat.models import Comment, Issue, Status, sanitize_for_terminal
+
+
+def _unstyle(text: str) -> str:
+    """Remove the ANSI color codes from rendered text."""
+    return re.sub(r"\x1b\[[0-9;]*m", "", text)
 
 
 @pytest.fixture(autouse=True)
@@ -42,13 +47,13 @@ class TestCreatedDate:
 
     def test_brief_ends_with_created_date(self) -> None:
         """An open issue's line ends with its created date, printed once."""
-        out = click.unstyle(format_issue_brief(self._issue()))
+        out = _unstyle(format_issue_brief(self._issue()))
         assert out.endswith(" [2026-03-04 05:06]")
         assert out.count("2026-03-04") == 1
 
     def test_brief_closed_has_only_closed_date(self) -> None:
         """A closed issue's line has the closed date and no created date."""
-        out = click.unstyle(format_issue_brief(self._issue(closed=True)))
+        out = _unstyle(format_issue_brief(self._issue(closed=True)))
         assert "[closed 2026-07-08 09:10]" in out
         assert "2026-03-04" not in out
 
@@ -56,14 +61,14 @@ class TestCreatedDate:
         """Parent and child lines in a tree both have the created date."""
         child = self._issue(issue_id="cd2")
         child.parent = "dc-cd1"
-        lines = click.unstyle(format_issue_tree([self._issue(), child])).splitlines()
+        lines = _unstyle(format_issue_tree([self._issue(), child])).splitlines()
         assert len(lines) == 2
         assert all(line.endswith("[2026-03-04 05:06]") for line in lines)
 
     def test_table_has_created_column(self) -> None:
         """The table has a Created column with the date in every issue row."""
         preview = self._issue(issue_id="cd2")
-        out = click.unstyle(
+        out = _unstyle(
             format_issue_table(
                 [self._issue()],
                 deferred=DeferredView(

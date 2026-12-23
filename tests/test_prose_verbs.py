@@ -35,7 +35,6 @@ EXCLUDED = (
     "tests/fixtures/*",
     # Generated.
     "*.lock",
-    "*-lock.yaml",
     # Lists the banned words.
     "tests/test_prose_verbs.py",
 )
