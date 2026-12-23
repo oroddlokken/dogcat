@@ -108,3 +108,16 @@ def test_bundle_needs_the_wheel_of_that_version() -> None:
     )
     assert result.returncode == 1
     assert WHEEL in result.stderr
+
+
+def test_token_check_fails_without_a_token() -> None:
+    """The check fails when the secret is missing, before any request."""
+    result = subprocess.run(
+        [str(SCRIPTS / "check-tap-token")],
+        env={**os.environ, "TAP_TOKEN": ""},
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.returncode == 1
+    assert "not set" in result.stderr

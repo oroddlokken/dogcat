@@ -48,6 +48,11 @@ jobs:
       - name: Check sdist
         run: uvx --from rust-just just check-sdist
 
+      - name: Check tap write access
+        env:
+          TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+        run: ./scripts/check-tap-token
+
       - name: Extract version from branch name
         id: version
         run: |

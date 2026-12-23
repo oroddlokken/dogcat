@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Fails when TAP_TOKEN cannot push to the Homebrew tap. The tap push is the last step
+# of a release, so the workflows run this before they publish anything. The repo API's
+# permissions.push is not used, because it reports the user's role and not the token's.
+
+if [[ -z "${TAP_TOKEN:-}" ]]; then
+    echo "HOMEBREW_TAP_TOKEN is not set." >&2
+    exit 1
+fi
+url="https://github.com/oroddlokken/homebrew-tap.git/info/refs?service=git-receive-pack"
+# The token is passed on stdin, because arguments are visible in the process list.
+code=$(printf 'user = "x-access-token:%s"\n' "$TAP_TOKEN" |
+    curl -s --retry 3 -o /dev/null -w '%{http_code}' -K - "$url") || true
+if [[ "$code" != "200" ]]; then
+    echo "HOMEBREW_TAP_TOKEN cannot push to oroddlokken/homebrew-tap (HTTP $code)." >&2
+    echo "Replace the token, or give it Contents read and write, then rerun." >&2
+    exit 1
+fi
+echo "Tap write access confirmed."

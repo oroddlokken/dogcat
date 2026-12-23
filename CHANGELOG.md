@@ -6,6 +6,10 @@
 
 - **With the Homebrew package, the first Tab press for `dcat` in a new zsh session completes.** It did nothing before, and only later presses worked (closes dogcat-m3z6).
 
+### Development
+
+- **The release workflows check the Homebrew tap token before they publish anything.** A token that could not push to the tap used to fail only after the GitHub release existed (closes dogcat-277c).
+
 ## 0.15.1 (2026-12-23)
 
 ### Changed

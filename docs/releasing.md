@@ -90,6 +90,12 @@ No workflow installs a formula. After you change the template, install it from a
 required because Homebrew rewrites library paths only there. `RELEASE_BASE_URL` makes
 `update-homebrew` read the bundle from a `file://` directory.
 
+## The tap token
+
+`HOMEBREW_TAP_TOKEN` is a personal access token with Contents read and write on `homebrew-tap`. Both
+workflows run `scripts/check-tap-token` before they publish anything, so a deleted or expired token
+stops the release there. Replace it with `gh secret set HOMEBREW_TAP_TOKEN` and rerun the job.
+
 ## Rerun a failed publish
 
 Use "Re-run failed jobs" on the publish run. The tag step accepts `vX.Y.Z` when it is already on the
