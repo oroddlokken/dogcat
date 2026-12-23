@@ -19,6 +19,7 @@ from textual.widgets import (
 from tui_test_helpers import wait_for_workers
 
 from dogcat.models import Issue, Status
+from dogcat.tui.confirm import ConfirmDiscardScreen
 from dogcat.tui.detail_panel import IssueDetailPanel
 from dogcat.tui.editor import IssueEditorApp
 from dogcat.tui.picker import IssuePickerApp
@@ -919,3 +920,72 @@ class TestUpdateModeStorageException:
 
         storage.update.assert_called_once()
         assert app.saved is False
+
+
+class TestQuitDuringEdit:
+    """``dcat edit`` and ``dcat new`` ask before they discard an edit (dogcat-ob2m)."""
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("create_mode", [False, True])
+    @pytest.mark.parametrize("key", ["q", "escape", "ctrl+q"])
+    @pytest.mark.parametrize("answer", ["y", "n"])
+    async def test_quit_asks_first(
+        self, create_mode: bool, key: str, answer: str
+    ) -> None:
+        """Answering y quits without saving, and n returns to the edit."""
+        storage = _make_storage()
+        app = IssueEditorApp(_make_issue(), storage, create_mode=create_mode)
+
+        async with app.run_test() as pilot:
+            await pilot.pause()
+            title = app.query_one("#title-input", Input)
+            title.value = "UNSAVED"
+            if key == "q":
+                # A focused text field inserts q, so press it from a button.
+                app.query_one("#cancel-btn", Button).focus()
+            else:
+                title.focus()
+            await pilot.pause()
+
+            await pilot.press(key)
+            await pilot.pause()
+            assert isinstance(app.screen, ConfirmDiscardScreen)
+
+            await pilot.press(answer)
+            await pilot.pause()
+            assert app._exit is (answer == "y")  # pyright: ignore[reportPrivateUsage]
+            if answer == "n":
+                assert app.query_one("#title-input", Input) is title
+                assert title.value == "UNSAVED"
+
+        assert app.result_issue is None
+        storage.update.assert_not_called()
+        storage.create.assert_not_called()
+
+    @pytest.mark.asyncio
+    async def test_q_in_a_text_field_is_typed(self) -> None:
+        """A focused text field inserts q, and no dialog opens."""
+        app = IssueEditorApp(_make_issue(title=""), _make_storage(), create_mode=True)
+
+        async with app.run_test() as pilot:
+            title = app.query_one("#title-input", Input)
+            title.focus()
+            await pilot.press("q")
+            await pilot.pause()
+            assert title.value == "q"
+            assert not isinstance(app.screen, ConfirmDiscardScreen)
+
+    @pytest.mark.asyncio
+    async def test_second_ctrl_q_does_not_open_a_second_dialog(self) -> None:
+        """Pressing ctrl+q with the dialog open leaves one dialog."""
+        app = IssueEditorApp(_make_issue(), _make_storage())
+
+        async with app.run_test() as pilot:
+            await pilot.pause()
+            await pilot.press("ctrl+q", "ctrl+q")
+            await pilot.pause()
+            dialogs = [
+                s for s in app.screen_stack if isinstance(s, ConfirmDiscardScreen)
+            ]
+            assert len(dialogs) == 1
+            assert not app._exit  # pyright: ignore[reportPrivateUsage]

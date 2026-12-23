@@ -298,11 +298,13 @@ class TestConcurrentPanelSwap:
 
 
 class TestEscapeInEditMode:
-    """Test that escape does not quit the app during inline editing."""
+    """Test that escape asks before it quits the app during inline editing."""
 
     @pytest.mark.asyncio
-    async def test_escape_blocked_during_inline_edit(self) -> None:
-        """Pressing escape while editing in split-pane mode should not quit."""
+    async def test_escape_asks_during_inline_edit(self) -> None:
+        """Pressing escape while editing in split-pane mode opens the dialog."""
+        from dogcat.tui.confirm import ConfirmDiscardScreen
+
         issue = _make_issue(id="abc1", title="Test")
         storage = _make_storage([issue])
         app = DogcatTUI(storage)
@@ -314,8 +316,9 @@ class TestEscapeInEditMode:
             app.action_edit_issue()
             await pilot.pause()
 
-            # check_action should block quit
-            assert app.check_action("quit", ()) is False
+            await pilot.press("escape")
+            await pilot.pause()
+            assert isinstance(app.screen, ConfirmDiscardScreen)
 
     @pytest.mark.asyncio
     async def test_escape_allowed_in_view_mode(self) -> None:

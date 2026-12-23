@@ -4,16 +4,17 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any, ClassVar
 
-from textual.app import App, ComposeResult
 from textual.binding import Binding
 from textual.screen import Screen
 from textual.widgets import Footer, Header
 
 from dogcat.constants import DEFAULT_NAMESPACE
+from dogcat.tui.confirm import ConfirmQuitApp
 from dogcat.tui.detail_panel import IssueDetailPanel
 from dogcat.tui.shared import SHARED_CSS
 
 if TYPE_CHECKING:
+    from textual.app import ComposeResult
     from textual.dom import DOMNode
 
     from dogcat.models import Issue
@@ -172,6 +173,10 @@ class IssueEditorScreen(Screen["Issue | None"]):
         parameters: tuple[object, ...],  # noqa: ARG002
     ) -> bool | None:
         """Conditionally enable bindings based on the panel mode."""
+        if action == "go_back":
+            # During an edit, escape and q go to the app's bindings instead, and
+            # the app asks before it discards the edit (dogcat-63l8).
+            return not self.is_editing
         panel = self._panel
         if panel is None:
             # Fallback before panel is composed
@@ -194,7 +199,7 @@ class IssueEditorScreen(Screen["Issue | None"]):
             self.app.title = f"Edit: {self._issue.full_id} - {self._issue.title}"  # type: ignore[reportUnknownMemberType]
 
 
-class IssueEditorApp(App["Issue | None"]):
+class IssueEditorApp(ConfirmQuitApp["Issue | None"]):
     """Standalone Textual app wrapper for the editor screen.
 
     Used by the ``dcat edit`` and ``dcat new`` CLI commands.  The dashboard
@@ -203,6 +208,11 @@ class IssueEditorApp(App["Issue | None"]):
 
     TITLE = "Edit Issue"
     ENABLE_COMMAND_PALETTE = False
+
+    BINDINGS: ClassVar = [
+        Binding("q", "quit", "Quit", show=False),
+        Binding("escape", "quit", "Quit", show=False),
+    ]
 
     CSS = IssueEditorScreen.CSS
 

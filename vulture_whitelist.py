@@ -26,6 +26,7 @@ on_issue_detail_panel_saved  # type: ignore[name-defined]  # noqa: B018
 on_issue_detail_panel_cancelled  # type: ignore[name-defined]  # noqa: B018
 on_issue_detail_panel_edit_mode_changed  # type: ignore[name-defined]  # noqa: B018
 action_escape  # type: ignore[name-defined]  # noqa: B018
+action_quit  # type: ignore[name-defined]  # noqa: B018
 action_refresh_from_search  # type: ignore[name-defined]  # noqa: B018
 action_focus_list  # type: ignore[name-defined]  # noqa: B018
 action_dismiss_picker  # type: ignore[name-defined]  # noqa: B018

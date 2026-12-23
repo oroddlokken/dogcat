@@ -376,6 +376,11 @@ class IssueDetailPanel(Widget, can_focus=True, can_focus_children=True):
         """Whether the panel is in read-only view mode."""
         return self._view_mode
 
+    @property
+    def is_saving(self) -> bool:
+        """Whether a save worker is running."""
+        return self._save_in_flight
+
     def _get_descendants(self, issue_id: str) -> set[str]:
         """Recursively collect all descendant IDs of an issue."""
         descendants: set[str] = set()

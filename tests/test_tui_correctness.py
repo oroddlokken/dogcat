@@ -24,6 +24,7 @@ from dogcat.constants import LOCK_FILENAME
 from dogcat.locking import LOCK_TIMEOUT_ENV_VAR
 from dogcat.models import Comment, Issue, Status
 from dogcat.storage import JSONLStorage
+from dogcat.tui.confirm import ConfirmDiscardScreen
 from dogcat.tui.dashboard import ConfirmDeleteScreen, DogcatTUI
 from dogcat.tui.detail_panel import IssueDetailPanel, ParentPickerScreen
 from dogcat.tui.editor import IssueEditorScreen
@@ -98,6 +99,14 @@ def _highlight(app: DogcatTUI, full_id: str) -> None:
 
 def _panel(app: DogcatTUI) -> IssueDetailPanel:
     return app.query_one("#detail-panel", IssueDetailPanel)
+
+
+async def _open_edit(app: DogcatTUI, pilot: Pilot[Any]) -> None:
+    """Edit the highlighted issue, inline or full screen depending on the size."""
+    await _settle(app, pilot)
+    await pilot.press("e")
+    await _settle(app, pilot)
+    assert app._is_panel_editing()  # pyright: ignore[reportPrivateUsage]
 
 
 @contextmanager
@@ -592,21 +601,110 @@ class TestUnsavedEditsAreGuarded:
         assert _other_process(storage).get(first.full_id) is not None
 
     @pytest.mark.asyncio
-    async def test_ctrl_q_blocked_in_narrow_editor(self, tmp_path: Path) -> None:
-        """Ctrl q blocked in narrow editor."""
+    @pytest.mark.parametrize("size", [SPLIT, NARROW])
+    @pytest.mark.parametrize("key", ["q", "escape", "ctrl+q"])
+    @pytest.mark.parametrize("answer", ["y", "n", "escape", "q", "enter"])
+    async def test_quit_during_edit_asks_first(
+        self, tmp_path: Path, size: tuple[int, int], key: str, answer: str
+    ) -> None:
+        """Each quit key asks; y quits, and the other answers keep the edit."""
+        storage = _store(tmp_path)
+        first = storage.create(Issue(id="aaa1", title="First"))
+
+        app = DogcatTUI(storage)
+        async with app.run_test(size=size) as pilot:
+            await _open_edit(app, pilot)
+            title = app.screen.query_one("#title-input", Input)
+            title.value = "UNSAVED"
+            if key == "q":
+                # A focused text field inserts q, so press it from a button.
+                app.screen.query_one("#cancel-btn", Button).focus()
+            await _settle(app, pilot)
+            focused = app.focused
+
+            await pilot.press(key)
+            await _settle(app, pilot)
+            assert isinstance(app.screen, ConfirmDiscardScreen)
+
+            await pilot.press(answer)
+            if answer == "y":
+                await pilot.pause()
+                assert app._exit  # pyright: ignore[reportPrivateUsage]
+            else:
+                await _settle(app, pilot)
+                assert not app._exit  # pyright: ignore[reportPrivateUsage]
+                assert app._is_panel_editing()  # pyright: ignore[reportPrivateUsage]
+                assert app.screen.query_one("#title-input", Input) is title
+                assert title.value == "UNSAVED"
+                assert app.focused is focused
+        fresh = _other_process(storage).get(first.full_id)
+        assert fresh is not None
+        assert fresh.title == "First"
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("size", [SPLIT, NARROW])
+    async def test_q_in_a_text_field_is_typed(
+        self, tmp_path: Path, size: tuple[int, int]
+    ) -> None:
+        """A focused text field inserts q, and no dialog opens."""
         storage = _store(tmp_path)
         storage.create(Issue(id="aaa1", title="First"))
 
         app = DogcatTUI(storage)
-        async with app.run_test(size=NARROW) as pilot:
+        async with app.run_test(size=size) as pilot:
+            await _open_edit(app, pilot)
+            title = app.screen.query_one("#title-input", Input)
+            title.value = ""
+            await pilot.press("q")
             await _settle(app, pilot)
-            await pilot.press("e")
+            assert title.value == "q"
+            assert not isinstance(app.screen, ConfirmDiscardScreen)
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("size", [SPLIT, NARROW])
+    async def test_second_ctrl_q_does_not_open_a_second_dialog(
+        self, tmp_path: Path, size: tuple[int, int]
+    ) -> None:
+        """Pressing ctrl+q with the dialog open leaves one dialog."""
+        storage = _store(tmp_path)
+        storage.create(Issue(id="aaa1", title="First"))
+
+        app = DogcatTUI(storage)
+        async with app.run_test(size=size) as pilot:
+            await _open_edit(app, pilot)
+            await pilot.press("ctrl+q", "ctrl+q")
             await _settle(app, pilot)
-            assert isinstance(app.screen, IssueEditorScreen)
-            await pilot.press("ctrl+q")
+            dialogs = [
+                s for s in app.screen_stack if isinstance(s, ConfirmDiscardScreen)
+            ]
+            assert len(dialogs) == 1
+            assert not app._exit  # pyright: ignore[reportPrivateUsage]
+
+    @pytest.mark.asyncio
+    async def test_quit_during_a_save_waits(self, tmp_path: Path) -> None:
+        """A running save is reported, because it can no longer be discarded."""
+        storage = _store(tmp_path)
+        first = storage.create(Issue(id="aaa1", title="First"))
+
+        app = DogcatTUI(storage)
+        async with app.run_test(size=SPLIT) as pilot:
+            await _open_edit(app, pilot)
+            app.screen.query_one("#title-input", Input).value = "Renamed"
+            lock = storage_write_lock(storage)
+            lock.acquire()
+            try:
+                await pilot.press("ctrl+s")
+                await pilot.press("ctrl+q")
+                await pilot.pause()
+                assert not isinstance(app.screen, ConfirmDiscardScreen)
+                assert not app._exit  # pyright: ignore[reportPrivateUsage]
+                assert "Save in progress" in _messages(app)
+            finally:
+                lock.release()
             await _settle(app, pilot)
-            assert app.is_running
-            assert isinstance(app.screen, IssueEditorScreen)
+        fresh = _other_process(storage).get(first.full_id)
+        assert fresh is not None
+        assert fresh.title == "Renamed"
 
     @pytest.mark.asyncio
     async def test_storage_workers_are_serialised(self, tmp_path: Path) -> None:

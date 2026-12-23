@@ -13,6 +13,7 @@
 
 - **`dcat dep` rejects the types `related` and `parent-child` for new dependencies.** They blocked the issue like `blocks` does, which neither the names nor the help said. The error names the command to use: `dcat link` or `dcat update --parent`. Existing dependencies of these types still load and still block (closes dogcat-2924).
 - **`dcat link` rejects the types `blocks` and `depends_on` for new links.** Such a link never blocked anything. The error names the `dcat update --depends-on` command to use. Existing links of these types still load (closes dogcat-5xir).
+- **The TUI asks "Discard unsaved changes and quit?" when you quit during an edit.** `dcat tui` ignored the key without a message, and Ctrl+Q in `dcat edit` and `dcat new` discarded the edit. While a save is running, a notice is shown instead (closes dogcat-63l8, dogcat-ob2m).
 
 ### Fixed
 

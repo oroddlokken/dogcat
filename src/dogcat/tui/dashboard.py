@@ -9,17 +9,16 @@ from typing import TYPE_CHECKING, Any, ClassVar
 from rich.markup import escape
 from rich.text import Text
 from textual import on, work
-from textual.app import App, ComposeResult
 from textual.binding import Binding
 from textual.containers import Horizontal, Vertical
 from textual.css.query import NoMatches
 from textual.message import Message
 from textual.reactive import reactive
-from textual.screen import Screen
-from textual.widgets import Button, Footer, Header, Input, OptionList, Static
+from textual.widgets import Footer, Header, Input, OptionList, Static
 from textual.worker import WorkerCancelled, WorkerFailed
 
 from dogcat.constants import SPLIT_PANE_MIN_COLS, SPLIT_PANE_MIN_ROWS
+from dogcat.tui.confirm import ConfirmQuitApp, ConfirmScreen
 from dogcat.tui.shared import (
     make_issue_label,
     priority_sort_key,
@@ -27,6 +26,7 @@ from dogcat.tui.shared import (
 )
 
 if TYPE_CHECKING:
+    from textual.app import ComposeResult
     from textual.events import Resize
 
     from dogcat.models import Issue
@@ -34,86 +34,29 @@ if TYPE_CHECKING:
     from dogcat.tui.detail_panel import IssueDetailPanel
 
 
-class ConfirmDeleteScreen(Screen[bool]):
+class ConfirmDeleteScreen(ConfirmScreen):
     """Confirmation dialog for issue deletion (writes a permanent tombstone)."""
 
-    BINDINGS: ClassVar = [
-        Binding("escape", "cancel", "Cancel", priority=True),
-        Binding("y", "confirm", "Delete", show=False),
-        Binding("n", "cancel", "Cancel", show=False),
-        # Without this, q fell through to the app's quit binding and closed
-        # the whole TUI from a "Cancel"-focused dialog (dogcat-2ag1).
-        Binding("q", "cancel", "Cancel", show=False),
-    ]
-
-    CSS = """
-    ConfirmDeleteScreen {
-        align: center middle;
-    }
-
-    #confirm-dialog {
-        width: 90%;
-        min-width: 36;
-        max-width: 80;
-        height: auto;
-        max-height: 12;
-        border: thick $accent;
-        padding: 1 2;
-    }
-
-    #confirm-hint {
-        color: $text-muted;
-        margin-top: 1;
-    }
-
-    #confirm-buttons {
-        margin-top: 1;
-        height: auto;
-        align: center middle;
-    }
-
-    #confirm-buttons Button {
-        margin: 0 1;
-    }
-    """
+    CONFIRM_LABEL = "Delete"
+    CONFIRM_ID = "confirm-delete"
 
     def __init__(self, issue_id: str, title: str, **kwargs: Any) -> None:
         super().__init__(**kwargs)
         self._issue_id = issue_id
         self._title = title
 
-    def compose(self) -> ComposeResult:
-        """Build the confirmation dialog."""
-        with Vertical(id="confirm-dialog"):
-            yield Static(f"Delete [b]{escape(self._issue_id)}[/b]?")
-            yield Static(f"  {self._title}", markup=False)
-            yield Static(
-                "No command restores a deleted issue.",
-                id="confirm-hint",
-                markup=False,
-            )
-            with Horizontal(id="confirm-buttons"):
-                yield Button("Cancel", id="confirm-cancel", variant="default")
-                yield Button("Delete", id="confirm-delete", variant="error")
-
-    def on_mount(self) -> None:
-        """Focus the safe (Cancel) button by default."""
-        self.query_one("#confirm-cancel", Button).focus()
-
-    def on_button_pressed(self, event: Button.Pressed) -> None:
-        """Handle button clicks."""
-        self.dismiss(event.button.id == "confirm-delete")
-
-    def action_confirm(self) -> None:
-        """Confirm deletion (y key)."""
-        self.dismiss(True)
-
-    def action_cancel(self) -> None:
-        """Cancel deletion."""
-        self.dismiss(False)
+    def compose_message(self) -> ComposeResult:
+        """Name the issue and say that the deletion is permanent."""
+        yield Static(f"Delete [b]{escape(self._issue_id)}[/b]?")
+        yield Static(f"  {self._title}", markup=False)
+        yield Static(
+            "No command restores a deleted issue.",
+            id="confirm-hint",
+            markup=False,
+        )
 
 
-class DogcatTUI(App[None]):
+class DogcatTUI(ConfirmQuitApp[None]):
     """Interactive issue dashboard."""
 
     TITLE = "dogcat"
@@ -615,14 +558,7 @@ class DogcatTUI(App[None]):
         queries only search the default screen, so checking the split-pane panel alone
         let ctrl+q quit over unsaved edits in the full-screen editor (dogcat-28kk).
         """
-        from dogcat.tui.editor import IssueEditorScreen
-
-        if self._editing_panel() is not None:
-            return True
-        for screen in self.screen_stack:
-            if isinstance(screen, IssueEditorScreen) and screen.is_editing:
-                return True
-        return False
+        return self._editing_panel() is not None or super()._is_panel_editing()
 
     def _search_focused(self) -> bool:
         """Whether the dashboard's search box has focus."""
@@ -645,10 +581,6 @@ class DogcatTUI(App[None]):
             return not self._search_focused() and self._refresh_allowed_here()
         if action == "refresh_from_search":
             return self._search_focused()
-        if action in ("quit", "escape"):
-            if action == "escape" and self._search_focused():
-                return True
-            return not self._is_panel_editing()
         return True
 
     def _refresh_allowed_here(self) -> bool:
@@ -670,7 +602,7 @@ class DogcatTUI(App[None]):
                 search.value = ""
             self.query_one("#issue-list", OptionList).focus()
             return
-        self.exit()
+        self._quit_or_confirm()
 
     def action_refresh_from_search(self) -> None:
         """Refresh while the search box has focus (ctrl+r)."""
