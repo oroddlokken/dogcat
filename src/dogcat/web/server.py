@@ -1,0 +1,29 @@
+"""Run the web UI with waitress."""
+
+from __future__ import annotations
+
+import logging
+from typing import TYPE_CHECKING
+
+from waitress.server import create_server
+
+from dogcat.web.damage import stop_line_warnings
+
+if TYPE_CHECKING:
+    import socket
+
+    from flask import Flask
+
+
+def serve(app: Flask, sock: socket.socket) -> None:
+    """Answer requests on a listening socket until Ctrl+C."""
+    # A short queue is normal when several pages ask at once, so it is not logged.
+    logging.getLogger("waitress.queue").setLevel(logging.ERROR)
+    stop_line_warnings()
+    server = create_server(app, sockets=[sock], threads=8)  # pyright: ignore[reportUnknownMemberType, reportUnknownVariableType]
+    try:
+        server.run()  # pyright: ignore[reportUnknownMemberType]
+    except KeyboardInterrupt:
+        pass
+    finally:
+        server.close()  # pyright: ignore[reportUnknownMemberType]

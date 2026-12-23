@@ -1,0 +1,24 @@
+{% extends "frame.html" %}
+{% import "parts.html" as parts with context %}
+{% import "filters.html" as filters with context %}
+{% block list %}
+{% set current = chosen.issue if chosen else none %}
+<header>{% if repo and not single %}<div class="hd"><h1>{{ repo.name }}</h1><nav class="sw" aria-label="View"><a data-keep href="{{ url_for('repo', name=repo.name, **filter.address) }}"{% if tab != "board" %} aria-current="page"{% endif %}>List</a><a data-keep href="{{ url_for('board', repo=repo.name, **filter.address) }}"{% if tab == "board" %} aria-current="page"{% endif %}>Board</a></nav></div>{% else %}<h1 class="vh">{{ heading }}</h1>{% endif %}
+{% if groups or filter.key %}<div class="tools">{{ filters.field() }}</div>{% endif %}</header>
+<p class="none nohit" hidden>No match.</p>
+{% include "damage.html" %}
+{% if repo and groups and groups[0].closed %}<p class="none">{{ no_open }}</p>{% endif %}
+{% for group in groups %}
+{% set items %}<div{% if group.closed %} data-list="k"{% endif %}><div{% if group.rows | selectattr("below") | list %} class="tree"{% endif %}>{{ parts.rows(group.rows, current, mixed=not repo and not single, unfolded=grouping == "epics-open") }}</div>{% if group.more > 0 %}<button type="button" class="older">Show {{ group.more }} more</button>{% endif %}</div>{% endset %}
+{% if group.folds %}
+<details class="fold grp" data-count="{{ group.count }}"{% if group.closed %} data-closed data-hits="{{ group.hits }}"{% endif %}{% if group.has(current) %} open{% endif %}><summary>{{ group.title }} ({{ group.count }})</summary>{{ items }}</details>
+{% elif group.title %}
+<div class="grp" data-count="{{ group.count }}"><h2>{{ group.title }} ({{ group.count }})</h2>{{ items }}</div>
+{% else %}
+{{ items }}
+{% endif %}
+{% else %}
+<div class="none"><p>{{ empty }}</p></div>
+{% endfor %}
+{% endblock %}
+{% block issue %}{% if view %}{% include "issue.html" %}{% endif %}{% endblock %}

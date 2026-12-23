@@ -1,0 +1,4 @@
+{# The warning triangle, alone and as the mark of a repo. #}
+{% macro triangle() %}<svg class="wi" width="15" height="15" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.6 15.2 14.4H.8z" fill="currentColor"/><path d="M8 6v4.2M8 11.6v1.5" stroke="var(--on)" stroke-width="1.7"/></svg>{% endmacro %}
+{% macro mark(text, alone=False) %}<span class="mk{% if alone %} alone{% endif %}" role="img" aria-label="{{ text }}" title="{{ text }}">{{ triangle() }}</span>{% endmacro %}
+{% macro repo_mark(r) %}{% if r.damaged %}{{ mark(r | damage_summary, r.unreadable) }}{% endif %}{% endmacro %}

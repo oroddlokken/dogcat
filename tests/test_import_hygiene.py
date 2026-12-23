@@ -28,3 +28,23 @@ def test_cli_import_does_not_pull_in_rich() -> None:
     assert result.stdout.strip() == "[]", (
         f"dogcat.cli imported rich modules: {result.stdout.strip()}"
     )
+
+
+_WEB_PROBE = (
+    "import sys; import dogcat.cli; "
+    "web = {'flask', 'waitress', 'jinja2', 'werkzeug', 'markdown_it', 'textual'}; "
+    "print(sorted(web & {m.split('.')[0] for m in sys.modules}))"
+)
+
+
+def test_cli_import_does_not_pull_in_the_web_ui_or_textual() -> None:
+    """Only ``dcat web`` and the TUI may import these (dogcat-4tmx)."""
+    result = subprocess.run(
+        [sys.executable, "-c", _WEB_PROBE],
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    assert result.stdout.strip() == "[]", (
+        f"dogcat.cli imported: {result.stdout.strip()}"
+    )

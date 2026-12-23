@@ -1,0 +1,24 @@
+{% extends "list.html" %}
+{% import "parts.html" as parts with context %}
+{% block list %}
+<h1 class="vh">Search</h1>
+<form class="in-search" action="{{ url_for('search') }}"><input class="flt2" type="search" name="q" value="{{ query }}" placeholder="Search all issues" aria-label="Search all issues"></form>
+{% if boxes %}
+<form class="inc" aria-label="Include">
+{% for name, text, count, on in boxes %}<label><input type="checkbox" name="inc" value="{{ name }}"{% if on %} checked{% endif %}>{{ text }} ({{ count }})</label>
+{% endfor %}
+</form>
+{% endif %}
+{% for group in groups %}
+<div class="grp" data-list="{{ group.key }}"><h2>{{ group.title }} ({% if group.more > 0 %}{{ group.rows | length }} of {% endif %}{{ group.count }})</h2>
+{{ parts.rows(group.rows, chosen.issue, mixed=not single) }}
+{% if group.more > 0 %}<button type="button" class="older">Show {{ group.more }} more</button>{% endif %}
+</div>
+{% else %}
+{% if empty %}
+<div class="none"><p>{{ empty }}</p>
+{% if closed_count %}<p><a class="ref" href="{{ url_for('search', q=query, inc=with_closed) }}">Show {{ closed_count }} closed</a></p>{% endif %}
+</div>
+{% endif %}
+{% endfor %}
+{% endblock %}

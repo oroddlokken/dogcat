@@ -10,6 +10,9 @@
 #   "watchdog",
 #   "tomli",
 #   "tomli_w",
+#   "flask",
+#   "waitress",
+#   "markdown-it-py",
 # ]
 # ///
 

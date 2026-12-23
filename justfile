@@ -42,6 +42,11 @@ lint-all:
 vulture:
     uv run vulture src tests dcat.py benchmark.py tabcomp.py vulture_whitelist.py --ignore-decorators "@app.command,@app.callback,@*_app.command,@pytest.fixture,@on" --ignore-names "on_modified,on_moved,RELATED,reload"
 
+# run the web UI from this checkout, and restart it when the code changes. For other
+# repos: just web -C ~/git --depth 2
+web *args:
+    uv run python -m dogcat.web.reloader {{args}}
+
 # run tests (excludes regression tests)
 test:
     uv run pytest --timeout 30 -n 8 tests --ignore=tests/test_regression.py

@@ -1,0 +1,15 @@
+{% extends "list.html" %}
+{% import "parts.html" as parts with context %}
+{% block list %}
+<h1 class="vh">Closed</h1>
+{% if groups %}
+{% set group = groups[0] %}
+<div class="grp" data-list="k">
+{% if group.more > 0 %}<p class="limit">{{ group.rows | length }} of {{ group.count }}</p>{% endif %}
+{{ parts.rows(group.rows, chosen.issue, mixed=not single) }}
+{% if group.more > 0 %}<button type="button" class="older">Show {{ group.more }} more</button>{% endif %}
+</div>
+{% else %}
+<div class="none"><p>{{ empty }}</p></div>
+{% endif %}
+{% endblock %}

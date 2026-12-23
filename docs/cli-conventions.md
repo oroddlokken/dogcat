@@ -54,11 +54,12 @@ name usually stays as a hidden alias, and that file lists all of them.
 
 ## Deferred imports
 
-`import dogcat.cli` must not import `textual`, or a web framework if one is added. Keep every import of
+`import dogcat.cli` must not import `textual`, or the packages of the web UI (flask, waitress, jinja2, werkzeug,
+markdown_it). Keep every import of
 such a package inside the function that needs it; `src/dogcat/cli/_cmd_tui.py` shows the pattern.
 `textual.app` alone costs about as much as the whole CLI import, so moving one import to module scope
 roughly doubles the startup time of every `dcat` command. Ruff cannot catch this: `PLC0415` is disabled
-globally, and no test asserts it.
+globally, but `tests/test_import_hygiene.py` fails for these packages and for `rich`.
 
 ## Tab completions
 

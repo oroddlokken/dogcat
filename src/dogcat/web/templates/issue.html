@@ -1,0 +1,63 @@
+{# The open issue. "view" is an IssueView. -#}
+{% macro linked(x) %}
+{% if x.issue %}<a class="lnk s-{{ x.state }}" href="{{ url_for('issue', name=view.repo.name, id=x.full_id) }}"><span><span class="iid">{{ x.full_id }}</span> {{ x.issue.title }}</span>{% if x.state != "ready" %}<span class="w s-{{ x.state }}">{{ x.state | words }}</span>{% endif %}</a>
+{% else %}<p>{{ x.full_id }}</p>
+{% endif %}
+{% endmacro -%}
+{% macro history() %}
+<details class="hist"><summary>History ({{ view.history | length }})</summary><ol>
+{% for change in view.history %}<li><time>{{ change.when.strftime("%Y-%m-%d %H:%M") }}</time> <span>{{ change.text }}</span></li>
+{% endfor %}
+</ol></details>
+{% endmacro -%}
+{% set issue = view.issue -%}
+{% set closed = view.closed_subtasks | length -%}
+<a class="back" href="{{ url_for('repo', name=view.repo.name) }}">Back</a>
+<p class="sub">{% if not issue.full_id.startswith(view.repo.name ~ "-") %}<a href="{{ url_for('repo', name=view.repo.name) }}">{{ view.repo.name }}</a>, {% endif %}<button type="button" class="id" title="Copy the ID">{{ issue.full_id }}</button></p>
+<div class="bar" aria-hidden="true">{{ issue.title }}</div>
+<h1{% if issue.title | length > 90 %} class="lengthy"{% endif %}>{{ issue.title }}</h1>
+<p class="state"><span class="w s-{{ view.state }}">{{ view.state_text }}</span><span{% if issue.priority <= 1 %} class="p01"{% endif %}>P{{ issue.priority }}</span><span>{{ issue.issue_type.value }}</span>
+{%- if view.manual %}<span>manual</span>{% endif %}
+{%- if issue.labels %}<span class="lab">{{ issue.labels | join(", ") }}</span>{% endif -%}
+<span class="lab">{% for name, when in view.dates %}{{ name }} {{ when | ago }}{% if not loop.last %}, {% endif %}{% endfor %}</span></p>
+{% include "connected.html" %}
+<div class="pg{% if view.has_side %} side{% endif %}"><div>
+{% if view.blocked_by is not none %}
+<section class="stop"><h2>Blocked by</h2>
+{% for x in view.blocked_by %}{{ linked(x) }}{% else %}<p class="nob">No open blockers</p>{% endfor %}
+</section>
+{% endif %}
+{% if view.close_reason %}<section class="why"><h2>Close reason</h2><div class="md">{{ view.close_reason }}</div></section>{% endif %}
+{% for name, text in view.texts %}
+<section class="txt">{% if name %}<h2>{{ name }}</h2>{% endif %}<div class="md">{{ text }}</div></section>
+{% else %}
+<p class="none">No description.</p>
+{% endfor %}
+{% if view.comments %}
+<h2>Comments ({{ view.comments | length }})
+{%- if view.comments | length > 1 %}<span class="ord"><button type="button" value="oldest" aria-pressed="{{ 'false' if newest_first else 'true' }}">Oldest first</button><button type="button" value="newest" aria-pressed="{{ 'true' if newest_first else 'false' }}">Newest first</button></span>{% endif %}
+{%- if view.comments | selectattr("folded") | list | length > 1 %}<button type="button" class="every">Show all</button>{% endif %}</h2>
+<div class="cms">
+{% for x in view.comments %}
+<div class="cm"><p class="by">{{ x.comment.author }}, {{ x.comment.created_at | ago }}</p><div class="md{% if x.folded %} cut{% endif %}">{{ x.text }}</div>{% if x.folded %}<button type="button" class="more">Show all</button>{% endif %}</div>
+{% endfor %}
+</div>
+{% endif %}
+{% if not view.has_side %}{{ history() }}{% endif %}
+</div>
+{% if view.has_side %}
+<div class="aside">
+{% if view.parent %}<h2>Parent</h2>{{ linked(view.parent) }}{% endif %}
+{% if view.open_subtasks or closed %}
+<h2>Subtasks<small>{{ closed }} of {{ closed + view.open_subtasks | length }} closed</small></h2>
+{% for x in view.open_subtasks %}{{ linked(x) }}{% endfor %}
+{% if view.fold_subtasks %}<details class="shut"><summary>{{ closed }} closed</summary>{% endif %}
+{% for x in view.closed_subtasks %}{{ linked(x) }}{% endfor %}
+{% if view.fold_subtasks %}</details>{% endif %}
+{% endif %}
+{% for name, items in view.links %}<h2>{{ name }}</h2>{% for x in items %}{{ linked(x) }}{% endfor %}{% endfor %}
+{% if view.reference %}<h2>External reference</h2><p class="ext">{{ view.reference }}</p>{% endif %}
+{{ history() }}
+</div>
+{% endif %}
+</div>

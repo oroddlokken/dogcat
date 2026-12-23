@@ -1,0 +1,7 @@
+{# The line below the title: the issues that external references lead to. -#}
+{% macro link(x) %}<span><a class="ref" href="{{ url_for('issue', name=x.repo, id=x.full_id) }}" title="{{ x.title }}">{{ x.full_id }}</a>{% if x.state != "ready" %} <span class="w s-{{ x.state }}">{{ x.state | words }}</span>{% endif %}</span>{% endmacro -%}
+{% if view.connected %}
+<div class="also">{% for x in view.connected[:5] %}{{ link(x) }}{% endfor %}
+{% if view.connected | length > 5 %}<details><summary>{{ view.connected | length - 5 }} more</summary>{% for x in view.connected[5:] %}{{ link(x) }}{% endfor %}</details>{% endif %}
+</div>
+{% endif %}

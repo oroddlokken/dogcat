@@ -1,0 +1,2 @@
+{% extends "frame.html" %}
+{% block list %}<h1 class="vh">Not found</h1>{% include "damage.html" %}{% if not (repo and repo.unreadable) %}<div class="none"><p>{{ text }}</p></div>{% endif %}{% endblock %}

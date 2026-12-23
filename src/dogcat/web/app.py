@@ -1,0 +1,107 @@
+"""The Flask app of the web UI."""
+
+from __future__ import annotations
+
+import secrets
+import traceback
+from pathlib import Path
+from typing import TYPE_CHECKING
+
+from flask import Flask, Response, abort, render_template, request
+
+from dogcat.web.address import IDENTITY_APP, IDENTITY_PATH, is_trusted
+
+if TYPE_CHECKING:
+    from collections.abc import Sequence
+
+    from werkzeug.exceptions import InternalServerError
+
+    from dogcat.web.stores import Stores
+
+# Issue text is Markdown and can contain a remote image, which the browser would
+# fetch when the issue is opened. Only the server's own files are allowed.
+_CONTENT_SECURITY_POLICY = (
+    "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; "
+    "font-src 'self'; connect-src 'self'; form-action 'self'; base-uri 'none'; "
+    "frame-ancestors 'none'"
+)
+
+
+def create_app(
+    stores: Stores,
+    *,
+    folder: str = "",
+    trusted_hosts: Sequence[str] | None = None,
+    reload: bool = False,
+) -> Flask:
+    """Return the app that shows the given stores.
+
+    Args:
+        stores: The stores to show.
+        folder: What another ``dcat web`` names when it finds this one on its port.
+        trusted_hosts: The Host headers to answer, or None to answer all.
+        reload: Development mode: templates are read again when they change, open
+            pages load again when the code changes, and errors show the traceback.
+    """
+    app = Flask(__name__)
+    app.config["TEMPLATES_AUTO_RELOAD"] = reload
+    app.context_processor(lambda: {"reload": reload})
+    process = secrets.token_hex(4) if reload else ""
+
+    @app.before_request
+    def check_request() -> None:
+        if not is_trusted(request.headers.get("Host", ""), trusted_hosts):
+            abort(400)
+        if request.method not in {"GET", "HEAD"}:
+            abort(405)
+
+    @app.after_request
+    def add_headers(response: Response) -> Response:
+        response.headers["Content-Security-Policy"] = _CONTENT_SECURITY_POLICY
+        response.headers["X-Content-Type-Options"] = "nosniff"
+        response.headers["Referrer-Policy"] = "same-origin"
+        if request.endpoint != "static":
+            response.headers["Cache-Control"] = "no-store"
+        return response
+
+    @app.errorhandler(500)
+    def failed(error: InternalServerError) -> tuple[str, int]:
+        original = error.original_exception
+        if not reload or original is None:
+            return "Internal server error", 500
+        text = "".join(traceback.format_exception(original))
+        return render_template("traceback.html", text=text), 500
+
+    @app.get(IDENTITY_PATH)
+    def identity() -> dict[str, str]:
+        return {"app": IDENTITY_APP, "folder": folder}
+
+    def current_version() -> str:
+        # live.js uses the part before the hyphen, and dev.js the part after it.
+        value = stores.version()
+        return f"{value}-{process}-{_files_version(app)}" if reload else value
+
+    @app.get("/version")
+    def version() -> Response:
+        return Response(current_version(), mimetype="text/plain")
+
+    from dogcat.web.goto import add_goto
+    from dogcat.web.pages import add_pages, tabs_for
+
+    add_pages(app, stores, current_version)
+    add_goto(app, stores, tabs_for(stores))
+    return app
+
+
+def _files_version(app: Flask) -> int:
+    """Return the time of the last change to a template or a static file."""
+    root = Path(app.root_path)
+    files = [path for x in ("templates", "static") for path in (root / x).rglob("*")]
+    return max((_changed(path) for path in files), default=0)
+
+
+def _changed(path: Path) -> int:
+    try:
+        return path.stat().st_mtime_ns
+    except OSError:  # an editor has just replaced the file
+        return 0

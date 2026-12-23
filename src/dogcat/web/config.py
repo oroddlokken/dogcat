@@ -1,0 +1,271 @@
+"""Which repos ``dcat web`` shows: ``--depth``, dogcatweb.toml or the current repo.
+
+The parent process of ``--reload`` imports this module, so at module scope it imports
+only the standard library, a TOML parser and ``dogcat.web.address``.
+"""
+
+from __future__ import annotations
+
+import sys
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import TYPE_CHECKING, Any, NamedTuple, cast
+
+from dogcat.web.address import short_path
+
+if sys.version_info >= (3, 11):
+    import tomllib
+else:
+    import tomli as tomllib
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
+
+    from dogcat.find_stores import FoundStore
+
+WEB_CONFIG_FILENAME = "dogcatweb.toml"
+DEFAULT_FOLDER_DEPTH = 2
+_KEYS = ("host", "port", "folder")
+_FOLDER_KEYS = ("path", "depth", "exclude", "name", "email")
+
+
+class ConfigError(Exception):
+    """The repos cannot be chosen. The message is shown to the user."""
+
+
+class Folder(NamedTuple):
+    """One ``[[folder]]`` table: a repo, or a folder that contains repos."""
+
+    path: Path
+    depth: int = DEFAULT_FOLDER_DEPTH
+    exclude: tuple[str, ...] = ()
+    name: str | None = None
+    email: str | None = None
+
+
+class Identity(NamedTuple):
+    """Where the user's identity in a repo is found.
+
+    ``folder`` is the folder of the repo. With a ``.dogcatrc`` the store can be in
+    another repo, which has an identity of its own.
+    """
+
+    folder: Path
+    email: str | None = None
+
+
+@dataclass(frozen=True)
+class WebConfig:
+    """The content of a dogcatweb.toml. ``warnings`` has a text per unknown key."""
+
+    host: str | None = None
+    port: int | None = None
+    folders: tuple[Folder, ...] = ()
+    warnings: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class Choice:
+    """The repos to show.
+
+    Attributes:
+        sources: A unique name and the .dogcats folder, per repo.
+        scope: What another ``dcat web`` names when it finds this one on its port.
+        identities: Where the user's identity is found, per name in ``sources``.
+        single: Whether to show the pages of a single repo.
+        config: The file that was read, empty without one.
+    """
+
+    sources: list[tuple[str, Path]]
+    scope: str
+    identities: dict[str, Identity]
+    single: bool = False
+    config: WebConfig = field(default_factory=WebConfig)
+
+
+def load_config(path: Path) -> WebConfig:
+    """Read a dogcatweb.toml.
+
+    Raises:
+        ConfigError: When it is not valid TOML, or a value has the wrong type.
+    """
+    shown = short_path(path)
+    try:
+        with path.open("rb") as file:
+            data = tomllib.load(file)
+    except OSError as exc:
+        msg = f"{shown} cannot be read: {exc.strerror}"
+        raise ConfigError(msg) from exc
+    except ValueError as exc:  # TOMLDecodeError and UnicodeDecodeError
+        msg = f"{shown} is not valid TOML: {exc}"
+        raise ConfigError(msg) from exc
+
+    def check(ok: bool, text: str) -> None:
+        if not ok:
+            msg = f"{shown}: {text}"
+            raise ConfigError(msg)
+
+    warnings = [
+        f"{shown} has an unknown key: {key}" for key in data if key not in _KEYS
+    ]
+    host, port = data.get("host"), data.get("port")
+    check(host is None or (isinstance(host, str) and bool(host)), "host is not a text")
+    check(port is None or type(port) is int, "port is not a whole number")
+    tables = data.get("folder", [])
+    is_list = isinstance(tables, list)
+    check(
+        is_list and all(isinstance(x, dict) for x in cast("list[Any]", tables)),
+        "folder is not a list of [[folder]] tables",
+    )
+    folders: list[Folder] = []
+    for table in cast("list[dict[str, Any]]", tables):
+        warnings += [
+            f"{shown} has an unknown key in [[folder]]: {key}"
+            for key in table
+            if key not in _FOLDER_KEYS
+        ]
+        where, name = table.get("path"), table.get("name")
+        email = table.get("email")
+        depth = table.get("depth", DEFAULT_FOLDER_DEPTH)
+        exclude: Any = table.get("exclude", [])
+        if not isinstance(where, str) or not where:
+            msg = f"{shown}: a [[folder]] has no path"
+            raise ConfigError(msg)
+        check(type(depth) is int and depth >= 0, f"depth of {where} is not 0 or more")
+        check(
+            isinstance(exclude, list)
+            and all(isinstance(x, str) for x in cast("list[Any]", exclude)),
+            f"exclude of {where} is not a list of texts",
+        )
+        check(
+            name is None or (isinstance(name, str) and bool(name.strip("/ "))),
+            f"name of {where} is not a text",
+        )
+        check(
+            email is None or (isinstance(email, str) and bool(email.strip())),
+            f"email of {where} is not a text",
+        )
+        try:
+            full = (path.parent / Path(where).expanduser()).resolve()
+        except (OSError, RuntimeError, ValueError) as exc:
+            msg = f"{shown}: the path {where} cannot be used: {exc}"
+            raise ConfigError(msg) from exc
+        folders.append(
+            Folder(
+                full,
+                depth,
+                tuple(cast("list[str]", exclude)),
+                name.strip("/ ") if name else None,
+                email.strip() if email else None,
+            )
+        )
+    return WebConfig(host, port, tuple(folders), tuple(warnings))
+
+
+def _find_config(depth: int | None) -> tuple[Path | None, FoundStore | None]:
+    """Return the dogcatweb.toml to read, or else the repo to show, or neither."""
+    here = Path.cwd()
+    if depth is not None:
+        return None, None
+    if (here / WEB_CONFIG_FILENAME).is_file():
+        return here / WEB_CONFIG_FILENAME, None
+
+    from dogcat.find_stores import find_store_above
+    from dogcat.global_config import get_global_config_path
+
+    if store := find_store_above(here):
+        return None, store
+    path = get_global_config_path().with_name(WEB_CONFIG_FILENAME)
+    return (path if path.is_file() else None), None
+
+
+def read_address(depth: int | None) -> tuple[str | None, int | None]:
+    """Return the host and port of the file, for the parent process of ``--reload``.
+
+    An error in the code that is being developed gives no address. The parent then uses
+    the default, and the child reports the error.
+
+    Raises:
+        ConfigError: When the file is not valid.
+    """
+    try:
+        path, _ = _find_config(depth)
+    except Exception:
+        return None, None
+    config = load_config(path) if path else WebConfig()
+    return config.host, config.port
+
+
+def choose(depth: int | None, warn: Callable[[str], None]) -> Choice:
+    """Return the repos for ``--depth``, or for the file, or the current repo.
+
+    Raises:
+        ConfigError: When the file is not valid, or when there are no repos.
+        SystemExit: When a ``.dogcatrc`` in the current folder or above is broken.
+    """
+    from dogcat.find_stores import find_stores, unique_names
+
+    here = Path.cwd()
+    path, store = _find_config(depth)
+    if store:
+        name = store.folder.name
+        return Choice(
+            [(name, store.store)],
+            short_path(store.folder),
+            {name: Identity(store.folder)},
+            single=True,
+        )
+    if depth is not None:
+        config = WebConfig(folders=(Folder(here, depth),))
+        scope, missing = short_path(here), f"in {short_path(here)}, depth {depth}."
+    elif path:
+        config, scope = load_config(path), short_path(path)
+        missing = f"in the folders of {scope}."
+    else:
+        msg = (
+            "No .dogcats folder here or above. "
+            "Use 'dcat web --depth 2' for the repos below."
+        )
+        raise ConfigError(msg)
+    for text in config.warnings:
+        warn(text)
+
+    found: dict[Path, Path] = {}  # store to the folder it was found in
+    names: dict[Path, str] = {}
+    emails: dict[Path, tuple[int, str]] = {}  # store to the depth of the table's path
+    for folder in config.folders:
+        if not folder.path.is_dir():
+            warn(f"{short_path(folder.path)} does not exist")
+            continue
+        stores = find_stores(
+            folder.path,
+            folder.depth,
+            exclude=folder.exclude,
+            search_upward=False,
+            warn=warn,
+        )
+        for item in stores:
+            found.setdefault(item.store, item.folder)
+            size = len(folder.path.parts)
+            # A repo below two tables gets the email of the one closest to it.
+            if folder.email and size > emails.get(item.store, (0, ""))[0]:
+                emails[item.store] = size, folder.email
+        if folder.name is None:
+            continue
+        own = next((x.store for x in stores if x.folder == folder.path), None)
+        if own is None:
+            warn(f"{short_path(folder.path)} is not a repo, so its name is not used")
+        else:
+            names[found[own]] = folder.name
+    if not found:
+        msg = f"No dogcat repos {missing}"
+        raise ConfigError(msg)
+    unique = unique_names(list(found.values()), names)
+    for name in sorted({x for x in names.values() if x not in unique}):
+        warn(f"{scope} has several folders with the name {name}")
+    identities = {
+        name: Identity(folder, emails[store][1] if store in emails else None)
+        for name, (store, folder) in zip(unique, found.items(), strict=True)
+    }
+    sources = list(zip(unique, found, strict=True))
+    return Choice(sources, scope, identities, config=config)

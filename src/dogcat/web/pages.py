@@ -1,0 +1,378 @@
+"""The pages of the web UI.
+
+Every page is a list with an issue beside it, inside ``templates/frame.html``.
+"""
+
+from __future__ import annotations
+
+from datetime import datetime, timezone
+from typing import TYPE_CHECKING, Any
+
+from flask import Response, render_template, request
+from markupsafe import Markup
+
+from dogcat.web.board import build_columns
+from dogcat.web.damage import damage_summary, describe_damage
+from dogcat.web.filters import Filter, filter_links, read_filter
+from dogcat.web.issue_view import IssueView, build_issue
+from dogcat.web.latest import (
+    LATEST_BATCH,
+    closed_group,
+    latest_days,
+    ready_groups,
+)
+from dogcat.web.lists import (
+    DEFAULT_GROUPING,
+    GROUPINGS,
+    Group,
+    ListRow,
+    group_issues,
+)
+from dogcat.web.references import Key, ReferenceCache
+from dogcat.web.search import INCLUDE, read_include, search_issues
+
+if TYPE_CHECKING:
+    from collections.abc import Callable, Sequence
+
+    from flask import Flask
+
+    from dogcat.web.stores import Repo, Stores
+
+THEME_COOKIE = "dcat_theme"
+ORDER_COOKIE = "dcat_order"
+GROUPING_COOKIE = "dcat_list"
+INCLUDE_COOKIE = "dcat_inc"
+PAIRS_COOKIE = "dcat_pairs"
+_MAX_BATCHES = 500
+
+_TABS_MANY = (
+    ("start", "Board"),
+    ("latest", "Latest"),
+    ("ready", "Ready"),
+    ("closed", "Closed"),
+)
+_TABS_SINGLE = (
+    ("start", "Board"),
+    ("issues", "Issues"),
+    ("latest", "Latest"),
+    ("closed", "Closed"),
+)
+_MIXED_TABS = ("start", "latest", "ready", "closed", "search")
+_UNITS = ((86400 * 365, "y"), (86400 * 30, "mo"), (86400, "d"), (3600, "h"), (60, "m"))
+
+
+def add_pages(app: Flask, stores: Stores, version: Callable[[], str]) -> None:
+    """Add the pages to the app."""
+    app.add_template_filter(ago)
+    app.add_template_filter(words)
+    app.add_template_filter(damage_summary)
+    # The golden angle gives neighbours distant hues.
+    hues = {name: f"hue{number}" for number, name in enumerate(stores.names)}
+    rules = "".join(
+        f".hue{number} {{ --h: {number * 137 % 360}; }}\n"
+        for number in range(len(hues))
+    )
+
+    references = ReferenceCache()
+
+    def pairs() -> dict[Key, Key]:
+        """Return the issues that are one row, none when each has its own."""
+        if stores.single or _two_rows():
+            return {}
+        return references.get(stores.repos()).pairs(_remember_states())
+
+    def page(
+        template: str, title: str, tab: str, *, repo: Repo | None = None, **values: Any
+    ) -> str:
+        # Asked for before the stores, so that a change in between is not missed.
+        shown = version()
+        repos = sorted(stores.repos(), key=_last_change, reverse=True)
+        single = repos[0] if stores.single else None
+        theme = request.cookies.get(THEME_COOKIE, "")
+        defaults: dict[str, Any] = {
+            "title": title,
+            "tab": tab,
+            "repo": repo,
+            "query": "",
+            "version": shown,
+            "theme": theme if theme in {"light", "dark"} else "",
+            "single": single,
+            "damaged": [r for r in repos if r.damaged],
+            "damage": describe_damage(single if single and single.unreadable else repo),
+            "tabs": tabs_for(stores),
+            "mixed_tabs": _MIXED_TABS,
+            "busy": [r for r in repos if r.open],
+            "idle": [r for r in repos if not r.open and not r.unreadable],
+            "total": sum(len(r.open) for r in repos),
+            "hues": hues,
+            "groupings": GROUPINGS,
+            "grouping": _grouping(),
+            "pairs": "two" if _two_rows() else "one",
+            "filter": None,
+            "filter_sections": [],
+        }
+        if stores.single and not repos[0].unreadable:
+            sections = filter_links(repos[0].open, values.get("filter"))
+            defaults["filter_sections"] = sections
+        return render_template(template, **{**defaults, **values})
+
+    def view_of(shown: ListRow | None) -> IssueView | None:
+        if not shown:
+            return None
+        return build_issue(
+            shown.repo,
+            shown.issue,
+            stores.repos(),
+            _remember_states(),
+            newest_first=_newest_first(),
+            references=references.get(stores.repos()),
+        )
+
+    def listing(
+        title: str,
+        tab: str,
+        groups: Sequence[Group],
+        *,
+        repo: Repo | None = None,
+        chosen: ListRow | None = None,
+        empty: str = "No issues.",
+        query: str = "",
+        template: str = "list.html",
+        **values: Any,
+    ) -> str:
+        only = stores.repos()[0] if stores.single else repo
+        if only and only.unreadable:
+            template = "unreadable.html"
+        first = next((group.rows[0] for group in groups if group.rows), None)
+        shown = chosen or _opened(stores) or first
+        return page(
+            template,
+            shown.issue.title if shown and shown is not first else title,
+            tab,
+            repo=repo,
+            heading=title,
+            groups=groups,
+            chosen=shown,
+            view=view_of(shown),
+            newest_first=_newest_first(),
+            alone=chosen is not None,
+            empty=empty,
+            query=query,
+            **values,
+        )
+
+    def missing(text: str, repo: Repo | None = None) -> tuple[str, int]:
+        return page("missing.html", "Not found", "", repo=repo, text=text), 404
+
+    def asked_filter() -> Filter:
+        return read_filter(request.args, choices=stores.single)
+
+    def repo_list(repo: Repo, chosen: ListRow | None = None) -> str:
+        asked = asked_filter()
+        groups = group_issues(repo, _grouping(), _batches(), asked)
+        found = "No open issues with this filter." if asked.key else "No open issues."
+        return listing(
+            repo.name,
+            "issues",
+            groups,
+            repo=repo,
+            chosen=chosen,
+            empty=found if repo.issues else "No issues.",
+            filter=asked,
+            no_open=found,
+        )
+
+    def board_page(title: str, tab: str, repo: Repo | None = None) -> str:
+        shown = _opened(stores)
+        columns = build_columns(
+            [repo] if repo else stores.repos(),
+            name_epics=repo is not None,
+            batches=_batches(),
+            chosen=asked_filter(),
+            pairs={} if repo else pairs(),
+        )
+        return page(
+            "board.html",
+            shown.issue.title if shown else title,
+            tab,
+            repo=repo,
+            heading=title,
+            columns=columns,
+            filter=asked_filter(),
+            chosen=shown,
+            view=view_of(shown),
+            newest_first=_newest_first(),
+        )
+
+    @app.get("/repos.css")
+    def colours() -> Response:
+        return Response(rules, mimetype="text/css")
+
+    @app.get("/")
+    def start() -> str:
+        only = stores.repos()[0] if stores.single else None
+        return board_page("Board", "start", only)
+
+    @app.get("/board")
+    def board() -> str | tuple[str, int]:
+        name = request.args.get("repo", "")
+        found = stores.get(name)
+        if not name:
+            return start()
+        if not found:
+            return missing(_no_repo(name))
+        tab = "start" if stores.single else "board"
+        return board_page(f"{name} board", tab, found)
+
+    @app.get("/r/<path:name>")
+    def repo(name: str) -> str | tuple[str, int]:
+        found = stores.get(name)
+        if not found:
+            return missing(_no_repo(name))
+        return repo_list(found)
+
+    @app.get("/i/<path:name>")
+    def issue(name: str) -> str | tuple[str, int]:
+        found = stores.get(name)
+        if not found:
+            return missing(_no_repo(name))
+        full_id = request.args.get("id", "")
+        item = found.issues.get(full_id) or found.deleted.get(full_id)
+        if not item:
+            return missing(f"{full_id} is not in {name}.", found)
+        chosen = ListRow(found, item, found.states()[full_id])
+        return repo_list(found, chosen)
+
+    @app.get("/latest")
+    def latest() -> str:
+        days, more = latest_days(stores.repos(), _batches(), pairs())
+        more = min(more, LATEST_BATCH)
+        return listing("Latest", "latest", days, template="latest.html", more=more)
+
+    @app.get("/ready")
+    def ready() -> str:
+        groups = ready_groups(stores.repos(), pairs())
+        return listing(
+            "Ready", "ready", groups, empty="No ready issues.", filter=asked_filter()
+        )
+
+    @app.get("/closed")
+    def closed() -> str:
+        group = closed_group(stores.repos(), _batches(), pairs())
+        return listing(
+            "Closed",
+            "closed",
+            [group] if group.rows else [],
+            template="closed.html",
+            empty="No closed issues.",
+        )
+
+    @app.get("/search")
+    def search() -> str:
+        query = request.args.get("q", "").strip()
+        chosen = request.args.get("inc", request.cookies.get(INCLUDE_COOKIE, ""))
+        include = read_include(chosen)
+        batches = {"k": _batches(), "kt": _batches("kt")}
+        found = search_issues(stores.repos(), query, include, batches, pairs())
+        some = "open " if found.matches else ""
+        many = len(query.split()) > 1
+        start = (
+            f"No {some}issue contains all of" if many else f"No {some}issues contain"
+        )
+        return listing(
+            "Search",
+            "search",
+            found.groups,
+            template="search.html",
+            empty=f"{start} “{query}”." if query else "",
+            query=query,
+            boxes=[
+                (name, text, found.counts[name], name in include)
+                for name, (text, _) in INCLUDE.items()
+                if query and (found.counts[name] or name in include)
+            ],
+            closed_count=found.counts.get("closed", 0),
+            with_closed=".".join(dict.fromkeys([*include, "closed"])),
+        )
+
+    if stores.single:
+
+        @app.get("/issues")
+        def issues() -> str:
+            return repo_list(stores.repos()[0])
+
+    else:
+
+        @app.get("/repos")
+        def repos() -> str:
+            return page("repos.html", "Repos", "repos")
+
+
+def tabs_for(stores: Stores) -> tuple[tuple[str, str], ...]:
+    """Return the endpoint and the name of each tab."""
+    return _TABS_SINGLE if stores.single else _TABS_MANY
+
+
+def _newest_first() -> bool:
+    return request.cookies.get(ORDER_COOKIE) == "newest"
+
+
+def _two_rows() -> bool:
+    return request.cookies.get(PAIRS_COOKIE) == "two"
+
+
+def _grouping() -> str:
+    how = request.cookies.get(GROUPING_COOKIE, "")
+    return how if how in GROUPINGS else DEFAULT_GROUPING
+
+
+def _batches(key: str = "k") -> int:
+    """Return how many batches of a long list the address asks for."""
+    value = request.args.get(key, "")
+    known = value.isascii() and value.isdigit()
+    return max(1, min(int(value[:9]), _MAX_BATCHES)) if known else 1
+
+
+def _opened(stores: Stores) -> ListRow | None:
+    """Return the issue in the address of a list, ``?open=<repo>/<ID>``."""
+    name, _, full_id = request.args.get("open", "").rpartition("/")
+    repo = stores.get(name)
+    issue = repo and (repo.issues.get(full_id) or repo.deleted.get(full_id))
+    return ListRow(repo, issue, repo.states()[full_id]) if repo and issue else None
+
+
+def _remember_states() -> Callable[[Repo], dict[str, str]]:
+    """Return a function that asks each repo for its states once, for one request."""
+    known: dict[str, dict[str, str]] = {}
+
+    def states_of(repo: Repo) -> dict[str, str]:
+        if repo.name not in known:
+            known[repo.name] = repo.states()
+        return known[repo.name]
+
+    return states_of
+
+
+def ago(moment: datetime) -> Markup:
+    """Return how long ago a time was, with the full time as a tooltip."""
+    moment = moment.astimezone()
+    seconds = (datetime.now(timezone.utc) - moment).total_seconds()
+    text = "just now"
+    for size, unit in _UNITS:
+        if seconds >= size:
+            text = f"{int(seconds // size)}{unit} ago"
+            break
+    return Markup('<time title="{}">{}</time>').format(f"{moment:%Y-%m-%d %H:%M}", text)
+
+
+def words(state: str) -> str:
+    """Return a state as it is written in a page, for example "in progress"."""
+    return state.replace("_", " ")
+
+
+def _last_change(repo: Repo) -> float:
+    return repo.changed.timestamp() if repo.changed else 0
+
+
+def _no_repo(name: str) -> str:
+    return f"There is no repo called {name} here."

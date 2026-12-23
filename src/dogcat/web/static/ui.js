@@ -1,0 +1,57 @@
+// What the pages do in the browser. Without it every tab and row still works as a link.
+
+const root = document.documentElement;
+/** @type {(selector: string) => HTMLElement | null} */
+const $ = (selector) => document.querySelector(selector);
+/** @returns {HTMLDetailsElement[]} */
+const openMenus = () =>
+  [...document.querySelectorAll(".view[open]")].filter((x) => x instanceof HTMLDetailsElement);
+
+// Every port on 127.0.0.1 has the same cookies, so their names start with "dcat_".
+/** @type {(name: string, value: string) => void} */
+const cookie = (name, value) => {
+  document.cookie = `dcat_${name}=${value}; path=/; max-age=31536000; samesite=strict`;
+};
+
+document.addEventListener("change", ({ target }) => {
+  if (!(target instanceof HTMLInputElement) || target.name !== "theme") return;
+  cookie("theme", target.value);
+  if (target.value) root.dataset.theme = target.value;
+  else delete root.dataset.theme;
+});
+
+// On narrow windows the repo column slides in over the list.
+/** @param {boolean} show */
+function drawer(show) {
+  root.classList.toggle("railed", show);
+  $(".drawer")?.setAttribute("aria-expanded", String(show));
+  if (show) setTimeout(() => ($(".rail a[aria-current]") ?? $(".rail a"))?.focus(), 60);
+}
+
+document.addEventListener("click", ({ target }) => {
+  if (!(target instanceof Element)) return;
+  for (const menu of openMenus()) if (!menu.contains(target)) menu.open = false;
+  const shown = root.classList.contains("railed");
+  if (target.closest(".drawer")) drawer(!shown);
+  else if (shown && !target.closest(".rail")) drawer(false);
+});
+
+// Esc does one thing at a time. The last step, the issue on the board, is in board.js.
+document.addEventListener("keydown", (event) => {
+  if (event.key !== "Escape" || $("dialog[open]")) return;
+  const menus = openMenus();
+  for (const menu of menus) {
+    menu.open = false;
+    menu.querySelector("summary")?.focus();
+  }
+  if (menus.length) return;
+  const field = document.activeElement;
+  if (field instanceof HTMLInputElement && !/radio|checkbox/.test(field.type)) {
+    event.preventDefault(); // the browser would clear a search field
+    field.blur();
+    $(".mid .it[aria-current]")?.focus({ preventScroll: true });
+  } else if (root.classList.contains("railed")) {
+    drawer(false);
+    $(".drawer")?.focus();
+  }
+});

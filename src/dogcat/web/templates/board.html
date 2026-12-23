@@ -1,0 +1,25 @@
+{% extends "frame.html" %}
+{% import "parts.html" as parts with context %}
+{% import "filters.html" as filters with context %}
+{% block list %}
+<header>{% if repo and not single %}<div class="hd"><h1>{{ repo.name }}</h1><nav class="sw" aria-label="View"><a data-keep href="{{ url_for('repo', name=repo.name, **filter.address) }}">List</a><a data-keep href="{{ url_for('board', repo=repo.name, **filter.address) }}" aria-current="page">Board</a></nav></div>{% else %}<h1 class="vh">Board</h1>{% endif %}
+{% if filter.key or columns | sum(attribute="count") %}{{ filters.field() }}{% endif %}</header>
+<p class="none nohit" hidden>No match.</p>
+{% include "damage.html" %}
+{% if not (repo and repo.unreadable) %}
+<div class="cols" id="cards" tabindex="-1" data-title="{{ heading }}"><div class="lanes">
+{% for column in columns %}
+{% set label %}<span>{{ column.title }}</span><span>({{ column.count }})</span>{% endset %}
+{% set folded = column.key == "parked" %}
+<section class="col{% if folded %} thin{% endif %}{% if not column.count %} empty{% endif %}" data-col="{{ column.key }}" data-count="{{ column.count }}"{% if column.key == "closed" and column.count %} data-hits="{{ column.hits }}"{% endif %}><h2>
+{%- if column.count %}<button type="button" aria-expanded="{{ 'false' if folded else 'true' }}">{{ label }}</button>{% else %}<span class="strip">{{ label }}</span>{% endif -%}
+</h2><div class="cards"{% if column.key == "closed" %} data-list="k"{% endif %}>
+{% for x in column.rows %}{{ parts.row(x, chosen and x.issue is sameas chosen.issue, mixed=not repo) }}{% endfor %}
+{% if column.more > 0 %}<button type="button" class="older">Show {{ column.more }} more</button>{% endif %}
+</div></section>
+{% endfor %}
+</div></div>
+{% endif %}
+{% endblock %}
+{% block issue %}{% if view %}{% include "issue.html" %}{% endif %}{% endblock %}
+{% block close %}<button type="button" class="unread">Close</button>{% endblock %}

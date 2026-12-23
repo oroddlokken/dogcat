@@ -185,7 +185,7 @@ def test_allow_creating_namespaces_config_key_is_kept(store: Path) -> None:
     assert load_config(str(store)).extra == {"allow_creating_namespaces": True}
 
 
-@pytest.mark.parametrize("command", ["inbox", "propose", "web"])
+@pytest.mark.parametrize("command", ["inbox", "propose"])
 def test_removed_command_is_unknown(command: str) -> None:
     """The removed commands get Typer's own error, and help does not list them."""
     result = runner.invoke(app, [command])
