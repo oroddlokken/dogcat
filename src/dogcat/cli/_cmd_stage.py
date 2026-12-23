@@ -38,15 +38,20 @@ def register(app: typer.Typer) -> None:
         working tree only. A dependency or link to an issue that is neither committed
         nor staged is not staged, and the output names it.
 
+        The ID of an archived, pruned or moved issue stages its removal. The old and new
+        ID of an issue that was moved to another namespace are staged together.
+
         Follow with a plain `git commit`. `git add .dogcats` stages the whole file, and
         `git commit -- <path>` commits the working tree version of the path instead of
         the staged one.
         """
-        from dogcat.stage import plan_stage
+        from dogcat.stage import plan_stage, removed_ids
 
         set_json(json_output)
         storage = get_storage_or_exit(dogcats_dir)
 
+        store_path = storage.path.resolve()
+        working = store_path.read_bytes() if store_path.exists() else b""
         resolved: list[str] = []
         for issue_id in issue_ids:
             try:
@@ -55,12 +60,22 @@ def register(app: typer.Typer) -> None:
                 echo_error(str(e))
                 raise typer.Exit(1) from e
             if full_id is None:
+                matches = {
+                    removed
+                    for removed in removed_ids(working)
+                    if removed == issue_id or removed.endswith(f"-{issue_id}")
+                }
+                if len(matches) > 1:
+                    names = ", ".join(sorted(matches))
+                    echo_error(f"{issue_id} matches several removed issues: {names}")
+                    raise typer.Exit(1)
+                full_id = next(iter(matches), None)
+            if full_id is None:
                 echo_error(f"Issue {issue_id} not found")
                 raise typer.Exit(1)
             if full_id not in resolved:
                 resolved.append(full_id)
 
-        store_path = storage.path.resolve()
         git_root = git_helpers.repo_root(cwd=storage.dogcats_dir)
         if git_root is None:
             echo_error(f"{store_path} is not inside a git repository")
@@ -72,7 +87,9 @@ def register(app: typer.Typer) -> None:
             raise typer.Exit(1) from e
 
         base = git_helpers.show_file(f":{repo_path}", cwd=git_root) or b""
-        plan = plan_stage(base, store_path.read_bytes(), resolved)
+        plan = plan_stage(base, working, resolved)
+        # The other ID of a moved issue is staged too, so the output names it.
+        resolved += [fid for fid in sorted(plan.staged) if fid not in resolved]
 
         if plan.changed:
             with tempfile.TemporaryDirectory() as tmp:
@@ -102,6 +119,7 @@ def register(app: typer.Typer) -> None:
                             for h in plan.not_staged
                         ],
                         "unstaged_parents": plan.unstaged_parents,
+                        "removed": plan.removed,
                         "rewritten": plan.rewritten,
                     }
                 ).decode()
@@ -111,7 +129,11 @@ def register(app: typer.Typer) -> None:
         not_staged_ids = {end for h in plan.not_staged for end in (h.from_id, h.to_id)}
         for full_id in resolved:
             count = plan.staged[full_id]
-            if count:
+            if count and full_id in plan.removed:
+                typer.echo(
+                    f"✓ Staged the removal of {full_id} ({plan.removed[full_id]})"
+                )
+            elif count:
                 noun = "record" if count == 1 else "records"
                 typer.echo(f"✓ Staged {full_id} ({count} {noun})")
             elif full_id in not_staged_ids:
@@ -128,6 +150,9 @@ def register(app: typer.Typer) -> None:
             typer.echo(
                 f"⚠ {child}'s parent {parent} is not committed or staged; stage it too"
             )
+        if "archived" in plan.removed.values():
+            archive = (Path(repo_path).parent / "archive").as_posix()
+            typer.echo(f"Stage the new file in {archive}/ too: it has the issue now")
         if plan.rewritten and plan.changed:
             typer.echo(
                 f"{repo_path} was rewritten since it was staged; "

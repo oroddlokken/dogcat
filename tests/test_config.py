@@ -571,6 +571,54 @@ class TestDetectPrefixFromIssues:
         prefix = _detect_namespace_from_issues(str(dogcats_dir))
         assert prefix == "valid"
 
+    def test_detect_from_the_namespace_field(self, tmp_path: Path) -> None:
+        """Current records have the namespace in a field of its own (dogcat-3q2q)."""
+        from dogcat.models import Issue
+        from dogcat.storage import JSONLStorage
+
+        path = tmp_path / ".dogcats" / "issues.jsonl"
+        storage = JSONLStorage(str(path), create_dir=True)
+        for issue_id, namespace in (("a", "main"), ("b", "main"), ("c", "side")):
+            storage.create(Issue(id=issue_id, namespace=namespace, title="x"))
+
+        assert _detect_namespace_from_issues(str(path.parent)) == "main"
+
+    def test_detect_counts_each_live_issue_once(self, tmp_path: Path) -> None:
+        """Updates do not add to the count, and deleted issues are left out."""
+        from dogcat.models import Issue
+        from dogcat.storage import JSONLStorage
+
+        path = tmp_path / ".dogcats" / "issues.jsonl"
+        storage = JSONLStorage(str(path), create_dir=True)
+        for issue_id, namespace in (
+            ("a", "updated"),
+            ("b", "main"),
+            ("c", "main"),
+            ("d", "deleted"),
+            ("e", "deleted"),
+            ("f", "deleted"),
+        ):
+            storage.create(Issue(id=issue_id, namespace=namespace, title="x"))
+        for title in ("1", "2", "3"):
+            storage.update("updated-a", {"title": title})
+        for issue_id in ("d", "e", "f"):
+            storage.delete(f"deleted-{issue_id}")
+
+        assert _detect_namespace_from_issues(str(path.parent)) == "main"
+
+    def test_detect_skips_lines_that_are_not_issue_records(
+        self, tmp_path: Path
+    ) -> None:
+        """A line with another shape does not stop the detection."""
+        dogcats_dir = tmp_path / ".dogcats"
+        dogcats_dir.mkdir()
+        (dogcats_dir / "issues.jsonl").write_text(
+            '[1]\n{"id": 5, "title": "x"}\n'
+            '{"id": "a", "namespace": "main", "title": "x"}\n',
+        )
+
+        assert _detect_namespace_from_issues(str(dogcats_dir)) == "main"
+
 
 class TestPrefixPrecedence:
     """Tests for prefix resolution precedence."""

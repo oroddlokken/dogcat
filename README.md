@@ -184,7 +184,7 @@ dcat has a custom merge driver (`dcat git setup` installs it) that resolves most
 
 - **Events**: The union of both sides' records, deduplicated by identity.
 
-**Detecting concurrent edits:** After a merge, run `dcat doctor --post-merge` to list the issues that both branches edited. The output shows which fields were affected and their values on each branch. If the merge dropped an edit you want, set the field again with `dcat update`. To avoid this, coordinate edits across branches.
+**Detecting concurrent edits:** After a merge, run `dcat doctor --post-merge` to list the issues that both branches edited. The output shows which fields were affected and their values on each branch. It also lists the issues that the merge took out because one branch had archived, pruned or moved them. If the merge dropped an edit you want, set the field again with `dcat update`. To avoid this, coordinate edits across branches.
 
 See [docs/merge-coverage.md](docs/merge-coverage.md) for the claim-to-test matrix and the known limitations.
 

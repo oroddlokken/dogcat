@@ -12,9 +12,11 @@ import typer
 
 from dogcat.config import (
     DogcatConfig,
+    detect_store_namespace,
     get_config_path,
-    get_namespace,
+    get_effective_local_config_path,
     load_config,
+    load_shared_config,
     migrate_config_keys,
     save_config,
 )
@@ -35,6 +37,7 @@ from ._list_options import (
 from ._validate import (
     ValidationError,
     detect_concurrent_edits,
+    detect_merge_removals,
     validate_jsonl,
 )
 
@@ -52,7 +55,7 @@ def register(app: typer.Typer) -> None:
         post_merge: bool = typer.Option(
             False,
             "--post-merge",
-            help="Detect same-issue concurrent edits from the latest merge",
+            help="Report concurrent edits and removed issues from the latest merge",
         ),
         check_id_distribution: bool = typer.Option(
             False,
@@ -68,7 +71,8 @@ def register(app: typer.Typer) -> None:
 
         Performs health checks on the installation, validates JSONL data
         integrity (fields, references, cycles), and suggests fixes.
-        Use --post-merge to detect concurrent edits after a git merge.
+        Use --post-merge to report concurrent edits, and issues that were removed or
+        kept, after a git merge.
         Use --check-id-distribution to inspect collision probability for
         the active ID-length thresholds.
         Exit code 0 = all OK, 1 = problems found.
@@ -78,8 +82,10 @@ def register(app: typer.Typer) -> None:
         report = HealthReport()
         validation_details: list[ValidationError] = []
 
-        # Resolve dogcats_dir via directory walk when using the default
-        if dogcats_dir == ".dogcats" and not Path(dogcats_dir).exists():
+        # Find the store as get_storage() does. A local .dogcats/ is not always the
+        # store: next to a .dogcatrc it may contain only config.local.toml
+        # (dogcat-4xyh).
+        if dogcats_dir == ".dogcats":
             dogcats_dir = find_dogcats_dir()
 
         # Check: global config status (~/.config/dogcat/config.toml)
@@ -195,12 +201,16 @@ def register(app: typer.Typer) -> None:
             ),
         )
 
+        # The fixes below write config.toml, which other repos may share. They change
+        # what load_shared_config() returns, never the merged load_config(), which
+        # contains the local settings of this repo.
+
         # Check 2a: config.toml exists
         config_path = get_config_path(dogcats_dir)
         config_exists = config_path.exists()
 
         if fix and not config_exists and dogcats_path.exists():
-            detected_prefix = get_namespace(dogcats_dir)
+            detected_prefix = detect_store_namespace(dogcats_dir)
             save_config(dogcats_dir, DogcatConfig(namespace=detected_prefix))
             config_exists = True
             typer.echo(
@@ -245,9 +255,10 @@ def register(app: typer.Typer) -> None:
             prefix_ok = bool(prefix_value)
 
             if fix and not prefix_ok:
-                detected_prefix = get_namespace(dogcats_dir)
-                config.namespace = detected_prefix
-                save_config(dogcats_dir, config)
+                detected_prefix = detect_store_namespace(dogcats_dir)
+                shared = load_shared_config(dogcats_dir)
+                shared.namespace = detected_prefix
+                save_config(dogcats_dir, shared)
                 prefix_ok = True
                 typer.echo(
                     f"Fixed: Set namespace='{detected_prefix}' in config.toml",
@@ -269,10 +280,14 @@ def register(app: typer.Typer) -> None:
             has_deprecated = config.issue_prefix is not None
             deprecated_ok = not has_deprecated
 
-            if fix and has_deprecated:
-                migrate_config_keys(config)
-                save_config(dogcats_dir, config)
-                deprecated_ok = True
+            shared = load_shared_config(dogcats_dir)
+            in_shared = shared.issue_prefix is not None
+
+            if fix and in_shared:
+                migrate_config_keys(shared)
+                save_config(dogcats_dir, shared)
+                in_shared = False
+                deprecated_ok = load_config(dogcats_dir).issue_prefix is None
                 typer.echo(
                     "Fixed: Renamed 'issue_prefix' to 'namespace' in config.toml",
                 )
@@ -286,7 +301,11 @@ def register(app: typer.Typer) -> None:
                         "(renamed to 'namespace')"
                     ),
                     passed=deprecated_ok,
-                    fix="Run 'dcat doctor --fix' to migrate",
+                    fix=(
+                        "Run 'dcat doctor --fix' to migrate"
+                        if in_shared
+                        else "Rename 'issue_prefix' to 'namespace' in config.local.toml"
+                    ),
                 ),
             )
 
@@ -296,10 +315,17 @@ def register(app: typer.Typer) -> None:
             has_both = bool(config.visible_namespaces and config.hidden_namespaces)
             mutual_ok = not has_both
 
-            if fix and has_both:
-                config.hidden_namespaces = None
-                save_config(dogcats_dir, config)
-                mutual_ok = True
+            shared = load_shared_config(dogcats_dir)
+            both_in_shared = bool(
+                shared.visible_namespaces and shared.hidden_namespaces
+            )
+
+            if fix and both_in_shared:
+                shared.hidden_namespaces = None
+                save_config(dogcats_dir, shared)
+                both_in_shared = False
+                config = load_config(dogcats_dir)
+                mutual_ok = not (config.visible_namespaces and config.hidden_namespaces)
                 typer.echo(
                     "Fixed: Removed 'hidden_namespaces' (kept 'visible_namespaces')",
                 )
@@ -313,12 +339,16 @@ def register(app: typer.Typer) -> None:
                         " (mutually exclusive)"
                     ),
                     passed=mutual_ok,
-                    fix="Run 'dcat doctor --fix' to remove hidden_namespaces",
+                    fix=(
+                        "Run 'dcat doctor --fix' to remove hidden_namespaces"
+                        if both_in_shared
+                        else "Remove one of the two keys from config.local.toml"
+                    ),
                 ),
             )
 
         # Check 2e: config.local.toml gitignored (if it exists)
-        local_config_file = dogcats_path / "config.local.toml"
+        local_config_file = get_effective_local_config_path(dogcats_dir)
         if local_config_file.exists():
             local_gitignored = is_gitignored(str(local_config_file))
             report.add(
@@ -524,6 +554,7 @@ def register(app: typer.Typer) -> None:
 
         # Post-merge concurrent edit detection
         merge_warnings: list[dict[str, Any]] = []
+        merge_removals: dict[str, list[dict[str, str]]] = {}
         post_merge_skip_reason: str | None = None
         if post_merge:
             import dogcat.git as git_helpers
@@ -550,6 +581,7 @@ def register(app: typer.Typer) -> None:
                     merge_warnings = detect_concurrent_edits(
                         storage_rel=storage_rel,
                     )
+                    merge_removals = detect_merge_removals(storage_rel=storage_rel)
 
         # Print the skip reason to stderr — the previous ``pass`` printed nothing and
         # made --post-merge appear to succeed cleanly even when no detection ran at all.
@@ -564,6 +596,7 @@ def register(app: typer.Typer) -> None:
                 all_passed=all_passed,
                 validation=validation_details,
                 merge_warnings=merge_warnings,
+                merge_removals=merge_removals,
                 post_merge_skip_reason=post_merge_skip_reason,
                 id_distribution=id_distribution,
             )
@@ -573,6 +606,7 @@ def register(app: typer.Typer) -> None:
                 all_passed=all_passed,
                 validation=validation_details,
                 merge_warnings=merge_warnings,
+                merge_removals=merge_removals,
                 id_distribution=id_distribution,
                 leftover_inbox=inbox_file if inbox_file.exists() else None,
             )
@@ -617,6 +651,7 @@ def _render_doctor_json(
     all_passed: bool,
     validation: list[ValidationError],
     merge_warnings: list[dict[str, Any]],
+    merge_removals: dict[str, list[dict[str, str]]],
     post_merge_skip_reason: str | None,
     id_distribution: list[IdDistributionRow],
 ) -> None:
@@ -638,6 +673,8 @@ def _render_doctor_json(
         output_data["validation_details"] = [e.to_dict() for e in validation]
     if merge_warnings:
         output_data["concurrent_edits"] = merge_warnings
+    if merge_removals:
+        output_data["merge_removals"] = merge_removals
     if post_merge_skip_reason:
         output_data["post_merge_skipped"] = post_merge_skip_reason
     if id_distribution:
@@ -651,6 +688,7 @@ def _render_doctor_text(
     all_passed: bool,
     validation: list[ValidationError],
     merge_warnings: list[dict[str, Any]],
+    merge_removals: dict[str, list[dict[str, str]]],
     id_distribution: list[IdDistributionRow],
     leftover_inbox: Path | None,
 ) -> None:
@@ -711,6 +749,8 @@ def _render_doctor_text(
                     f"  branch_2={diff['branch_2']!r}",
                 )
 
+    _print_merge_removals(merge_removals)
+
     if leftover_inbox is not None:
         typer.echo(
             f"Note: dcat no longer reads {leftover_inbox}. You can delete the file.",
@@ -725,6 +765,34 @@ def _render_doctor_text(
                 fg="red",
             ),
         )
+
+
+# Issues listed under each heading of the post-merge report; --json has all of them.
+_MAX_LISTED_REMOVALS = 10
+
+
+def _print_merge_removals(removals: dict[str, list[dict[str, str]]]) -> None:
+    """Print the result of :func:`detect_merge_removals`."""
+    headings = {
+        "dropped": "Not in the store after the merge",
+        "kept": "Kept, although one branch had removed it",
+        "lost_relations": "Lost with an issue that one branch had removed",
+    }
+    for name, heading in headings.items():
+        entries = removals.get(name, [])
+        if not entries:
+            continue
+        typer.echo(f"\n{heading} ({len(entries)}):")
+        for entry in entries[:_MAX_LISTED_REMOVALS]:
+            if name == "lost_relations":
+                verb = "depends on" if entry["type"] == "dependency" else "links to"
+                typer.echo(f"  {entry['from']} {verb} {entry['to']}")
+            else:
+                typer.echo(
+                    f"  {entry['issue_id']}: {entry['title']} ({entry['reason']})"
+                )
+        if len(entries) > _MAX_LISTED_REMOVALS:
+            typer.echo(f"  ... and {len(entries) - _MAX_LISTED_REMOVALS} more")
 
 
 @dataclass

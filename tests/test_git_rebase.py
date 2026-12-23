@@ -6,16 +6,16 @@ import os
 import threading
 from contextlib import contextmanager
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 import meteorjson as orjson
+import pytest
 
 from dogcat.models import Issue
 
 if TYPE_CHECKING:
     from collections.abc import Generator
 
-    import pytest
     from conftest import GitRepo
     from typer.testing import Result
 
@@ -550,6 +550,85 @@ class TestGitRebaseThreeWayBase:
 
         s = repo.storage()
         assert s.get_dependencies("test-x") == []
+
+    @pytest.mark.parametrize("style", ["merge", "diff3", "zdiff3"])
+    def test_same_result_as_the_merge_driver(
+        self, git_repo: GitRepo, style: str
+    ) -> None:
+        """Changes that git applies outside the markers are not lost.
+
+        One branch archives an issue, the other adds a child to it. Git takes the
+        removed lines out before the conflict starts, so the markers do not show that
+        the issue was in base. (dogcat-64ar)
+        """
+        from typer.testing import CliRunner
+
+        from dogcat.cli import app
+        from dogcat.merge_driver import merge_jsonl, parse_jsonl_bytes
+
+        def _dcat(*args: str) -> None:
+            result = CliRunner().invoke(
+                app, [*args, "--dogcats-dir", str(repo.dogcats_dir)]
+            )
+            assert result.exit_code == 0, result.output
+
+        def _version(ref: str) -> list[dict[str, Any]]:
+            raw = repo.git("show", f"{ref}:.dogcats/issues.jsonl").stdout
+            return parse_jsonl_bytes(raw.encode(), ref)
+
+        repo = git_repo
+        repo.git("config", "merge.conflictStyle", style)
+        s = repo.storage()
+        s.create(Issue(id="x", namespace="test", title="X"))
+        s.close("test-x")
+        for n in range(5):
+            s.create(Issue(id=f"n{n}", namespace="test", title=f"N{n}"))
+        repo.commit_all("Seed")
+        repo.create_branch("feature")
+        _dcat("create", "Child", "--namespace", "test", "--parent", "test-x")
+        repo.commit_all("Child")
+        repo.switch_branch("main")
+        _dcat("archive", "--yes")
+        _dcat("create", "On main", "--namespace", "test")
+        repo.commit_all("Archive")
+        assert repo.merge("feature").returncode != 0
+        expected = merge_jsonl(
+            _version("main~1"), _version("main"), _version("feature")
+        )
+
+        old_cwd = _in_repo(repo)
+        try:
+            exit_code, output = _run_dcat_rebase()
+        finally:
+            os.chdir(old_cwd)
+
+        assert exit_code == 0, output
+        records = [orjson.loads(line) for line in repo.read_jsonl_lines()]
+        assert records == expected
+        assert repo.storage().get("test-x") is not None
+
+    def test_write_during_the_conflict_is_kept(self, git_repo: GitRepo) -> None:
+        """A record that is in the file but in no index stage stays."""
+        repo = git_repo
+        repo.create_branch("feature")
+        repo.storage().create(Issue(id="f", namespace="test", title="F"))
+        repo.commit_all("F")
+        repo.switch_branch("main")
+        repo.storage().create(Issue(id="m", namespace="test", title="M"))
+        repo.commit_all("M")
+        assert repo.merge("feature").returncode != 0
+        late = {**orjson.loads(repo.read_jsonl_lines()[1]), "id": "late"}
+        with repo.storage_path.open("ab") as f:
+            f.write(orjson.dumps(late) + b"\n")
+
+        old_cwd = _in_repo(repo)
+        try:
+            exit_code, output = _run_dcat_rebase()
+        finally:
+            os.chdir(old_cwd)
+
+        assert exit_code == 0, output
+        assert repo.storage().get_issue_ids() == {"test-f", "test-m", "test-late"}
 
     def test_warns_when_no_base_is_reachable(
         self,

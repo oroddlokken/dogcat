@@ -1,6 +1,7 @@
 """Tests for dcat CLI commands."""
 
 import json
+import subprocess
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
@@ -1389,3 +1390,71 @@ class TestCreateStatusValidation:
         assert offered == {value for _label, value in STATUS_OPTIONS}
         assert "tombstone" not in offered
         assert "unknown" not in offered
+
+
+class TestCreateSharedStoreNamespace:
+    """The namespace of a new issue when .dogcatrc names a shared store (dogcat-1puc).
+
+    The repo also has a local .dogcats/ that contains only config.local.toml.
+    """
+
+    @pytest.fixture
+    def shared(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+        """Create store/ and app/, change to app/ and return the shared store."""
+        store_repo = tmp_path / "store"
+        app_repo = tmp_path / "app"
+        for repo in (store_repo, app_repo):
+            repo.mkdir()
+            subprocess.run(["git", "init"], cwd=repo, capture_output=True, check=True)
+        store = store_repo / ".dogcats"
+
+        monkeypatch.chdir(store_repo)
+        self._run("init", "--namespace", "issues")
+        monkeypatch.chdir(app_repo)
+        self._run("init", "--use-existing-folder", str(store))
+        local = app_repo / ".dogcats" / "config.local.toml"
+        local.parent.mkdir(exist_ok=True)
+        local.write_text("")
+        return store
+
+    @staticmethod
+    def _run(*args: str) -> str:
+        result = runner.invoke(app, list(args))
+        assert result.exit_code == 0, result.output
+        return result.stdout
+
+    @staticmethod
+    def _namespaces(store: Path) -> list[str]:
+        from dogcat.storage import JSONLStorage
+
+        return [i.namespace for i in JSONLStorage(str(store / "issues.jsonl")).list()]
+
+    def test_create_uses_the_namespace_of_the_store(self, shared: Path) -> None:
+        """The issue gets the store's namespace, and list shows it."""
+        self._run("create", "Shared issue")
+
+        assert self._namespaces(shared) == ["issues"]
+        assert "Shared issue" in self._run("list")
+
+    def test_new_uses_the_namespace_of_the_store(self, shared: Path) -> None:
+        """The editor is opened with the store's namespace."""
+        with patch("dogcat.tui.editor.new_issue", return_value=None) as editor:
+            self._run("new", "Shared issue")
+
+        storage, namespace = editor.call_args[0]
+        assert storage.dogcats_dir.resolve() == shared.resolve()
+        assert namespace == "issues"
+
+    def test_local_namespace_is_used_before_the_store(self, shared: Path) -> None:
+        """A namespace in the repo's config.local.toml is still used first."""
+        self._run("config", "set", "namespace", "backend", "--local")
+        self._run("create", "Backend issue")
+
+        assert self._namespaces(shared) == ["backend"]
+
+    def test_namespace_option_is_used_first(self, shared: Path) -> None:
+        """--namespace is preferred over both config files."""
+        self._run("config", "set", "namespace", "backend", "--local")
+        self._run("create", "Other issue", "--namespace", "other")
+
+        assert self._namespaces(shared) == ["other"]

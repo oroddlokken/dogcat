@@ -16,6 +16,7 @@ from typer.testing import CliRunner
 
 from dogcat import write_hook
 from dogcat.cli import app
+from dogcat.event_log import is_removal_record
 from dogcat.global_config import get_global_config_path, load_global_config
 from dogcat.storage import JSONLStorage
 from dogcat.write_hook import WriteHookRejectedError
@@ -532,7 +533,11 @@ def test_namespace_preflight_rolls_back_and_checks_once(
     renamed = storage.change_namespace(issue.full_id, "other")
     assert renamed.namespace == "other"
     events = [json.loads(line) for line in storage.path.read_text().splitlines()]
-    events = [event for event in events if event.get("record_type") == "event"]
+    events = [
+        event
+        for event in events
+        if event.get("record_type") == "event" and not is_removal_record(event)
+    ]
     assert {event["issue_id"] for event in events} == {renamed.full_id}
     assert any(
         event.get("changes", {}).get("namespace") == {"old": "test", "new": "other"}
@@ -554,7 +559,11 @@ def test_bulk_namespace_preflight(storage: JSONLStorage, hook_log: Path) -> None
     renamed = storage.rename_namespace("test", "other")
     assert len(renamed) == 2
     events = [json.loads(line) for line in storage.path.read_text().splitlines()]
-    events = [event for event in events if event.get("record_type") == "event"]
+    events = [
+        event
+        for event in events
+        if event.get("record_type") == "event" and not is_removal_record(event)
+    ]
     assert {event["issue_id"] for event in events} == {
         issue.full_id for issue in renamed
     }

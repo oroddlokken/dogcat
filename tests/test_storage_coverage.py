@@ -5,6 +5,7 @@ from pathlib import Path
 import meteorjson as orjson
 import pytest
 
+from dogcat.event_log import is_removal_record
 from dogcat.models import Issue, IssueType, Status
 from dogcat.storage import JSONLStorage
 
@@ -75,7 +76,7 @@ class TestPruneTombstones:
         event_issue_ids: set[str] = set()
         for line in raw_lines:
             data = orjson.loads(line)
-            if data.get("record_type") == "event":
+            if data.get("record_type") == "event" and not is_removal_record(data):
                 event_issue_ids.add(data["issue_id"])
 
         # Events for the pruned issue should be gone

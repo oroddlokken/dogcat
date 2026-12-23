@@ -7,6 +7,7 @@ from typing import Any
 import typer
 
 from dogcat.config import (
+    get_effective_local_config_path,
     get_namespace,
     load_config,
     load_local_config,
@@ -292,9 +293,7 @@ def register(app: typer.Typer) -> None:
             config[key] = coerced
             save_local_config(dogcats_dir, config)
             typer.echo(f"Set {key} = {coerced} (local)")
-            from pathlib import Path
-
-            local_file = Path(dogcats_dir) / "config.local.toml"
+            local_file = get_effective_local_config_path(dogcats_dir)
             if not is_gitignored(str(local_file)):
                 typer.echo(
                     "Warning: .dogcats/config.local.toml is not in .gitignore. "

@@ -16,7 +16,7 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 from textual.app import App, ComposeResult
-from textual.widgets import Button, Input
+from textual.widgets import Button, Checkbox, Input
 from tui_test_helpers import wait_for_workers
 
 from dogcat.constants import LOCK_FILENAME
@@ -131,6 +131,27 @@ class TestContendedSave:
         # The form was snapshotted at dispatch, so the keystroke typed during
         # the wait is not part of the write.
         assert stored.owner is None
+
+    @pytest.mark.asyncio
+    async def test_manual_checkbox_keeps_metadata_written_meanwhile(
+        self, tmp_path: Path
+    ) -> None:
+        """Only the manual flag is taken from the panel's metadata (dogcat-4poi)."""
+        storage = _make_store(tmp_path)
+        issue = storage.create(Issue(id="meta1", title="Original"))
+
+        app = _PanelApp(issue, storage)
+        async with app.run_test() as pilot:
+            panel = app.query_one("#panel", IssueDetailPanel)
+            JSONLStorage(str(storage.path)).update(
+                issue.full_id, {"metadata": {"other": "kept"}}
+            )
+            panel.query_one("#manual-input", Checkbox).value = True
+            await pilot.press("ctrl+s")
+            await asyncio.wait_for(wait_for_workers(app), timeout=10)
+
+        stored = _reread(storage, issue.full_id)
+        assert stored.metadata == {"other": "kept", "manual": True}
 
     @pytest.mark.asyncio
     async def test_second_save_is_refused_while_one_is_in_flight(

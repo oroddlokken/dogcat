@@ -224,6 +224,7 @@ def register(app: typer.Typer) -> None:
                     typer.echo(f"  Including {stats.dependencies} dependency record(s)")
                 if stats.links:
                     typer.echo(f"  Including {stats.links} link record(s)")
+                typer.echo("  If you commit .dogcats/, include the new archive file.")
 
         except typer.Exit:
             raise

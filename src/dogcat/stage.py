@@ -22,6 +22,13 @@ base's bytes plus appended records, with one exception noted below:
   id gets its current issue record, ``add``/``remove`` records for dependencies and
   links that differ, and the event lines the base lacks.
 
+An issue ID that was archived, pruned or moved to another namespace is not in the
+working file, but its removal event is. Staging it first applies the removal to the
+base: the lines of an archived or pruned issue are dropped, and a moved issue gets its
+new ID everywhere in the base, also where another issue refers to it. The rest then
+works as above. The old and the new ID of a moved issue are always staged together,
+because the commit would otherwise contain both or neither (dogcat-36tz).
+
 A dependency or link is staged only when both issues are in the base or in this run's
 staged set; otherwise the commit would include a dependency on an id it does not
 contain, which ``dcat doctor --fix`` then deletes. Those records are reported as not
@@ -43,6 +50,7 @@ from dogcat._records import (
     parse_link_record,
 )
 from dogcat.constants import DEFAULT_NAMESPACE
+from dogcat.event_log import is_removal_record, new_id_in, removal_reason
 from dogcat.models import classify_record, dict_to_issue, issue_to_dict
 
 if TYPE_CHECKING:
@@ -75,6 +83,8 @@ class StagePlan:
     # this run. The parent reference is inside the issue record, so it is staged with
     # the issue, while a dependency or link record can be kept as not staged.
     unstaged_parents: dict[str, str] = field(default_factory=dict[str, str])
+    # Staged id that is no longer in the store -> the reason in its removal event.
+    removed: dict[str, str] = field(default_factory=dict[str, str])
     rewritten: bool = False
 
     @property
@@ -125,6 +135,102 @@ def _replay(lines: Iterable[bytes]) -> _State:
         except (ValueError, KeyError, TypeError, AttributeError):
             continue
     return state
+
+
+def _removal_reasons(lines: Iterable[bytes]) -> dict[str, str]:
+    """Return the reason in the last removal event of each issue ID in ``lines``."""
+    reasons: dict[str, str] = {}
+    for line in lines:
+        data = _load(line)
+        if (
+            data is None
+            or data.get("record_type") != "event"
+            or not is_removal_record(data)
+        ):
+            continue
+        reason = removal_reason(data)
+        if isinstance(reason, str) and isinstance(data.get("issue_id"), str):
+            reasons[data["issue_id"]] = reason
+    return reasons
+
+
+def removed_ids(working: bytes) -> set[str]:
+    """Return the issue IDs that the file has a removal event for."""
+    return set(_removal_reasons(_lines(working)))
+
+
+def _with_moves(ids: set[str], reasons: dict[str, str]) -> set[str]:
+    """Return ``ids`` with every old and new ID of the same issues."""
+    moves = [
+        {old, new} for old, reason in reasons.items() if (new := new_id_in(reason))
+    ]
+    found = set(ids)
+    while more := [move for move in moves if found & move and not move <= found]:
+        found.update(*more)
+    return found
+
+
+def _final_id(full_id: str, reasons: dict[str, str], live: set[str]) -> str:
+    """Follow the moves of a removed ID to the last one."""
+    seen: set[str] = set()
+    while full_id not in live and full_id not in seen:
+        seen.add(full_id)
+        new_id = new_id_in(reasons.get(full_id, ""))
+        if new_id is None:
+            break
+        full_id = new_id
+    return full_id
+
+
+_REFERENCE_FIELDS = {
+    "issue": ("parent", "duplicate_of"),
+    "event": ("issue_id",),
+    "dependency": ("issue_id", "depends_on_id"),
+    "link": ("from_id", "to_id"),
+}
+
+
+def _apply_removals(
+    base: list[bytes], renames: dict[str, str], dropped: set[str], working: _State
+) -> list[bytes]:
+    """Return the base lines with ``renames`` applied and ``dropped`` issues left out.
+
+    A line that neither concerns is returned as it is. A dependency or link of a dropped
+    issue is left out if the working file does not have it either.
+    """
+    lines: list[bytes] = []
+    for line in base:
+        data = _load(line)
+        rtype = classify_record(data) if data is not None else ""
+        if data is None or rtype not in _REFERENCE_FIELDS or is_removal_record(data):
+            lines.append(line)
+            continue
+        renamed = False
+        for name in _REFERENCE_FIELDS[rtype]:
+            value = data.get(name)
+            if isinstance(value, str) and value in renames:
+                data[name] = renames[value]
+                renamed = True
+        if rtype == "issue":
+            full_id = _issue_full_id(data)
+            new_id = renames.get(full_id, full_id)
+            if new_id != full_id:
+                # A move changes the namespace only.
+                data["namespace"] = new_id.removesuffix(f"-{data['id']}")
+                renamed = True
+            drop = new_id in dropped
+        elif rtype == "event":
+            drop = data.get("issue_id") in dropped
+        else:
+            current = working.deps if rtype == "dependency" else working.links
+            try:
+                edge = _edge(data, rtype)
+                drop = bool(dropped & {edge[0], edge[1]}) and edge not in current
+            except (KeyError, TypeError):  # malformed, so not known to be of the issue
+                drop = False
+        if not drop:
+            lines.append(orjson.dumps(data) if renamed else line)
+    return lines
 
 
 def _edge(data: dict[str, Any], rtype: str) -> tuple[str, str, str]:
@@ -274,25 +380,39 @@ def plan_stage(base: bytes, working: bytes, ids: Iterable[str]) -> StagePlan:
     Args:
         base: The file as it stands in the index (empty when untracked).
         working: The file in the working tree.
-        ids: Full issue IDs to stage, already resolved.
+        ids: Full issue IDs to stage, already resolved. An ID from
+            :func:`removed_ids` stages the removal.
     """
-    id_set = set(ids)
     base_list = _lines(base)
     working_list = _lines(working)
+    working_state = _replay(working_list)
+    live = set(working_state.issues)
+
+    # Only removals that the base does not have yet; an earlier one is staged already.
+    reasons = _removal_reasons((Counter(working_list) - Counter(base_list)).elements())
+    id_set = _with_moves(set(ids), reasons)
+    removed = {fid: reasons[fid] for fid in sorted(id_set - live) if fid in reasons}
+    if removed:
+        final = {fid: _final_id(fid, reasons, live) for fid in removed}
+        applied = _apply_removals(
+            base_list,
+            {old: new for old, new in final.items() if old != new},
+            {new for new in final.values() if new not in live},
+            working_state,
+        )
+        if applied != base_list:
+            base_list = applied
+            base = b"".join(line + b"\n" for line in base_list)
     base_counts = Counter(base_list)
     rewritten = bool(base_counts - Counter(working_list))
 
     base_state = _replay(base_list)
     col = _Collector(id_set, set(base_state.issues))
-    working_state: _State | None = None
     if rewritten:
-        working_state = _replay(working_list)
         _collect_from_state(base_state, base_counts, working_state, working_list, col)
     else:
         _collect_appended(base_counts, working_list, col)
 
-    if working_state is None:
-        working_state = _replay(working_list)
     unstaged_parents: dict[str, str] = {}
     for full_id in sorted(id_set):
         issue = working_state.issues.get(full_id)
@@ -318,5 +438,6 @@ def plan_stage(base: bytes, working: bytes, ids: Iterable[str]) -> StagePlan:
         staged=col.counts,
         not_staged=list(col.not_staged.values()),
         unstaged_parents=unstaged_parents,
+        removed=removed,
         rewritten=rewritten,
     )

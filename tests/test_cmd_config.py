@@ -436,6 +436,36 @@ class TestConfigLocal:
         output = result.stdout + (result.stderr or "")
         assert "not in .gitignore" in output
 
+    @pytest.mark.parametrize("ignored_in", ["app", "store"])
+    def test_config_set_local_checks_the_file_it_wrote(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, ignored_in: str
+    ) -> None:
+        """With a .dogcatrc, the repo's own file counts (dogcat-5t3f)."""
+        import subprocess
+
+        # app/ is a repo inside the one with the store, so that git can answer for
+        # the files of both.
+        store = tmp_path / ".dogcats"
+        app_repo = tmp_path / "app"
+        app_repo.mkdir()
+        for repo in (tmp_path, app_repo):
+            subprocess.run(["git", "init"], cwd=repo, capture_output=True, check=True)
+        monkeypatch.chdir(tmp_path)
+        assert runner.invoke(app, ["init"]).exit_code == 0
+        monkeypatch.chdir(app_repo)
+        result = runner.invoke(app, ["init", "--use-existing-folder", str(store)])
+        assert result.exit_code == 0, result.output
+
+        rule = ".dogcats/config.local.toml\n"
+        for name, repo in (("app", app_repo), ("store", tmp_path)):
+            (repo / ".gitignore").write_text(rule if name == ignored_in else "")
+
+        result = runner.invoke(app, ["config", "set", "namespace", "x", "--local"])
+
+        assert result.exit_code == 0, result.output
+        assert (app_repo / ".dogcats" / "config.local.toml").exists()
+        assert ("not in .gitignore" in result.output) == (ignored_in == "store")
+
 
 class TestConfigArrayKeys:
     """Test config array key handling."""

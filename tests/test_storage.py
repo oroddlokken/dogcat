@@ -6,6 +6,7 @@ from pathlib import Path
 import meteorjson as orjson
 import pytest
 
+from dogcat.event_log import is_removal_record
 from dogcat.models import DependencyType, Issue, IssueType, LinkType, Status
 from dogcat.storage import JSONLStorage
 
@@ -2348,9 +2349,9 @@ class TestSingleParsePerCommand:
         JSONLStorage(str(storage.path)).prune_tombstones()
 
         event_ids = {
-            orjson.loads(line)["issue_id"]
-            for line in storage.path.read_bytes().splitlines()
-            if orjson.loads(line).get("record_type") == "event"
+            record["issue_id"]
+            for record in map(orjson.loads, storage.path.read_bytes().splitlines())
+            if record.get("record_type") == "event" and not is_removal_record(record)
         }
         assert event_ids == {"t-keep"}
 
@@ -2826,7 +2827,7 @@ class TestChangeNamespace:
         event_issue_ids: set[str] = set()
         for line in raw_lines:
             data = orjson.loads(line)
-            if data.get("record_type") == "event":
+            if data.get("record_type") == "event" and not is_removal_record(data):
                 event_issue_ids.add(data["issue_id"])
 
         # Old namespace should not appear in any events

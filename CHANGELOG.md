@@ -5,6 +5,21 @@
 ### Added
 
 - **`dcat wrapped` shows a recap of your last 12 months of issues.** It covers every repo up to three levels below the current folder, or the current repo, archived issues included. `--everyone` and `--by` choose whose issues count, `--year`, `--from` and `--to` choose the days, and `--hide-repos` leaves out repo names for screenshots. List your other git emails and usernames in the new global config key `my_identities` (closes dogcat-21j2).
+- **`dcat doctor --post-merge` lists the issues that the merge took out or kept.** It names issues that are gone because one branch archived, pruned or moved them, issues that stayed because the other branch had changed them, and dependencies or links that were lost with a removed issue. With `--json` they are in `merge_removals` (closes dogcat-4uf7).
+
+### Fixed
+
+- **Merging an older branch no longer restores archived issues.** The same goes for pruned issues and the old IDs of moved ones. `dcat archive`, `dcat prune` and namespace changes now write a small removal event that stays in `issues.jsonl`, and the merge driver takes an issue out only if there is one. **Upgrade everyone who shares the store together:** a merge or `dcat prune` by an older dcat can still bring removed issues back. Issues archived before the upgrade have no such event, so an old branch can still restore them (closes dogcat-2z7e).
+- **A merge no longer closes an issue that one branch reopened.** The comments of both branches are kept too, and a comment on one branch no longer undoes a status change on the other (closes dogcat-4pcs).
+- **A namespace change merges with edits from another branch.** The merge used to leave two copies of the issue, one under each ID (closes dogcat-5mob).
+- **`dcat git rebase` no longer loses records when the merge driver is not set up.** It read the two sides from the conflict markers, where changes that git had already applied are missing (closes dogcat-64ar).
+- **Parallel `dcat comment`, `dcat label` and `dcat mark-manual` commands on one issue no longer overwrite each other.** Every command exited 0, but some comments and labels were lost (closes dogcat-4poi).
+- **`dcat update --namespace` together with other options no longer leaves two copies of the issue** (closes dogcat-5m17).
+- **`dcat stage` stages issues that were archived, pruned or moved to another namespace.** Give it the old ID, or either ID of a moved issue. A commit after a move used to contain the issue under both IDs (closes dogcat-36tz).
+- **A store without a namespace in its config uses the one that most of its issues have.** The detection did not read current records and used the folder name instead. **`dcat list` can therefore show other issues than before in such a store;** set `namespace` in `config.toml` to choose (closes dogcat-3q2q).
+- **`dcat create` and `dcat new` use the namespace of the shared store that `.dogcatrc` names.** In a repo with a local `.dogcats/` that sets no namespace, a new issue got the name of the repo folder, and `dcat list` then hid it (closes dogcat-1puc).
+- **`dcat doctor` checks the store that `.dogcatrc` names, also when the repo has a local `.dogcats/`.** `--fix` no longer writes settings from `config.local.toml` to the shared `config.toml` (closes dogcat-4xyh).
+- **`dcat config set --local` no longer warns about `.gitignore` when the file it wrote is ignored.** With a shared store it checked the store's file instead (closes dogcat-5t3f).
 
 ## 0.16.1 (2026-12-23)
 

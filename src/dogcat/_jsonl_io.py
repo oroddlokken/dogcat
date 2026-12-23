@@ -18,7 +18,7 @@ from pathlib import Path
 from typing import IO, TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Iterator
+    from collections.abc import Callable, Iterator, Sequence
 
 
 def atomic_rewrite_jsonl(
@@ -175,6 +175,8 @@ def split_and_rewrite_jsonl(
     archive: Path,
     archive_dir: Path,
     classify: Callable[[bytes], bool],
+    *,
+    new_source_lines: Sequence[bytes] = (),
 ) -> tuple[int, int]:
     """Partition ``source`` into archive vs keep, then atomically rewrite both.
 
@@ -184,6 +186,9 @@ def split_and_rewrite_jsonl(
     that is not valid JSON whose classifier raises) are the caller's responsibility —
     they should classify such lines as "keep" so no line is dropped from the source
     without an error.
+
+    ``new_source_lines``, each with its newline, are written after the lines that stay
+    in the source, in the same rewrite, and are counted as remaining.
 
     The file is streamed three times — once to classify, once per output file
     to write — rather than held in memory as three copies. Callers already hold the
@@ -219,10 +224,13 @@ def split_and_rewrite_jsonl(
         archive_dir,
         _copy_marked_lines(source, marks_bytes, _ARCHIVE, archived_count),
     )
-    atomic_rewrite_jsonl(
-        source,
-        source_dir,
-        _copy_marked_lines(source, marks_bytes, _KEEP, remaining_count),
-    )
+    copy_kept = _copy_marked_lines(source, marks_bytes, _KEEP, remaining_count)
 
-    return archived_count, remaining_count
+    def _write_source(out: IO[bytes]) -> int:
+        count = copy_kept(out)
+        out.writelines(new_source_lines)
+        return count + len(new_source_lines)
+
+    atomic_rewrite_jsonl(source, source_dir, _write_source)
+
+    return archived_count, remaining_count + len(new_source_lines)

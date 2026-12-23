@@ -426,7 +426,10 @@ def register(app: typer.Typer) -> None:
 
                 if depends_on:
                     storage.add_dependency(
-                        issue_id, depends_on, "blocks", created_by=final_updated_by
+                        issue.full_id,
+                        depends_on,
+                        "blocks",
+                        created_by=final_updated_by,
                     )
                 if blocks:
                     storage.add_dependency(

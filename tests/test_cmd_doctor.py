@@ -912,6 +912,103 @@ class TestDoctorLocalConfigGitignore:
         assert check["passed"] is True
 
 
+class TestDoctorSharedStore:
+    """Doctor in a repo whose .dogcatrc names a shared store (dogcat-4xyh).
+
+    The repo also has a local .dogcats/ that contains only config.local.toml.
+    """
+
+    @pytest.fixture
+    def shared(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+        """Create store/ and app/, change to app/ and return the shared store."""
+        store_repo = tmp_path / "store"
+        app_repo = tmp_path / "app"
+        for repo in (store_repo, app_repo):
+            repo.mkdir()
+            subprocess.run(["git", "init"], cwd=repo, capture_output=True, check=True)
+        store = store_repo / ".dogcats"
+
+        monkeypatch.chdir(store_repo)
+        for args in (["init", "--namespace", "issues"], ["create", "Shared issue"]):
+            result = runner.invoke(app, args)
+            assert result.exit_code == 0, result.output
+
+        monkeypatch.chdir(app_repo)
+        for args in (
+            ["init", "--use-existing-folder", str(store)],
+            ["config", "set", "namespace", "backend", "--local"],
+        ):
+            result = runner.invoke(app, args)
+            assert result.exit_code == 0, result.output
+        assert self._local_files() == ["config.local.toml"]
+        return store
+
+    @staticmethod
+    def _local_files() -> list[str]:
+        return sorted(p.name for p in Path(".dogcats").iterdir())
+
+    @staticmethod
+    def _doctor(*args: str) -> tuple[int, dict[str, dict[str, object]]]:
+        result = runner.invoke(app, ["doctor", "--json", *args])
+        # --fix prints its "Fixed:" lines before the JSON.
+        payload = json.loads(result.stdout[result.stdout.index("{") :])
+        return result.exit_code, payload["checks"]
+
+    def test_healthy_shared_store_passes(self, shared: Path) -> None:
+        """The checks read the shared store, and a healthy one exits 0."""
+        exit_code, checks = self._doctor()
+        assert exit_code == 0
+        assert str(shared) in str(checks["issues_jsonl"]["description"])
+
+    def test_damage_in_shared_store_is_found(self, shared: Path) -> None:
+        """A malformed line in the shared store fails the check."""
+        with (shared / "issues.jsonl").open("a") as f:
+            f.write("not json\n")
+        exit_code, checks = self._doctor()
+        assert exit_code == 1
+        assert checks["issues_jsonl"]["passed"] is False
+
+    def test_fix_creates_no_files_in_the_local_folder(self, shared: Path) -> None:
+        """--fix creates config.toml in the store, without the app's namespace."""
+        (shared / "config.toml").unlink()
+        exit_code, _ = self._doctor("--fix")
+        assert exit_code == 0
+        assert self._local_files() == ["config.local.toml"]
+        # The namespace of the issues, not the name of the folder or the app's.
+        assert (shared / "config.toml").read_text() == 'namespace = "issues"\n'
+
+    def test_fix_does_not_write_local_settings_to_the_store(self, shared: Path) -> None:
+        """A migrated config.toml does not get the namespace of the app repo."""
+        (shared / "config.toml").write_text('issue_prefix = "issues"\n')
+        exit_code, _ = self._doctor("--fix")
+        assert exit_code == 0
+        assert (shared / "config.toml").read_text() == 'namespace = "issues"\n'
+
+    def test_fix_leaves_a_conflict_with_the_local_config(self, shared: Path) -> None:
+        """--fix does not change the store's visibility for one repo's local key."""
+        shared_config = 'namespace = "issues"\nhidden_namespaces = ["old"]\n'
+        (shared / "config.toml").write_text(shared_config)
+        with Path(".dogcats/config.local.toml").open("a") as f:
+            f.write('visible_namespaces = ["backend"]\n')
+        exit_code, checks = self._doctor("--fix")
+        assert exit_code == 1
+        assert "config.local.toml" in str(checks["namespace_config_mutual"]["fix"])
+        assert (shared / "config.toml").read_text() == shared_config
+
+    @pytest.mark.parametrize("ignored", [True, False])
+    def test_gitignore_check_is_for_the_app_repo(
+        self,
+        shared: Path,  # noqa: ARG002
+        ignored: bool,
+    ) -> None:
+        """The config.local.toml check applies to the app repo's own file."""
+        Path(".gitignore").write_text(
+            ".dogcats/config.local.toml\n" if ignored else "",
+        )
+        _, checks = self._doctor()
+        assert checks["local_config_gitignored"]["passed"] is ignored
+
+
 class TestDoctorIdDistribution:
     """Test the opt-in --check-id-distribution flag."""
 
@@ -1203,6 +1300,7 @@ class TestExtractedDoctorHelpers:
             all_passed=False,
             validation=[],
             merge_warnings=[],
+            merge_removals={},
             post_merge_skip_reason=None,
             id_distribution=[],
         )
@@ -1227,6 +1325,7 @@ class TestExtractedDoctorHelpers:
             all_passed=False,
             validation=[],
             merge_warnings=[],
+            merge_removals={},
             id_distribution=[],
             leftover_inbox=None,
         )

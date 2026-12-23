@@ -5,6 +5,7 @@ from __future__ import annotations
 import copy
 import logging
 import sys
+from collections import Counter
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, cast
@@ -541,6 +542,21 @@ def _get_repo_local_config_path() -> Path | None:
     return rc_parent / DOGCATS_DIR_NAME / LOCAL_CONFIG_FILENAME
 
 
+def get_effective_local_config_path(dogcats_dir: str) -> Path:
+    """Get the config.local.toml that ``dcat config set --local`` writes.
+
+    With a .dogcatrc this is the file in the repo's own .dogcats/, next to the
+    .dogcatrc, and otherwise the file in the store.
+
+    Args:
+        dogcats_dir: Path to .dogcats directory
+
+    Returns:
+        Path to config.local.toml, unchecked for existence.
+    """
+    return _get_repo_local_config_path() or get_local_config_path(dogcats_dir)
+
+
 def load_config(dogcats_dir: str) -> DogcatConfig:
     """Load configuration from .dogcats/config.toml, merged with config.local.toml.
 
@@ -765,17 +781,28 @@ def get_namespace(dogcats_dir: str) -> str:
     if config.issue_prefix is not None:
         return config.issue_prefix
 
-    # Try to auto-detect from existing issues
-    prefix = _detect_namespace_from_issues(dogcats_dir)
-    if prefix:
-        return prefix
+    return detect_store_namespace(dogcats_dir)
 
-    # Try directory name (parent of .dogcats)
-    prefix = _detect_namespace_from_directory(dogcats_dir)
-    if prefix:
-        return prefix
 
-    return DEFAULT_PREFIX
+def detect_store_namespace(dogcats_dir: str) -> str:
+    """Detect a namespace from the store itself, without reading any config.
+
+    Use this for a value that is written to the shared config.toml:
+    :func:`get_namespace` can return the namespace of the current repo, which is
+    wrong for the other repos that share the store.
+
+    Args:
+        dogcats_dir: Path to .dogcats directory
+
+    Returns:
+        The most common namespace of the issues, else one derived from the name of
+        the directory that contains the store, else the default.
+    """
+    return (
+        _detect_namespace_from_issues(dogcats_dir)
+        or _detect_namespace_from_directory(dogcats_dir)
+        or DEFAULT_PREFIX
+    )
 
 
 def set_namespace(dogcats_dir: str, namespace: str) -> None:
@@ -818,12 +845,16 @@ def _detect_namespace_from_issues(dogcats_dir: str) -> str | None:
 
 
 def _scan_namespace_from_issues(issues_path: Path) -> str | None:
-    """Count namespaces across issues.jsonl and return the most common."""
+    """Return the namespace that most issues in issues.jsonl have.
+
+    Each issue counts once, by its last record, and a deleted one does not count.
+    Old records have no ``namespace`` field but the namespace inside ``id``.
+    """
     if not issues_path.exists():
         return None
 
     try:
-        prefix_counts: dict[str, int] = {}
+        namespaces: dict[str, str | None] = {}
 
         with issues_path.open("rb") as f:
             for raw_line in f:
@@ -832,20 +863,26 @@ def _scan_namespace_from_issues(issues_path: Path) -> str | None:
                     continue
                 try:
                     data = orjson.loads(line)
-                    if classify_record(data) != "issue":
-                        continue
-                    issue_id = data.get("id", "")
-                    prefix = extract_namespace(issue_id)
-                    if prefix:
-                        prefix_counts[prefix] = prefix_counts.get(prefix, 0) + 1
                 except orjson.JSONDecodeError:
                     continue
+                if not isinstance(data, dict):
+                    continue
+                record = cast("dict[str, Any]", data)
+                if classify_record(record) != "issue":
+                    continue
+                issue_id = record.get("id")
+                if not isinstance(issue_id, str):
+                    continue
+                namespace = record.get("namespace")
+                if isinstance(namespace, str) and namespace:
+                    full_id = f"{namespace}-{issue_id}"
+                else:
+                    namespace, full_id = extract_namespace(issue_id), issue_id
+                deleted = record.get("status") == "tombstone"
+                namespaces[full_id] = None if deleted else namespace
 
-        if not prefix_counts:
-            return None
-
-        # Return most common namespace
-        return max(prefix_counts, key=prefix_counts.get)  # type: ignore[arg-type]
+        counts = Counter(ns for ns in namespaces.values() if ns)
+        return counts.most_common(1)[0][0] if counts else None
 
     except OSError:
         return None

@@ -18,6 +18,7 @@ from typing import IO, TYPE_CHECKING, Any, cast
 import meteorjson as orjson
 
 from dogcat._records import dependency_to_record, link_to_record, record_key
+from dogcat.event_log import is_removal_record
 from dogcat.models import issue_to_dict
 
 if TYPE_CHECKING:
@@ -68,7 +69,8 @@ def compact_snapshot(
             already resolved them, and a rewrite driven by in-memory state
             must not resurrect a record another process removed.
         prune_event_ids: If set, drop event records whose ``issue_id`` is in
-            this set (used by ``prune_tombstones``).
+            this set (used by ``prune_tombstones``). Removal events are kept, and
+            ``rename_event_ids`` does not apply to them either.
         rename_event_ids: If set, rewrite ``issue_id`` in event records
             according to this old→new mapping (used by ``change_namespace``).
             Not applied to ``preserved`` records — the id fields of a record type we
@@ -164,6 +166,8 @@ def _preserve_events(
             if data.get("record_type") != "event":
                 continue
             eid = data.get("issue_id", "")
+            if is_removal_record(data):
+                eid = None  # about an ID that is gone, so neither filter applies
             if prune_event_ids and eid in prune_event_ids:
                 continue
             if rename_event_ids and eid in rename_event_ids:

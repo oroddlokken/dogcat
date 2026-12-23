@@ -14,6 +14,7 @@ from typing import Any, Literal, cast
 import meteorjson as orjson
 
 from dogcat.constants import DEFAULT_NAMESPACE, TRACKED_FIELDS
+from dogcat.event_log import is_removal_record, removal_reason
 from dogcat.issue_queries import find_parent_cycles
 from dogcat.models import IssueType, Status, classify_record
 
@@ -298,6 +299,8 @@ def validate_references(
         if classify_record(record) != "event":
             continue
         issue_id = record.get("issue_id", "")
+        if is_removal_record(record):
+            continue
         if issue_id and issue_id not in known_issues:
             errors.append(
                 ValidationError(
@@ -537,3 +540,94 @@ def detect_concurrent_edits(
             )
 
     return warnings
+
+
+def detect_merge_removals(
+    cwd: Path | None = None,
+    storage_rel: str = ".dogcats/issues.jsonl",
+) -> dict[str, list[dict[str, str]]]:
+    """Report the issues that the latest merge took out, or kept after a removal.
+
+    The versions of the store at the merge commit, its parents and their base are
+    compared, not the current file. Returns an empty dict if there is nothing to report
+    or a version cannot be read; :func:`detect_concurrent_edits` reports the latter.
+
+    Returns:
+        ``dropped``: issues that a parent had and the merge result does not, with the
+        reason from the removal event. ``kept``: issues that one parent had removed and
+        the result has. ``lost_relations``: dependencies and links of an issue in the
+        result, that a parent had and that were lost because the other parent had
+        removed an issue. Keys without entries are left out.
+    """
+    import dogcat.git as git_helpers
+    from dogcat.merge_driver import (
+        _bucket_by_kind,
+        _dep_key,
+        _last_issue_records,
+        _link_key,
+        _replay_with_ops,
+        parse_jsonl_bytes,
+    )
+
+    work_dir = cwd or Path.cwd()
+    merge_commit = git_helpers.latest_merge_commit(cwd=work_dir)
+    parents = (
+        git_helpers.merge_parents(merge_commit, cwd=work_dir) if merge_commit else None
+    )
+    base = git_helpers.merge_base(*parents, cwd=work_dir) if parents else None
+    if merge_commit is None or parents is None or base is None:
+        return {}
+
+    issues: list[dict[str, dict[str, Any]]] = []
+    relations: list[set[tuple[str, tuple[str, ...]]]] = []
+    removals: list[dict[str, str]] = []
+    for ref in (base, *parents, merge_commit):
+        raw = git_helpers.show_file(f"{ref}:{storage_rel}", cwd=work_dir)
+        if raw is None:
+            return {}
+        kinds = _bucket_by_kind(parse_jsonl_bytes(raw, f"{ref}:{storage_rel}"))
+        issues.append(_last_issue_records(kinds["issue"]))
+        relations.append(
+            {
+                (kind, key)
+                for kind, key_fn in (("dependency", _dep_key), ("link", _link_key))
+                for key in _replay_with_ops(kinds[kind], key_fn=key_fn)
+            }
+        )
+        removals.append(
+            {
+                str(event.get("issue_id")): removal_reason(event) or "removed"
+                for event in kinds["event"]
+                if is_removal_record(event)
+            }
+        )
+    base_removals, result = removals[0], issues[3]
+
+    dropped: list[dict[str, str]] = []
+    kept: list[dict[str, str]] = []
+    lost: list[dict[str, str]] = []
+    for full_id in sorted(issues[1].keys() | issues[2].keys() | result.keys()):
+        versions = [side[full_id] for side in issues[1:] if full_id in side]
+        entry = {"issue_id": full_id, "title": str(versions[0].get("title", ""))}
+        if full_id not in result:
+            reason = removals[3].get(full_id, "no removal event")
+            dropped.append({**entry, "reason": reason})
+            continue
+        for number in (1, 2):
+            reason = removals[number].get(full_id)
+            if (
+                reason
+                and full_id not in issues[number]
+                and full_id not in base_removals
+            ):
+                kept.append({**entry, "reason": reason})
+                break
+    for number, other in ((1, 2), (2, 1)):
+        for kind, key in sorted(relations[number] - relations[other] - relations[3]):
+            ends = key[:2]
+            if any(end in result for end in ends) and any(
+                end in removals[other] and end not in issues[other] for end in ends
+            ):
+                lost.append({"type": kind, "from": ends[0], "to": ends[1]})
+    report = {"dropped": dropped, "kept": kept, "lost_relations": lost}
+    return {name: entries for name, entries in report.items() if entries}

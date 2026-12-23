@@ -58,7 +58,7 @@ def register(app: typer.Typer) -> None:
         """
         set_json(json_output)
         try:
-            from dogcat.models import Comment
+            from dogcat.models import Comment, Issue
 
             storage = get_storage(dogcats_dir)
             issue = storage.get(issue_id)
@@ -74,26 +74,27 @@ def register(app: typer.Typer) -> None:
 
                 from dogcat.idgen import next_comment_id
 
-                new_comment_id = next_comment_id(
-                    issue.full_id, (c.id for c in issue.comments)
-                )
+                comment_author = author or get_default_operator()
 
-                new_comment = Comment(
-                    id=new_comment_id,
-                    issue_id=issue.full_id,
-                    author=author or get_default_operator(),
-                    text=text,
-                )
+                def _add(current: Issue) -> dict[str, list[Comment]]:
+                    new_comment = Comment(
+                        id=next_comment_id(
+                            current.full_id, (c.id for c in current.comments)
+                        ),
+                        issue_id=current.full_id,
+                        author=comment_author,
+                        text=text,
+                    )
+                    return {"comments": [*current.comments, new_comment]}
 
-                issue.comments.append(new_comment)
-                storage.update(issue_id, {"comments": issue.comments})
+                issue = storage.update_with(issue_id, _add)
 
                 if is_json():
                     from dogcat.models import issue_to_dict
 
                     typer.echo(orjson.dumps(issue_to_dict(issue)).decode())
                 else:
-                    typer.echo(f"✓ Added comment {new_comment_id}")
+                    typer.echo(f"✓ Added comment {issue.comments[-1].id}")
 
             elif action == "list":
                 if is_json():
@@ -120,17 +121,22 @@ def register(app: typer.Typer) -> None:
                     echo_error("--comment-id is required for delete action")
                     raise typer.Exit(1)
 
-                matches = [c for c in issue.comments if c.id == comment_id]
-                if not matches:
-                    echo_error(f"Comment {comment_id} not found")
-                    raise typer.Exit(1)
+                matches: list[Comment] = []
 
                 # Before dogcat-1nx3, ``comment add`` could reuse a deleted number, so
                 # older stores may contain two comments with one id. Remove the oldest
                 # and print a warning, rather than picking one without a message or
                 # removing every comment that shares the id.
-                issue.comments.remove(matches[0])
-                storage.update(issue_id, {"comments": issue.comments})
+                def _delete(current: Issue) -> dict[str, list[Comment]]:
+                    matches.extend(c for c in current.comments if c.id == comment_id)
+                    if not matches:
+                        msg = f"Comment {comment_id} not found"
+                        raise ValueError(msg)
+                    return {
+                        "comments": [c for c in current.comments if c is not matches[0]]
+                    }
+
+                storage.update_with(issue_id, _delete)
 
                 typer.echo(f"✓ Deleted comment {comment_id}")
                 if len(matches) > 1:

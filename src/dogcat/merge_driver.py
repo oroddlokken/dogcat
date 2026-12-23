@@ -18,6 +18,22 @@ suite (``tests/test_merge.py``, ``tests/test_merge_driver.py``).
 
 **Issues** (higher status rank, then last-writer-wins (LWW) by ``updated_at``)
 
+- Each side counts with the last record it has for an issue, as when the store loads.
+  An earlier line, such as a close that was followed by a reopen, is not read. A
+  tombstone is used even if another line follows it, because no command undoes a delete.
+- *The only change is kept*: if one side still has the record from base, or only added
+  or deleted comments (which are merged separately), the record of the other side is
+  kept, whatever its status and ``updated_at``. A side with a record
+  from before base has not changed anything (``_is_newer_than_base``).
+- *A reopen is kept* over the close that it undid (dogcat-4pcs). That is known when the
+  other side still has the close from base (same ``closed_at``), or when the events of
+  the reopening side include that very close and a later change from closed. The second
+  test works when base is older than the close, as after a squash merge.
+- A merged record that is not the version with the latest ``updated_at`` gets a time one
+  microsecond after it, if the events do not show that it is newer. A later merge then
+  does not take the result for an old record.
+- A tombstone is preferred over both of these. The rules below apply to every other
+  pair.
 - Status order: ``draft < open/in_progress/in_review/blocked/deferred <
   closed < tombstone``. The record with the higher status rank is kept whatever its
   ``updated_at``, so a concurrent edit that left the issue active on one branch cannot
@@ -35,6 +51,41 @@ suite (``tests/test_merge.py``, ``tests/test_merge_driver.py``).
   edit can only ever be replaced by an even later edit; older versions
   never resurrect. Across ranks the record with the higher status rank is always kept,
   regardless of ``updated_at``.
+
+**Removed issues** (three-way, by removal event)
+
+``dcat archive``, ``dcat prune`` and a namespace change take an issue ID out of the
+file. They write a removal event for it, which stays in the file. An issue that is
+missing on one side is dropped from the merge, along with its other events, only when
+all of these are true (dogcat-2z7e):
+
+- the side where it is missing has a removal event for it that neither base nor the
+  other side has;
+- the record on the other side is the version that was removed (same ``updated_at``), or
+  it is unchanged since base and the removed version is newer. In both cases it has no
+  comment that the removed version lacks.
+  Fields that a newer dcat added or renamed when it rewrote the file are not a change;
+- the record on the other side has the changes in the events that side has and base
+  lacks. If it does not, such an event is the only copy of an edit that lost to a close
+  in an earlier merge;
+- no issue, dependency or link in the merged result refers to it, other than one that
+  the removing side has too. That side removed the issue in spite of the reference. A
+  dependency or link between two removed issues does not count if base lacks one of
+  them, and is dropped with them.
+
+Otherwise the issue is kept, because without the event a removed issue looks the same as
+one that was lost, for example when a conflict was committed with one side only. If the
+issue itself was in such a conflict and is archived afterwards, an edit that this commit
+left out is not seen, and is only in git history. Issues removed by dcat 0.16 or older
+have no event, so an old branch restores them.
+
+**Moved issues**
+
+The removal event of a namespace change has the new ID. If one side moved an issue, the
+old ID is replaced with the new one in base and on the other side, in every issue,
+dependency, link and event, before anything else is merged. An edit on the other side is
+then merged with the moved issue instead of leaving a second copy (dogcat-5mob). If both
+sides moved it to different namespaces, both copies are kept.
 
 **Dependencies and Links** (proper three-way merge)
 
@@ -67,8 +118,9 @@ order. For each key (identity tuple) in the union of base, ours, and theirs:
 
 - Identity tuple is ``(issue_id, timestamp, event_type, by, changes_signature)``.
   Two events with the same identity from both sides collapse to one.
-- *Strictly grow-only*: events are never removed by merge; the
-  resulting list is sorted by ``timestamp`` for stable output.
+- *Grow-only for every issue that is kept*: the events of a removed issue (see above)
+  are dropped with it, and no other event is. The resulting list is sorted by
+  ``timestamp`` for stable output.
 
 **Unknown record types** (union, deduplicated by exact content)
 
@@ -108,8 +160,12 @@ depend on argument order.
 
 - Issue merge is whole-record LWW: concurrent edits to
   *different* fields of one record keep only the newer-``updated_at``
-  side and drop the other. Per-field merging is out of scope (it would need per-field
-  timestamps or event-log-derived state); ``dcat doctor --post-merge`` reports the
+  side and drop the other. Comments are the exception: the kept record gets the comments
+  of both sides, without those that one side deleted since base (so a comment that was
+  deleted after a squash merge comes back, because base never had it), and a comment
+  whose id is taken by an older one gets a new number. Per-field merging is out of
+  scope (it would need per-field timestamps or event-log-derived state); ``dcat doctor
+  --post-merge`` reports the
   dropped edit.
 - *The three-way merge is only as three-way as its caller.* ``merge_jsonl``
   trusts ``base_records``; it has no way to tell a genuinely empty common
@@ -118,8 +174,9 @@ depend on argument order.
   section, which git writes only under ``merge.conflictStyle=diff3``/``zdiff3``, or from
   index stage 1 while the conflicted operation is still in progress. Where it can do
   neither it passes an empty base, every record reads as "added by one side", and a
-  dependency or link deleted on one branch comes back. That command reports the case per
-  file rather than resolving it without a message (dogcat-5cvm).
+  dependency or link deleted on one branch comes back. So can an issue that was changed
+  just before it was archived. That command reports the case per file rather than
+  resolving it without a message (dogcat-5cvm).
 - *A merge can create a parent cycle.* The parent link is a field of the
   issue record, and issue records merge one id at a time. Two branches
   that each make a valid change — A under B on one, B under A on the
@@ -158,7 +215,8 @@ depend on argument order.
 from __future__ import annotations
 
 import logging
-from datetime import datetime, timezone
+import re
+from datetime import datetime, timedelta, timezone
 from itertools import chain
 from typing import TYPE_CHECKING, Any, cast
 
@@ -169,12 +227,24 @@ if TYPE_CHECKING:
     from pathlib import Path
 
 from dogcat.constants import DEFAULT_NAMESPACE
+from dogcat.event_log import is_removal_record, new_id_in, removal_reason
+from dogcat.idgen import next_comment_id
 from dogcat.issue_queries import find_parent_cycles
-from dogcat.models import classify_record
+from dogcat.models import classify_record, dict_to_issue, issue_to_dict
+from dogcat.models_serde import _migrate_namespace
 
 logger = logging.getLogger(__name__)
 
 _CONFLICT_MARKERS = (b"<<<<<<<", b"=======", b">>>>>>>")
+# A marker line of any length. Git writes 7 characters, and more for a conflict inside
+# the base section, which it makes when the base is itself a merge with conflicts.
+_MARKER_LINE_RE = re.compile(rb"(<{7,}|\|{7,}|={7,}|>{7,})(?: |$)")
+_SECTION_AFTER_MARKER = {
+    b"<<<<<<<": "ours",
+    b"|||||||": "base",
+    b"=======": "theirs",
+    b">>>>>>>": "outside",
+}
 
 
 def parse_conflicted_jsonl(
@@ -196,7 +266,8 @@ def parse_conflicted_jsonl(
     between ``|||||||`` and ``=======``. In that case, both the ours and theirs
     sections still contain valid JSONL records and the base is empty.
     Non-conflicted lines outside markers are treated as shared context and
-    included in both ours and theirs.
+    included in both ours and theirs, and in base when there is a base section. Every
+    list is in file order, because the last record for an issue is the one that counts.
 
     Returns:
         (base_records, ours_records, theirs_records).
@@ -209,69 +280,50 @@ def parse_conflicted_jsonl(
     """
     # States: "outside", "ours", "base", "theirs"
     state = "outside"
-    shared: list[dict[str, Any]] = []
-    ours_lines: list[tuple[int, bytes]] = []
-    base_lines: list[tuple[int, bytes]] = []
-    theirs_lines: list[tuple[int, bytes]] = []
+    base_records: list[dict[str, Any]] = []
+    ours_records: list[dict[str, Any]] = []
+    theirs_records: list[dict[str, Any]] = []
+    targets = {
+        "outside": (base_records, ours_records, theirs_records),
+        "ours": (ours_records,),
+        "base": (base_records,),
+        "theirs": (theirs_records,),
+    }
     had_conflicts = False
+    had_base_lines = False
 
     for line_num, line in enumerate(raw.splitlines(), 1):
         stripped = line.strip()
         if not stripped:
             continue
 
-        if stripped.startswith(b"<<<<<<<"):
-            state = "ours"
-            had_conflicts = True
-            continue
-        if stripped.startswith(b"|||||||"):
-            state = "base"
-            continue
-        if stripped.startswith(b"======="):
-            state = "theirs"
-            continue
-        if stripped.startswith(b">>>>>>>"):
-            state = "outside"
+        marker = _MARKER_LINE_RE.match(stripped)
+        if marker:
+            # A longer marker is part of the section it is in (see _MARKER_LINE_RE).
+            section = _SECTION_AFTER_MARKER.get(marker.group(1))
+            if section is not None:
+                state = section
+                had_conflicts = had_conflicts or section == "ours"
             continue
 
-        if state == "outside":
-            try:
-                shared.append(orjson.loads(stripped))
-            except orjson.JSONDecodeError:
-                logger.warning(
-                    "Skipping malformed JSONL at line %d in shared section",
-                    line_num,
-                )
-        elif state == "ours":
-            ours_lines.append((line_num, stripped))
-        elif state == "base":
-            base_lines.append((line_num, stripped))
-        elif state == "theirs":
-            theirs_lines.append((line_num, stripped))
+        had_base_lines = had_base_lines or state == "base"
+        try:
+            record = orjson.loads(stripped)
+        except orjson.JSONDecodeError:
+            logger.warning(
+                "Skipping malformed JSONL at line %d in %s section",
+                line_num,
+                "shared" if state == "outside" else state,
+            )
+            continue
+        for records in targets[state]:
+            records.append(record)
 
     if not had_conflicts:
         return [], [], []
-
-    def _parse_lines(
-        lines: list[tuple[int, bytes]], section: str
-    ) -> list[dict[str, Any]]:
-        records: list[dict[str, Any]] = []
-        for line_num, raw_line in lines:
-            try:
-                records.append(orjson.loads(raw_line))
-            except orjson.JSONDecodeError:  # noqa: PERF203
-                logger.warning(
-                    "Skipping malformed JSONL at line %d in %s section",
-                    line_num,
-                    section,
-                )
-        return records
-
-    base_records = _parse_lines(base_lines, "base")
-    ours_records = shared + _parse_lines(ours_lines, "ours")
-    theirs_records = shared + _parse_lines(theirs_lines, "theirs")
-
-    return base_records, ours_records, theirs_records
+    # Without lines in a base section the shared lines alone are not the base: the
+    # caller has to know that it must look for the base elsewhere.
+    return (base_records if had_base_lines else []), ours_records, theirs_records
 
 
 def parse_jsonl_bytes(raw_bytes: bytes, source: str) -> list[dict[str, Any]]:
@@ -322,7 +374,7 @@ def _parse_jsonl(path: Path) -> list[dict[str, Any]]:
 _MIN_AWARE = datetime.min.replace(tzinfo=timezone.utc)
 
 
-def _parse_iso_ts(value: str) -> datetime:
+def _parse_iso_ts(value: Any) -> datetime:
     """Parse an ISO-8601 timestamp to a tz-aware UTC ``datetime``.
 
     Plain lexicographic comparison of ISO strings is wrong across mixed
@@ -332,10 +384,10 @@ def _parse_iso_ts(value: str) -> datetime:
     naive timestamps as UTC, and normalize to UTC for comparison so the
     LWW rule reflects absolute time.
 
-    Returns ``_MIN_AWARE`` for unparseable / empty strings so older or legacy records
-    are never kept in a tie-break against a parseable peer.
+    Returns ``_MIN_AWARE`` for anything but a parseable string so older or legacy
+    records are never kept in a tie-break against a parseable peer.
     """
-    if not value:
+    if not value or not isinstance(value, str):
         return _MIN_AWARE
     try:
         # Python 3.11 `fromisoformat` accepts trailing 'Z'; we still
@@ -350,16 +402,19 @@ def _parse_iso_ts(value: str) -> datetime:
 
 
 def _issue_full_id(record: dict[str, Any]) -> str:
-    """Extract the full issue ID from an issue record."""
-    ns = record.get("namespace", DEFAULT_NAMESPACE)
-    hash_id = record.get("id", "")
-    return f"{ns}-{hash_id}"
+    """Return the full ID of an issue record, as the store resolves it.
+
+    A record from an old dcat can have the namespace inside ``id``.
+    """
+    if "namespace" not in record and isinstance(record.get("id"), str):
+        return "-".join(_migrate_namespace(record))
+    return f"{record.get('namespace', DEFAULT_NAMESPACE)}-{record.get('id', '')}"
 
 
 # Issue statuses ordered by status rank. tombstone is final because a deletion
-# must never be reverted by a concurrent edit on a feature branch. closed is "final-ish"
-# — branches can still reopen, but a concurrent edit that left the issue OPEN should not
-# overwrite a CLOSED record from the other side.
+# must never be reverted by a concurrent edit on a feature branch. A concurrent edit
+# that left the issue OPEN must not overwrite a CLOSED record from the other side
+# either, but a reopen that followed that close does (_pick_issue).
 _ISSUE_STATUS_RANK: dict[str, int] = {
     "draft": 0,
     "open": 1,
@@ -370,6 +425,8 @@ _ISSUE_STATUS_RANK: dict[str, int] = {
     "closed": 2,
     "tombstone": 3,
 }
+_ACTIVE_RANK = _ISSUE_STATUS_RANK["open"]
+_TOMBSTONE_RANK = _ISSUE_STATUS_RANK["tombstone"]
 
 
 def _dep_key(record: dict[str, Any]) -> tuple[str, str, str]:
@@ -404,12 +461,17 @@ def _event_key(record: dict[str, Any]) -> tuple[str, str, str, str, str]:
     )
     changes_sig = ",".join(sorted(field_names))
     return (
-        record.get("issue_id", ""),
-        record.get("timestamp", ""),
-        record.get("event_type", ""),
-        record.get("by", "") or "",
+        _key_text(record.get("issue_id", "")),
+        _key_text(record.get("timestamp", "")),
+        _key_text(record.get("event_type", "")),
+        _key_text(record.get("by", "") or ""),
         changes_sig,
     )
+
+
+def _key_text(value: Any) -> str:
+    """Return a value as a part of a key; a malformed record can have a list there."""
+    return value if isinstance(value, str) else orjson.dumps(value).decode()
 
 
 _MERGE_KINDS = ("issue", "dependency", "link", "event", "unknown")
@@ -494,54 +556,724 @@ class _TieBreakCache:
         return cached
 
 
-def _merge_issues_lww(
+def _last_issue_records(
     records: Iterable[dict[str, Any]],
-    tie_break: Callable[[dict[str, Any]], bytes],
 ) -> dict[str, dict[str, Any]]:
-    """Merge issues by status rank, then ``updated_at``.
+    """Return the record each issue has in one file, keyed by full id.
 
-    Ranks come from :data:`_ISSUE_STATUS_RANK`; the module docstring explains the order.
-    ``records`` is the ours bucket followed by the theirs bucket, so the record kept on
-    an exact tie is still decided by ``tie_break`` rather than by arrival order.
-
-    ``best_so_far`` contains the rank and the parsed ``updated_at`` of the record
-    currently kept for each id, so a contended id parses each timestamp once
-    instead of once per challenger.
+    The last record for an id is used, as when the store loads: an earlier one is
+    history, and a close that was followed by a reopen must not count as a close
+    (dogcat-4pcs). A tombstone is the exception. No command undoes a delete, so a later
+    line for that id can only come from a merge made without this driver.
     """
     issues: dict[str, dict[str, Any]] = {}
-    best_so_far: dict[str, tuple[int, datetime]] = {}
     for record in records:
         fid = _issue_full_id(record)
-        # The 1 is the rank of "open" here: an unrecognised status — a Status.UNKNOWN
-        # sentinel from a newer dcat — merges as active, so it never overrides a close
-        # or tombstone and is never replaced by a draft.
-        new_rank = _ISSUE_STATUS_RANK.get(record.get("status", "open"), 1)
         existing = issues.get(fid)
-        if existing is None:
-            issues[fid] = record
-            best_so_far[fid] = (new_rank, _parse_iso_ts(record.get("updated_at", "")))
+        if (
+            existing is not None
+            and existing.get("status") == "tombstone"
+            and record.get("status") != "tombstone"
+        ):
             continue
-        old_rank, old_ts = best_so_far[fid]
-        if new_rank > old_rank:
-            issues[fid] = record
-            best_so_far[fid] = (new_rank, _parse_iso_ts(record.get("updated_at", "")))
-        elif new_rank == old_rank:
-            new_ts = _parse_iso_ts(record.get("updated_at", ""))
-            if new_ts > old_ts or (
-                new_ts == old_ts and tie_break(record) > tie_break(existing)
-            ):
-                issues[fid] = record
-                best_so_far[fid] = (new_rank, new_ts)
+        issues[fid] = record
     return issues
+
+
+def _issue_rank(record: dict[str, Any]) -> int:
+    """Return the status rank of an issue record.
+
+    An unrecognised status — a Status.UNKNOWN sentinel from a newer dcat — has the rank
+    of an active one, so it never overrides a close or tombstone and is never replaced
+    by a draft.
+    """
+    status = record.get("status", "open")
+    if not isinstance(status, str):
+        return _ACTIVE_RANK
+    return _ISSUE_STATUS_RANK.get(status, _ACTIVE_RANK)
+
+
+class _Side:
+    """One version of an issue in a merge: its record, and its events by identity."""
+
+    __slots__ = ("events", "record")
+
+    def __init__(self, record: dict[str, Any], events: list[dict[str, Any]]) -> None:
+        self.record = record
+        self.events = {_event_key(event): event for event in events}
+
+    @property
+    def is_closed(self) -> bool:
+        return self.record.get("status") == "closed"
+
+    @property
+    def updated_at(self) -> datetime:
+        return _parse_iso_ts(self.record.get("updated_at", ""))
+
+
+def _status_change(event: dict[str, Any]) -> tuple[Any, Any]:
+    """Return the ``(old, new)`` status in an event, or ``(None, None)``."""
+    changes = event.get("changes")
+    status = (
+        cast("dict[str, Any]", changes).get("status")
+        if isinstance(changes, dict)
+        else None
+    )
+    if not isinstance(status, dict):
+        return None, None
+    change = cast("dict[str, Any]", status)
+    return change.get("old"), change.get("new")
+
+
+def _is_newer_than_base(side: _Side, base: _Side) -> bool:
+    """Report whether ``side`` was changed after base, rather than being older than it.
+
+    A side can have a record from before base: the other branch's lines were lost when a
+    conflict was committed with one side only, or the last line for the issue was
+    damaged. Such a side lacks events that base has, or has neither a later
+    ``updated_at`` nor an event of its own. An event of its own is enough by itself,
+    because the clock of the computer that wrote it may be slow.
+    """
+    return base.events.keys() <= side.events.keys() and (
+        side.updated_at > base.updated_at or len(side.events) > len(base.events)
+    )
+
+
+def _only_commented(side: _Side, base: _Side) -> bool:
+    """Report whether ``side`` changed at most comments and namespace since base.
+
+    A namespace change is already in all three versions here (:func:`_follow_moves`).
+    Otherwise the events have to be those of base: an issue that was closed and reopened
+    can have the same content again.
+    """
+    fields = ("comments", "updated_at", "updated_by")
+    rest = {k: v for k, v in side.record.items() if k not in fields}
+    of_base = {k: v for k, v in base.record.items() if k in fields}
+    own_events = [e for k, e in side.events.items() if k not in base.events]
+    return (
+        base.events.keys() <= side.events.keys()
+        and all(_is_namespace_change(event) for event in own_events)
+        and _same_issue_content({**rest, **of_base}, base.record)
+    )
+
+
+def _is_namespace_change(event: dict[str, Any]) -> bool:
+    """Report whether an event changed the namespace and nothing else."""
+    changes = event.get("changes")
+    return isinstance(changes, dict) and list(cast("dict[str, Any]", changes)) == [
+        "namespace"
+    ]
+
+
+def _has_close_of_base(side: _Side, base: _Side) -> bool:
+    """Report whether ``side`` is closed by the same close as base."""
+    if not (side.is_closed and base.is_closed):
+        return False
+    ours, theirs = side.record.get("closed_at"), base.record.get("closed_at")
+    return ours == theirs or (
+        isinstance(ours, str)
+        and isinstance(theirs, str)
+        and _parse_iso_ts(ours) == _parse_iso_ts(theirs)
+    )
+
+
+def _undid_close(side: _Side, other: _Side) -> bool:
+    """Report whether the events show that ``side`` undid the close ``other`` has.
+
+    They do when ``side`` has the event of that close, and an event of its own that
+    changed the status from closed. This needs no base with the close in it: after a
+    squash merge or a cherry-pick, base is older than the close.
+    """
+    if not other.is_closed:
+        return False
+    closes = [k for k, e in other.events.items() if _status_change(e)[1] == "closed"]
+    if not closes:
+        return False
+    # A side can have several closes, its own and merged ones. The event of the close in
+    # the record has the same time as closed_at, or differs by less than a millisecond.
+    closed_at = other.record.get("closed_at")
+    at = _parse_iso_ts(closed_at if isinstance(closed_at, str) else "")
+    close = min(
+        closes,
+        key=lambda k: abs(_parse_iso_ts(other.events[k].get("timestamp", "")) - at),
+    )
+    return close in side.events and any(
+        _status_change(event)[0] == "closed"
+        for key, event in side.events.items()
+        if key not in other.events
+    )
+
+
+def _pick_issue(
+    base: _Side | None,
+    ours: _Side,
+    theirs: _Side,
+    tie_break: Callable[[dict[str, Any]], bytes],
+) -> dict[str, Any]:
+    """Return the record to keep for an issue that both sides have.
+
+    The module docstring explains the order of the rules. Swapping ``ours`` and
+    ``theirs`` does not change the result.
+    """
+    ours_rank, theirs_rank = _issue_rank(ours.record), _issue_rank(theirs.record)
+    if _TOMBSTONE_RANK not in (ours_rank, theirs_rank):
+        for side, other in ((ours, theirs), (theirs, ours)):
+            if (
+                base is not None
+                and _is_newer_than_base(side, base)
+                and (
+                    _same_issue_content(other.record, base.record)
+                    or (
+                        _only_commented(other, base)
+                        and not _only_commented(side, base)
+                        and not _same_issue_content(side.record, base.record)
+                    )
+                    or (not side.is_closed and _has_close_of_base(other, base))
+                )
+            ):
+                return side.record
+        ours_undid, theirs_undid = (
+            _undid_close(ours, theirs),
+            _undid_close(theirs, ours),
+        )
+        if ours_undid != theirs_undid:
+            return ours.record if ours_undid else theirs.record
+
+    if ours_rank != theirs_rank:
+        return ours.record if ours_rank > theirs_rank else theirs.record
+    if ours.updated_at != theirs.updated_at:
+        return ours.record if ours.updated_at > theirs.updated_at else theirs.record
+    return max(ours.record, theirs.record, key=tie_break)
+
+
+def _comments_by_identity(
+    record: dict[str, Any] | None,
+) -> dict[bytes, dict[str, Any]]:
+    """Return the comments of an issue record, keyed by everything but their id.
+
+    Two branches number their new comments independently, so one id can belong to two
+    comments, and a merge can have given a comment another id.
+    """
+    comments = record.get("comments") if record is not None else None
+    if not isinstance(comments, list):
+        return {}
+    by_identity: dict[bytes, dict[str, Any]] = {}
+    for item in cast("list[Any]", comments):
+        if isinstance(item, dict):
+            comment = cast("dict[str, Any]", item)
+            identity = {k: v for k, v in comment.items() if k != "id"}
+            by_identity[_tie_break_key(identity)] = comment
+    return by_identity
+
+
+def _merge_comments(
+    base: _Side | None, ours: _Side, theirs: _Side, picked: dict[str, Any]
+) -> dict[str, Any]:
+    """Return ``picked`` with the comments of both sides.
+
+    A comment in base that one side lacks was deleted there and stays out, unless the
+    record of that side is older than base. If two comments have the same id, the older
+    one keeps it and the other gets a new number.
+    """
+    in_ours = _comments_by_identity(ours.record)
+    in_theirs = _comments_by_identity(theirs.record)
+    if in_ours.keys() == in_theirs.keys():
+        return picked
+
+    deleted: set[bytes] = set()
+    if base is not None:
+        for side, comments in ((ours, in_ours), (theirs, in_theirs)):
+            # A merge can take a deletion over without changing ``updated_at``.
+            same_version = (
+                side.updated_at == base.updated_at
+                and base.events.keys() <= side.events.keys()
+            )
+            if same_version or _is_newer_than_base(side, base):
+                deleted |= _comments_by_identity(base.record).keys() - comments.keys()
+
+    merged: list[dict[str, Any]] = []
+    for key in in_ours.keys() | in_theirs.keys():
+        if key not in deleted:
+            versions = [side[key] for side in (in_ours, in_theirs) if key in side]
+            merged.append(max(versions, key=_tie_break_key))
+    merged.sort(
+        key=lambda c: (_parse_iso_ts(c.get("created_at", "")), _tie_break_key(c))
+    )
+
+    used = {str(comment.get("id", "")) for comment in merged}
+    taken: set[str] = set()
+    for index, comment in enumerate(merged):
+        comment_id = str(comment.get("id", ""))
+        if comment_id in taken:
+            comment_id = next_comment_id(_issue_full_id(picked), used)
+            merged[index] = {**comment, "id": comment_id}
+            used.add(comment_id)
+        taken.add(comment_id)
+    return {**picked, "comments": merged}
+
+
+# Written with every record, but not part of the issue.
+_VERSION_FIELD = "dcat_version"
+# Fields that old dcat versions wrote under another name; dict_to_issue reads them.
+_RENAMED_FIELDS = frozenset({"close_reason", "delete_reason"})
+
+
+def _same_issue_content(a: dict[str, Any], b: dict[str, Any]) -> bool:
+    """Report whether two records describe the same version of an issue.
+
+    A newer dcat that rewrites the file adds and renames fields of issues that nobody
+    changed. Records that differ are therefore compared again as this dcat reads them,
+    together with the fields that it does not know.
+    """
+    if {**a, _VERSION_FIELD: None} == {**b, _VERSION_FIELD: None}:
+        return True
+    try:
+        known = issue_to_dict(dict_to_issue(a))
+        if known != issue_to_dict(dict_to_issue(b)):
+            return False
+    except (KeyError, ValueError, TypeError, AttributeError):
+        return False
+    read = known.keys() | _RENAMED_FIELDS | {_VERSION_FIELD}
+    return {k: v for k, v in a.items() if k not in read} == {
+        k: v for k, v in b.items() if k not in read
+    }
+
+
+# The fields of a dependency and of a link that refer to an issue.
+_DEP_ENDS = ("issue_id", "depends_on_id")
+_LINK_ENDS = ("from_id", "to_id")
+
+_Buckets = dict[str, list[dict[str, Any]]]
+
+
+def _moves_of(side: _Buckets, base: _Buckets) -> dict[str, str]:
+    """Return the IDs that ``side`` moved to another namespace, with the new ID.
+
+    Only moves that base does not have are included. An ID that moved
+    several times is followed to the last one, and one that is in use again is left out.
+    """
+    known = {_event_key(event) for event in base["event"]}
+    steps: dict[str, tuple[datetime, str]] = {}
+    for event in side["event"]:
+        reason = removal_reason(event) if is_removal_record(event) else None
+        new_id = new_id_in(reason) if reason else None
+        old_id = event.get("issue_id")
+        if new_id is None or not isinstance(old_id, str) or _event_key(event) in known:
+            continue
+        step = (_parse_iso_ts(event.get("timestamp")), new_id)
+        steps[old_id] = max(step, steps.get(old_id, step))
+
+    live = {_issue_full_id(record) for record in side["issue"]}
+    moves: dict[str, str] = {}
+    for old_id in steps.keys() - live:
+        new_id, seen = old_id, {old_id}
+        while new_id in steps and new_id not in live:
+            new_id = steps[new_id][1]
+            if new_id in seen:
+                break
+            seen.add(new_id)
+        if new_id != old_id:
+            moves[old_id] = new_id
+    return moves
+
+
+# The fields of each record type that contain the full ID of an issue.
+_ID_FIELDS = {
+    "issue": ("parent", "duplicate_of"),
+    "dependency": _DEP_ENDS,
+    "link": _LINK_ENDS,
+    "event": ("issue_id",),
+}
+
+
+def _rename_ids(side: _Buckets, moves: dict[str, str]) -> _Buckets:
+    """Return ``side`` with the IDs in ``moves`` replaced, in copies of the records."""
+
+    def _renamed(kind: str, record: dict[str, Any]) -> dict[str, Any]:
+        if kind == "event" and is_removal_record(record):
+            return record
+        changed: dict[str, Any] = {
+            field: moves[record[field]]
+            for field in _ID_FIELDS[kind]
+            if isinstance(record.get(field), str) and record[field] in moves
+        }
+        if kind == "issue" and (new_id := moves.get(_issue_full_id(record))):
+            _, issue_id = _migrate_namespace(record)
+            changed["id"] = issue_id
+            changed["namespace"] = new_id.removesuffix(f"-{issue_id}")
+        return {**record, **changed} if changed else record
+
+    return {
+        kind: [_renamed(kind, r) for r in records] if kind in _ID_FIELDS else records
+        for kind, records in side.items()
+    }
+
+
+def _follow_moves(
+    base: _Buckets, ours: _Buckets, theirs: _Buckets
+) -> tuple[_Buckets, _Buckets, _Buckets]:
+    """Give an issue that one side moved to another namespace its new ID everywhere.
+
+    The change that the other side made under the old ID is then merged with the moved
+    issue (dogcat-5mob). If both sides moved an issue, each keeps its own new ID.
+    """
+    our_moves, their_moves = _moves_of(ours, base), _moves_of(theirs, base)
+    if not our_moves and not their_moves:
+        return base, ours, theirs
+
+    def _new_to(side: _Buckets, moves: dict[str, str]) -> dict[str, str]:
+        """Return the ``moves`` that ``side`` does not have a removal event for.
+
+        If it has one and the old ID is in use, the issue was put back there.
+        """
+        removed = {
+            event.get("issue_id")
+            for event in side["event"]
+            if is_removal_record(event) and isinstance(event.get("issue_id"), str)
+        }
+        return {old: new for old, new in moves.items() if old not in removed}
+
+    to_theirs, to_ours = _new_to(theirs, our_moves), _new_to(ours, their_moves)
+    # A move that both sides have, as after a squash merge, applies to base only.
+    in_both = our_moves.keys() & their_moves.keys()
+    of_base = {**to_theirs, **to_ours} | {
+        old_id: min(our_moves[old_id], their_moves[old_id]) for old_id in in_both
+    }
+    return (
+        _rename_ids(base, of_base),
+        _rename_ids(ours, to_ours),
+        _rename_ids(theirs, to_theirs),
+    )
+
+
+def _merge_issues(
+    base: dict[str, list[dict[str, Any]]],
+    ours: dict[str, list[dict[str, Any]]],
+    theirs: dict[str, list[dict[str, Any]]],
+    tie_break: Callable[[dict[str, Any]], bytes],
+) -> dict[str, dict[str, Any]]:
+    """Merge the issues of both sides; an issue on one side only is included.
+
+    The arguments are the buckets from :func:`_bucket_by_kind`.
+    """
+    base_issues = _last_issue_records(base["issue"])
+    their_issues = _last_issue_records(theirs["issue"])
+    issues = _last_issue_records(ours["issue"])
+    contended = {
+        fid
+        for fid, record in their_issues.items()
+        if fid in issues and not _same_issue_content(issues[fid], record)
+    }
+    base_events, our_events, their_events = (
+        _events_by_issue(side["event"], contended) for side in (base, ours, theirs)
+    )
+    for fid, record in their_issues.items():
+        if fid not in issues:
+            issues[fid] = record
+        elif fid not in contended:
+            issues[fid] = max(issues[fid], record, key=tie_break)
+        else:
+            base_record = base_issues.get(fid)
+            base_side = _Side(base_record, base_events[fid]) if base_record else None
+            our_side = _Side(issues[fid], our_events[fid])
+            their_side = _Side(record, their_events[fid])
+            picked = _pick_issue(base_side, our_side, their_side, tie_break)
+            if picked.get("status") != "tombstone":
+                picked = _merge_comments(base_side, our_side, their_side, picked)
+            issues[fid] = _with_newest_time(picked, our_side, their_side)
+    return issues
+
+
+def _with_newest_time(
+    picked: dict[str, Any], ours: _Side, theirs: _Side
+) -> dict[str, Any]:
+    """Return ``picked`` with an ``updated_at`` that is right for its content.
+
+    If the content is not that of the side with the latest ``updated_at``, it is a new
+    version, and gets a time just after it. With the time of an older version, a later
+    merge would take it for a record from before base and undo the change.
+
+    That is not needed if the older side has events that the newer one lacks: the merged
+    events show it (:func:`_is_newer_than_base`). The time is kept in that case:
+    a later one would let an old change replace a newer one from a third branch.
+    """
+    newest = max(ours.updated_at, theirs.updated_at)
+    older = [side for side in (ours, theirs) if side.updated_at < newest]
+    if newest == _MIN_AWARE or any(
+        side.events.keys() - other.events.keys()
+        for side in older
+        for other in (ours, theirs)
+    ):
+        return picked
+    latest = [side.record for side in (ours, theirs) if side.updated_at == newest]
+    for record in latest:
+        if _same_issue_content({**picked, "updated_at": record["updated_at"]}, record):
+            return record
+    text = max(str(record["updated_at"]) for record in latest)
+    parsed = datetime.fromisoformat(
+        text.replace("Z", "+00:00") if text.endswith("Z") else text
+    )
+    updated_at = (parsed + timedelta(microseconds=1)).isoformat()
+    return {**picked, "updated_at": updated_at}
+
+
+def _events_by_issue(
+    events: Iterable[dict[str, Any]], issue_ids: set[str]
+) -> dict[str, list[dict[str, Any]]]:
+    """Return the events of each issue in ``issue_ids``, in file order."""
+    grouped: dict[str, list[dict[str, Any]]] = {fid: [] for fid in issue_ids}
+    for event in events:
+        fid = event.get("issue_id")
+        if isinstance(fid, str) and fid in grouped and not is_removal_record(event):
+            grouped[fid].append(event)
+    return grouped
+
+
+# The ``updated_at`` of a removed version, and when each of its comments was created.
+_RemovedVersion = tuple[datetime, frozenset[datetime]]
+
+
+def _new_removals(
+    side: dict[str, list[dict[str, Any]]], known_event_keys: set[tuple[str, ...]]
+) -> dict[str, list[_RemovedVersion]]:
+    """Return the issues that ``side`` removed, by the removal events only it has.
+
+    The value has each version that was removed. A removal event that base or the other
+    side has too is not included: the issue was put back after it.
+    """
+    removals: dict[str, list[_RemovedVersion]] = {}
+    for event in side["event"]:
+        if not is_removal_record(event) or _event_key(event) in known_event_keys:
+            continue
+        version, comments = (
+            _old_value(event, field) for field in ("removed", "comments")
+        )
+        if isinstance(version, str) and isinstance(comments, list):
+            times = frozenset(
+                _parse_iso_ts(str(at)) for at in cast("list[Any]", comments)
+            )
+            removals.setdefault(str(event.get("issue_id", "")), []).append(
+                (_parse_iso_ts(version), times)
+            )
+    return removals
+
+
+def _old_value(event: dict[str, Any], field: str) -> Any:
+    """Return the old value of a field in an event, None if there is none."""
+    changes = event.get("changes")
+    if not isinstance(changes, dict):
+        return None
+    change = cast("dict[str, Any]", changes).get(field)
+    return (
+        cast("dict[str, Any]", change).get("old") if isinstance(change, dict) else None
+    )
+
+
+def _is_removed_version(
+    record: dict[str, Any],
+    base: dict[str, Any] | None,
+    versions: Iterable[_RemovedVersion],
+) -> bool:
+    """Report whether one of the removed ``versions`` was ``record`` or a later one.
+
+    It was not if ``record`` has a comment that the version lacks: the side that removed
+    the issue never had that comment, so it is not in the archive either.
+    """
+    updated_at = _parse_iso_ts(record.get("updated_at", ""))
+    if updated_at == _MIN_AWARE:
+        return False
+    unchanged = base is not None and _same_issue_content(record, base)
+    comments = {
+        _parse_iso_ts(str(comment.get("created_at", "")))
+        for comment in _comments_by_identity(record).values()
+    }
+    return any(
+        comments <= removed_comments
+        and (removed_at == updated_at or (unchanged and removed_at > updated_at))
+        for removed_at, removed_comments in versions
+    )
+
+
+_Reference = tuple[tuple[str, ...], str, str]
+
+
+def _issue_references(full_id: str, record: dict[str, Any]) -> set[_Reference]:
+    """Return the references of an issue as ``(source, field, referred id)``."""
+    return {
+        ((full_id,), field, record[field])
+        for field in ("parent", "duplicate_of")
+        if isinstance(record.get(field), str)
+    }
+
+
+def _relation_references(
+    relations: Iterable[dict[str, Any]],
+    key_fn: Callable[[dict[str, Any]], tuple[str, ...]],
+    fields: tuple[str, str],
+) -> set[_Reference]:
+    """Return the references of dependencies or links, in the same form."""
+    return {
+        (key_fn(record), field, record[field])
+        for record in relations
+        for field in fields
+        if isinstance(record.get(field), str)
+    }
+
+
+def _all_references(
+    issues: dict[str, dict[str, Any]],
+    dependencies: Iterable[dict[str, Any]],
+    links: Iterable[dict[str, Any]],
+) -> set[_Reference]:
+    """Return every reference to an issue."""
+    references: set[_Reference] = set()
+    return references.union(
+        _relation_references(dependencies, _dep_key, _DEP_ENDS),
+        _relation_references(links, _link_key, _LINK_ENDS),
+        *(_issue_references(fid, record) for fid, record in issues.items()),
+    )
+
+
+def _side_references(side: dict[str, list[dict[str, Any]]]) -> set[_Reference]:
+    """Return every reference in the final state of one side."""
+    return _all_references(
+        _last_issue_records(side["issue"]),
+        _replay_with_ops(side["dependency"], key_fn=_dep_key).values(),
+        _replay_with_ops(side["link"], key_fn=_link_key).values(),
+    )
+
+
+# Events from old dcat versions and from ``dcat backfill-history`` have the word
+# "changed" in place of the text of these fields.
+_LONG_FIELDS = frozenset({"description", "notes", "acceptance", "design"})
+
+
+def _has_changes_of(record: dict[str, Any], events: list[dict[str, Any]]) -> bool:
+    """Report whether an issue record has the last value of each field in ``events``."""
+    last: dict[str, Any] = {}
+    for event in sorted(events, key=lambda e: _parse_iso_ts(e.get("timestamp", ""))):
+        changes = event.get("changes")
+        if isinstance(changes, dict):
+            last.update(cast("dict[str, Any]", changes))
+    metadata = record.get("metadata")
+    for field, change in last.items():
+        value = record.get(field)
+        if field.startswith("metadata."):
+            key = field.removeprefix("metadata.")
+            value = (
+                cast("dict[str, Any]", metadata).get(key)
+                if isinstance(metadata, dict)
+                else None
+            )
+        if not isinstance(change, dict):
+            return False
+        new = cast("dict[str, Any]", change).get("new")
+        if new == "changed" and field in _LONG_FIELDS:
+            continue
+        # The event of a new issue leaves out empty fields, so None equals empty.
+        if (new or None) != (value or None):
+            return False
+    return True
+
+
+def _find_removed_issues(
+    base: dict[str, list[dict[str, Any]]],
+    ours: dict[str, list[dict[str, Any]]],
+    theirs: dict[str, list[dict[str, Any]]],
+    merged_issues: dict[str, dict[str, Any]],
+    merged_dependencies: Iterable[dict[str, Any]],
+    merged_links: Iterable[dict[str, Any]],
+) -> set[str]:
+    """Return the ids of issues that one side removed and the other did not change.
+
+    See *Removed issues* in the module docstring for the rule. ``base``, ``ours`` and
+    ``theirs`` are the buckets from :func:`_bucket_by_kind`.
+    """
+    our_ids = {_issue_full_id(record) for record in ours["issue"]}
+    their_ids = {_issue_full_id(record) for record in theirs["issue"]}
+    one_sided = our_ids ^ their_ids
+    if not one_sided:
+        return set()
+
+    base_issues = _last_issue_records(base["issue"])
+    base_event_keys = {_event_key(event) for event in base["event"]}
+    our_removals = _new_removals(
+        ours, base_event_keys | {_event_key(event) for event in theirs["event"]}
+    )
+    their_removals = _new_removals(
+        theirs, base_event_keys | {_event_key(event) for event in ours["event"]}
+    )
+    our_new_events, their_new_events = (
+        _events_by_issue(
+            (e for e in side["event"] if _event_key(e) not in base_event_keys),
+            one_sided,
+        )
+        for side in (ours, theirs)
+    )
+    removed: set[str] = set()
+    for fid in one_sided:
+        versions = (their_removals if fid in our_ids else our_removals).get(fid)
+        if versions is None:
+            continue
+        record = merged_issues[fid]
+        new_events = our_new_events if fid in our_ids else their_new_events
+        if not _has_changes_of(record, new_events[fid]):
+            continue
+        if _is_removed_version(record, base_issues.get(fid), versions):
+            removed.add(fid)
+
+    if not removed:
+        return removed
+
+    # Keep an issue that something in the merged result refers to, unless the side that
+    # removed it has the same reference: it removed the issue in spite of it. Keeping
+    # one can make another referred to, such as the parent of a kept child.
+    our_references, their_references = _side_references(ours), _side_references(theirs)
+    kept = {fid: rec for fid, rec in merged_issues.items() if fid not in removed}
+    pending = _all_references(kept, (), ())
+    # A dependency or link between two removed issues does not keep them if base lacks
+    # one of them. It looks new then, but was removed with them after a squash merge.
+    held: dict[str, set[_Reference]] = {}
+    for relation, fields in chain(
+        ((dep, _DEP_ENDS) for dep in merged_dependencies),
+        ((link, _LINK_ENDS) for link in merged_links),
+    ):
+        key_fn = _dep_key if fields == _DEP_ENDS else _link_key
+        references = _relation_references([relation], key_fn, fields)
+        ends = {reference[2] for reference in references}
+        if ends <= removed and not ends <= base_issues.keys():
+            for fid in ends:
+                held.setdefault(fid, set()).update(references)
+        else:
+            pending |= references
+    while pending:
+        reference = pending.pop()
+        fid = reference[2]
+        if fid not in removed:
+            continue
+        if reference in (their_references if fid in our_ids else our_references):
+            continue
+        removed.remove(fid)
+        pending |= _issue_references(fid, merged_issues[fid]) | held.pop(fid, set())
+    return removed
 
 
 def _merge_events(
     records: Iterable[dict[str, Any]],
+    tie_break: Callable[[dict[str, Any]], bytes],
 ) -> dict[tuple[str, str, str, str, str], dict[str, Any]]:
-    """Union events from both sides, deduplicating by identity tuple."""
+    """Union events from both sides, deduplicating by identity tuple.
+
+    If two events with one identity have different content, ``tie_break`` decides.
+    """
     events: dict[tuple[str, str, str, str, str], dict[str, Any]] = {}
     for record in records:
-        events.setdefault(_event_key(record), record)
+        key = _event_key(record)
+        existing = events.get(key)
+        if existing is None or (
+            existing != record and tie_break(record) > tie_break(existing)
+        ):
+            events[key] = record
     return events
 
 
@@ -695,9 +1427,10 @@ def merge_jsonl(
 
     Index of what each record type does; the module docstring is the merge algebra.
 
-    - Issues: union by full_id; the record with the higher status rank, then the later
-    ``updated_at``, is kept.
-    - Events: union (deduplicated by identity tuple).
+    - Issues: union by full_id; a reopen of the close in base, then the higher status
+      rank, then the later ``updated_at``, is kept. An issue that one side has a
+      removal event for is dropped if the other side did not change it.
+    - Events: union (deduplicated by identity tuple), without those of dropped issues.
     - Dependencies & Links: proper three-way merge using base records.
       A deletion by either side (present in base, absent from that side)
       is honored unless the other side also re-added it.
@@ -723,10 +1456,10 @@ def merge_jsonl(
     base = _bucket_by_kind(base_records)
     ours = _bucket_by_kind(ours_records)
     theirs = _bucket_by_kind(theirs_records)
+    base, ours, theirs = _follow_moves(base, ours, theirs)
     tie_break = _TieBreakCache()
 
-    issues = _merge_issues_lww(chain(ours["issue"], theirs["issue"]), tie_break)
-    events = _merge_events(chain(ours["event"], theirs["event"]))
+    issues = _merge_issues(base, ours, theirs, tie_break)
     merged_deps = _merge_three_way(
         base["dependency"],
         ours["dependency"],
@@ -740,6 +1473,34 @@ def merge_jsonl(
         theirs["link"],
         tie_break,
         key_fn=_link_key,
+    )
+
+    removed = _find_removed_issues(
+        base,
+        ours,
+        theirs,
+        issues,
+        merged_deps.values(),
+        merged_links.values(),
+    )
+    for fid in removed:
+        del issues[fid]
+    merged_deps, merged_links = (
+        {
+            key: record
+            for key, record in relations.items()
+            if not all(_key_text(record.get(end)) in removed for end in ends)
+        }
+        for relations, ends in ((merged_deps, _DEP_ENDS), (merged_links, _LINK_ENDS))
+    )
+    events = _merge_events(
+        (
+            event
+            for event in chain(ours["event"], theirs["event"])
+            if is_removal_record(event)
+            or _key_text(event.get("issue_id", "")) not in removed
+        ),
+        tie_break,
     )
 
     # Assemble: issues, deps, links, events (matches compaction order),

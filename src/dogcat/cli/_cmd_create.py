@@ -355,11 +355,13 @@ def register(app: typer.Typer) -> None:
 
             storage = get_storage(dogcats_dir)
 
-            # Use explicit --namespace if provided, otherwise fall back to config
+            # Use explicit --namespace if provided, otherwise fall back to config. The
+            # path is the store's: next to a .dogcatrc, a local .dogcats/ may contain
+            # only config.local.toml (dogcat-1puc).
             namespace = (
                 namespace_opt
                 if namespace_opt is not None
-                else get_namespace(dogcats_dir)
+                else get_namespace(str(storage.dogcats_dir))
             )
 
             # Parse labels
@@ -526,7 +528,7 @@ def register(app: typer.Typer) -> None:
                 )
 
             storage = get_storage(dogcats_dir)
-            namespace = get_namespace(dogcats_dir)
+            namespace = get_namespace(str(storage.dogcats_dir))
             owner = get_default_operator()
 
             from dogcat.tui.editor import new_issue

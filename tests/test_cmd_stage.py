@@ -334,6 +334,127 @@ class TestRewriteSinceIndex:
         assert _git(repo, "show", f":{STORE}").startswith(committed)
 
 
+class TestStageRemoval:
+    """An archived, pruned or moved issue is staged by its removal event."""
+
+    @staticmethod
+    def _removals(repo: Path) -> dict[str, str]:
+        return {
+            e["issue_id"]: e["changes"]["removed"]["new"]
+            for e in _index_events(repo)
+            if e["event_type"] == "removed"
+        }
+
+    @pytest.mark.parametrize("which", ["old", "new"])
+    def test_moved_issue(self, repo: Path, tmp_path: Path, which: str) -> None:
+        """Either ID stages the move, and references in other issues follow."""
+        x, dep = _create(repo, "Issue X"), _create(repo, "Dep")
+        child = _create(repo, "Child", "--parent", x)
+        _dcat(repo, "update", x, "--depends-on", dep)
+        _commit_all(repo)
+        _dcat(repo, "update", x, "--namespace", "q", "--title", "Moved")
+        _dcat(repo, "update", child, "--title", "Not staged")
+        new = f"q-{x.rsplit('-', 1)[1]}"
+
+        result = _stage(repo, x if which == "old" else new)
+
+        assert result.exit_code == 0, result.output
+        assert json.loads(result.stdout)["removed"] == {x: f"moved to {new}"}
+        staged = _index_storage(repo, tmp_path)
+        assert staged.get_issue_ids() == {new, dep, child}
+        moved, kid = staged.get(new), staged.get(child)
+        assert moved is not None
+        assert kid is not None
+        assert moved.title == "Moved"
+        assert (kid.parent, kid.title) == (new, "Child")
+        assert [d.issue_id for d in staged.all_dependencies] == [new]
+        assert self._removals(repo) == {x: f"moved to {new}"}
+        own = {e["issue_id"] for e in _index_events(repo)} - self._removals(repo).keys()
+        assert own == {new, dep, child}
+
+    def test_moved_twice_and_back(self, repo: Path, tmp_path: Path) -> None:
+        """Several uncommitted moves are staged as one."""
+        x, y = _create(repo, "Issue X"), _create(repo, "Issue Y")
+        _commit_all(repo)
+        namespace, hash_x = x.rsplit("-", 1)
+        hash_y = y.rsplit("-", 1)[1]
+        _dcat(repo, "update", x, "--namespace", "q")
+        _dcat(repo, "update", f"q-{hash_x}", "--namespace", "r")
+        _dcat(repo, "update", y, "--namespace", "q")
+        _dcat(repo, "update", f"q-{hash_y}", "--namespace", namespace)
+
+        assert _stage(repo, f"r-{hash_x}", y).exit_code == 0
+
+        ids = _index_storage(repo, tmp_path).get_issue_ids()
+        assert ids == {f"r-{hash_x}", y}
+
+    @pytest.mark.parametrize("how", ["archive", "prune"])
+    def test_archived_or_pruned_issue(
+        self, repo: Path, tmp_path: Path, how: str
+    ) -> None:
+        """Its lines are dropped, and nothing of other issues is staged."""
+        x, z, other = (_create(repo, t) for t in ("Issue X", "Issue Z", "Other"))
+        _dcat(repo, "update", x, "--depends-on", z)
+        _commit_all(repo)
+        for issue_id in (x, z):
+            _dcat(repo, "close" if how == "archive" else "delete", issue_id)
+        _dcat(repo, how, *(["--yes"] if how == "archive" else []))
+        _dcat(repo, "update", other, "--title", "Not staged")
+
+        assert _stage(repo, x).exit_code == 0
+
+        staged = _index_storage(repo, tmp_path)
+        assert staged.get_issue_ids() == {z, other}
+        assert staged.all_dependencies == []
+        unstaged = staged.get(other)
+        assert unstaged is not None
+        assert unstaged.title == "Other"
+        assert self._removals(repo) == {x: f"{how}d"}
+        assert x not in {
+            e["issue_id"] for e in _index_events(repo) if e["event_type"] != "removed"
+        }
+
+    def test_malformed_dependency_in_the_index_is_kept(self, repo: Path) -> None:
+        """A record without its fields does not stop the removal of another issue."""
+        x = _create(repo, "Issue X")
+        bad = '{"record_type":"dependency","issue_id":"t-1"}'
+        with (repo / STORE).open("a") as f:
+            f.write(bad + "\n")
+        _commit_all(repo)
+        _dcat(repo, "delete", x)
+        _dcat(repo, "prune")
+
+        assert _stage(repo, x).exit_code == 0
+        assert bad in _git(repo, "show", f":{STORE}").splitlines()
+
+    def test_everything_staged_equals_the_file(self, repo: Path) -> None:
+        """Staging each change one by one leaves no unstaged record."""
+        x, other = _create(repo, "Issue X"), _create(repo, "Other")
+        _commit_all(repo)
+        _dcat(repo, "close", x)
+        _dcat(repo, "archive", "--yes")
+        _dcat(repo, "update", other, "--title", "New")
+
+        assert _stage(repo, x).exit_code == 0
+        assert _stage(repo, other).exit_code == 0
+
+        assert _git(repo, "show", f":{STORE}") == (repo / STORE).read_text()
+
+    def test_output_and_second_run(self, repo: Path) -> None:
+        """The text names the removal and the archive, and a second run is a no-op."""
+        x = _create(repo, "Issue X")
+        _commit_all(repo)
+        _dcat(repo, "close", x)
+        _dcat(repo, "archive", "--yes")
+
+        first = _dcat(repo, "stage", x.rsplit("-", 1)[1]).stdout
+        second = _dcat(repo, "stage", x).stdout
+
+        assert f"Staged the removal of {x} (archived)" in first
+        assert ".dogcats/archive/" in first
+        assert f"{x}: no uncommitted records" in second
+
+
 class TestStageErrors:
     """Unknown ids, no-op ids, and stores outside git."""
 

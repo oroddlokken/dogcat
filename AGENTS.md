@@ -35,7 +35,8 @@ with only a "Skipping malformed JSONL line" warning logged. `dcat git rebase` ex
 names any file it could not resolve. That file still contains `<<<<<<<`, so do not run `git rebase
 --continue` until the conflict is resolved. A yellow line naming a file is one of two warnings. "no
 common ancestor" means the file merged as a union and may have restored a dependency or link the
-other branch deleted; check with `uv run dcat doctor --post-merge`. "parent cycle" means two branches
+other branch deleted or an issue it archived, or closed an issue it reopened; check with `uv run
+dcat doctor --post-merge` and `uv run dcat list`. "parent cycle" means two branches
 each moved an issue under the other; the line names the `dcat update <id> --parent ""` that breaks
 it, and which of the two links to clear is the user's call, so ask before running it. Test fixtures
 under `tests/` may serialize records straight to a temp store — that precedent does not extend to

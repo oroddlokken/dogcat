@@ -5,6 +5,7 @@ from __future__ import annotations
 import logging
 from collections import deque
 from dataclasses import dataclass, field
+from datetime import datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, cast
 
@@ -16,6 +17,7 @@ from dogcat.constants import ISSUES_FILENAME, LOCK_FILENAME
 from dogcat.locking import advisory_file_lock
 
 if TYPE_CHECKING:
+    from collections.abc import Iterable
     from contextlib import AbstractContextManager
 
 
@@ -67,6 +69,80 @@ EVENT_LINE_PREFIX = b'{"record_type":"event"'
 # parsed by orjson. Arbitrary whitespace around the colon is not covered; nothing that
 # writes this file produces it.
 _EVENT_RECORD_MARKERS = (b'"record_type":"event"', b'"record_type": "event"')
+
+
+# Written when an issue ID is taken out of issues.jsonl by an archive, a prune or a
+# namespace change. The merge driver needs it: a missing issue alone does not show
+# whether it was removed or lost (dogcat-2z7e). It is not part of the issue's history,
+# so :meth:`EventLog.read` skips it, and no rewrite of the file drops or renames it.
+REMOVED_EVENT_TYPE = "removed"
+# The bytes of that type as orjson writes them. They cannot be part of a title or a
+# change value, where the quotes would be escaped.
+_REMOVED_EVENT_MARKER = b'"event_type":"removed"'
+
+
+# The reason in the removal event of an ID that has another namespace now.
+_MOVED_TO = "moved to "
+
+
+def moved_to(new_id: str) -> str:
+    """Return the reason for the removal event of an ID that became ``new_id``."""
+    return f"{_MOVED_TO}{new_id}"
+
+
+def new_id_in(reason: str) -> str | None:
+    """Return the ID in a reason from :func:`moved_to`, None for another reason."""
+    return reason.removeprefix(_MOVED_TO) if reason.startswith(_MOVED_TO) else None
+
+
+def removal_reason(data: dict[str, Any]) -> str | None:
+    """Return the reason in a removal event, None if there is no readable one."""
+    changes = data.get("changes")
+    removed = (
+        cast("dict[str, Any]", changes).get("removed")
+        if isinstance(changes, dict)
+        else None
+    )
+    reason = (
+        cast("dict[str, Any]", removed).get("new")
+        if isinstance(removed, dict)
+        else None
+    )
+    return reason if isinstance(reason, str) else None
+
+
+def build_removal_record(
+    full_id: str, updated_at: datetime, comment_times: Iterable[datetime], reason: str
+) -> dict[str, Any]:
+    """Build the event record for an issue ID that is taken out of the store.
+
+    Args:
+        full_id: The ID that is removed.
+        updated_at: The ``updated_at`` of the version that is removed, by which a merge
+            recognises the same version on another branch.
+        comment_times: When each comment of that version was created. A merge can add
+            a comment to an issue without changing its ``updated_at``.
+        reason: Why, in words, such as "archived".
+    """
+    return _serialize(
+        EventRecord(
+            event_type=REMOVED_EVENT_TYPE,
+            issue_id=full_id,
+            timestamp=datetime.now().astimezone().isoformat(),
+            changes={
+                "removed": {"old": updated_at.isoformat(), "new": reason},
+                "comments": {
+                    "old": [at.isoformat() for at in comment_times],
+                    "new": None,
+                },
+            },
+        )
+    )
+
+
+def is_removal_record(data: dict[str, Any]) -> bool:
+    """Report whether an event record is one from :func:`build_removal_record`."""
+    return data.get("event_type") == REMOVED_EVENT_TYPE
 
 
 def _serialize(event: EventRecord) -> dict[str, Any]:
@@ -179,6 +255,8 @@ class EventLog:
     ) -> list[EventRecord]:
         """Read events in reverse chronological order (newest first).
 
+        Removal events (:data:`REMOVED_EVENT_TYPE`) are left out.
+
         Two passes over the file. The first rejects non-event lines on a
         byte match and keeps only the raw lines a ``limit``-sized window at
         the tail can reach; the second parses those, newest first, and stops
@@ -213,6 +291,8 @@ class EventLog:
             for line_idx, raw_line in enumerate(f):
                 line = raw_line.strip()
                 if not line:
+                    continue
+                if _REMOVED_EVENT_MARKER in line:
                     continue
                 if line.startswith(EVENT_LINE_PREFIX):
                     # Canonical event line: filter on raw bytes. One missing

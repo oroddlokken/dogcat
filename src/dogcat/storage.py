@@ -42,7 +42,12 @@ from dogcat.constants import (
     LOCK_FILENAME,
     TRACKED_FIELDS,
 )
-from dogcat.event_log import EVENT_LINE_PREFIX
+from dogcat.event_log import (
+    EVENT_LINE_PREFIX,
+    build_removal_record,
+    is_removal_record,
+    moved_to,
+)
 from dogcat.locking import advisory_file_lock
 from dogcat.models import (
     DEP_TYPE_FIELD,
@@ -213,6 +218,11 @@ def _fingerprint(st: os.stat_result) -> tuple[int, int, int]:
     ``git checkout``) replaces the file by rename.
     """
     return (st.st_ino, st.st_mtime_ns, st.st_size)
+
+
+def _removed_version(issue: Issue) -> tuple[datetime, list[datetime]]:
+    """Return what a removal event records about the version that is removed."""
+    return issue.updated_at, [comment.created_at for comment in issue.comments]
 
 
 def _is_id_collision(data: dict[str, Any], created_at_by_id: dict[str, str]) -> bool:
@@ -428,7 +438,7 @@ class JSONLStorage(EventEmitterMixin):
                 if rtype == "event":
                     if event_issue_ids is not None:
                         event_issue_id = data.get("issue_id", "")
-                        if event_issue_id:
+                        if event_issue_id and not is_removal_record(data):
                             event_issue_ids.add(event_issue_id)
                     sizes.add(None, len(raw_line))
                     continue
@@ -1281,6 +1291,97 @@ class JSONLStorage(EventEmitterMixin):
 
         return issue
 
+    @_mutating
+    def update_with(
+        self,
+        issue_id: str,
+        compute: Callable[[Issue], UpdateRequest | dict[str, Any] | None],
+    ) -> Issue:
+        """Update an issue with values computed from its current state.
+
+        :meth:`update` replaces a whole field. For a list or dict field, a value
+        computed before the call can therefore remove what another process added
+        in the meantime (dogcat-4poi). Here ``compute`` runs under the lock, after
+        the reload, so its result includes every earlier write.
+
+        Args:
+            issue_id: The ID of the issue to update (supports partial IDs).
+            compute: Receives the current issue and returns the updates, or None
+                to write nothing. It must build new lists and dicts: changing the
+                issue in place hides the change from the event log.
+
+        Returns:
+            The updated issue, or the current one if nothing was written.
+
+        Raises:
+            ValueError: As for :meth:`update`.
+        """
+        resolved_id = self._resolve_or_raise(issue_id)
+        issue = self._issues[resolved_id]
+        updates = compute(issue)
+        if updates is None:
+            return issue
+        return self.update(resolved_id, updates)
+
+    def _reload_before_new_ids(self) -> None:
+        """Reload under the lock before issue IDs are changed in memory.
+
+        The reload includes what other processes appended. It also replaces the issue
+        objects, so a rejected change does not alter one that the caller has. Inside
+        :meth:`batch` it is skipped: the batch reloaded when it began, and its
+        changes are not in the file yet, so a reload would lose them (dogcat-5m17).
+        """
+        if self._batch_records is None and self.path.exists():
+            self._load()
+
+    def _rewrite_with_new_ids(
+        self,
+        records: list[dict[str, Any]],
+        events: list[dict[str, Any]],
+        id_map: dict[str, str],
+        removed_versions: dict[str, tuple[datetime, list[datetime]]],
+    ) -> None:
+        """Rewrite the store after issue IDs were changed in memory.
+
+        Inside :meth:`batch`, earlier changes are in memory but not in the file, and
+        their buffered records still have the old IDs. This rewrite includes those
+        changes, and the buffer is emptied, because appending it later would restore
+        the issue under its old ID (dogcat-5m17). The hook gets the buffered records
+        too, and a rejection discards them along with the new IDs.
+
+        Args:
+            records: The changed issue, dependency and link records, for the hook.
+            events: The event records of the ID change.
+            id_map: Old full ID to new full ID.
+            removed_versions: Old full ID to the :func:`_removed_version` from before
+                the change.
+        """
+        pending_records: list[dict[str, Any]] = []
+        pending_events: list[dict[str, Any]] = []
+        for record in self._batch_records or []:
+            if classify_record(record) == "event" and not is_removal_record(record):
+                old_id = record["issue_id"]
+                pending_events.append(
+                    {**record, "issue_id": id_map.get(old_id, old_id)}
+                )
+            else:
+                pending_records.append(record)
+        if self._batch_records is not None:
+            self._batch_records = []
+
+        removals = [
+            build_removal_record(old_id, *removed_versions[old_id], moved_to(new_id))
+            for old_id, new_id in id_map.items()
+        ]
+        all_events = [*pending_events, *events, *removals]
+        payload = [*pending_records, *records, *all_events]
+        self._run_pre_write_hook(b"".join(orjson.dumps(r) + b"\n" for r in payload))
+        self._save_locked(
+            _reload=False,
+            _rename_event_ids=id_map,
+            _extra_records=all_events,
+        )
+
     def change_namespace(
         self,
         issue_id: str,
@@ -1316,12 +1417,9 @@ class JSONLStorage(EventEmitterMixin):
             )
             raise ValueError(msg)
 
-        # Acquire the lock first, then reload to capture any concurrent appends (a
-        # long-lived TUI process can have a stale view that predates a competing CLI
-        # mutation). _save_locked re-uses the already-acquired lock.
+        # _save_locked re-uses the already-acquired lock.
         with self._locked():
-            if self.path.exists():
-                self._load()
+            self._reload_before_new_ids()
 
             resolved_id = self._resolve_or_raise(issue_id)
 
@@ -1337,6 +1435,7 @@ class JSONLStorage(EventEmitterMixin):
                 msg = f"Issue with ID {new_full_id} already exists"
                 raise ValueError(msg)
 
+            old_version = _removed_version(issue)
             issue.namespace = new_namespace
             issue.updated_at = datetime.now().astimezone()
             if updated_by:
@@ -1357,14 +1456,11 @@ class JSONLStorage(EventEmitterMixin):
                 {"namespace": {"old": old_namespace, "new": new_namespace}},
                 by=updated_by,
             )
-            records = [issue_to_dict(issue), *changed]
-            if event is not None:
-                records.append(event)
-            self._run_pre_write_hook(b"".join(orjson.dumps(r) + b"\n" for r in records))
-            self._save_locked(
-                _reload=False,
-                _rename_event_ids={old_full_id: new_full_id},
-                _extra_records=[event] if event is not None else [],
+            self._rewrite_with_new_ids(
+                [issue_to_dict(issue), *changed],
+                [event] if event is not None else [],
+                {old_full_id: new_full_id},
+                {old_full_id: old_version},
             )
 
         return issue
@@ -1393,8 +1489,7 @@ class JSONLStorage(EventEmitterMixin):
                 would collide with an existing issue.
         """
         with self._locked():
-            if self.path.exists():
-                self._load()
+            self._reload_before_new_ids()
 
             targets = [i for i in self._issues.values() if i.namespace == old_namespace]
             if not targets:
@@ -1419,6 +1514,7 @@ class JSONLStorage(EventEmitterMixin):
                 id_map[issue.full_id] = f"{new_namespace}-{issue.id}"
 
             now = datetime.now().astimezone()
+            old_versions = {i.full_id: _removed_version(i) for i in targets}
 
             for issue in targets:
                 old_fid = issue.full_id
@@ -1488,12 +1584,11 @@ class JSONLStorage(EventEmitterMixin):
             ]
             records += [dependency_to_record(d) for d in changed_deps]
             records += [link_to_record(link) for link in changed_links]
-            records += [event for event in events if event is not None]
-            self._run_pre_write_hook(b"".join(orjson.dumps(r) + b"\n" for r in records))
-            self._save_locked(
-                _reload=False,
-                _rename_event_ids=id_map,
-                _extra_records=[event for event in events if event is not None],
+            self._rewrite_with_new_ids(
+                records,
+                [event for event in events if event is not None],
+                id_map,
+                old_versions,
             )
 
         return targets
@@ -2041,6 +2136,8 @@ class JSONLStorage(EventEmitterMixin):
         a concurrent ``dcat new`` cannot append between the read and the atomic
         replace (which would overwrite the new record without an error). Updates
         the in-memory state via :meth:`remove_archived` after the rewrite is written.
+        A removal event for each issue is written to the store, for merges with branches
+        that still have it.
 
         Args:
             archivable_ids: Issue IDs to move. Ids that are not in the store
@@ -2070,6 +2167,16 @@ class JSONLStorage(EventEmitterMixin):
             return decision.archive
 
         with self._locked():
+            removals = [
+                orjson.dumps(
+                    build_removal_record(
+                        full_id, *_removed_version(self._issues[full_id]), "archived"
+                    )
+                )
+                + b"\n"
+                for full_id in sorted(archivable_ids)
+                if full_id in self._issues
+            ]
             archive_path.parent.mkdir(parents=True, exist_ok=True)
             archived_count, remaining_lines = split_and_rewrite_jsonl(
                 self.path,
@@ -2077,6 +2184,7 @@ class JSONLStorage(EventEmitterMixin):
                 archive_path,
                 archive_path.parent,
                 classify,
+                new_source_lines=removals,
             )
 
         if archived_count > 0:
@@ -2232,6 +2340,12 @@ class JSONLStorage(EventEmitterMixin):
                 if issue.status == Status.TOMBSTONE
             ]
 
+            removals = [
+                build_removal_record(
+                    issue_id, *_removed_version(self._issues[issue_id]), "pruned"
+                )
+                for issue_id in tombstone_ids
+            ]
             for issue_id in tombstone_ids:
                 del self._issues[issue_id]
 
@@ -2242,7 +2356,9 @@ class JSONLStorage(EventEmitterMixin):
                     prune_ids.add(eid)
 
             if prune_ids:
-                self._save_locked(_reload=False, _prune_event_ids=prune_ids)
+                self._save_locked(
+                    _reload=False, _prune_event_ids=prune_ids, _extra_records=removals
+                )
 
         return tombstone_ids
 

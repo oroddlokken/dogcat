@@ -712,6 +712,52 @@ class TestDoctorPostMerge:
             f"'priority:' not found in doctor output:\n{result.stdout}"
         )
 
+    def test_post_merge_lists_removed_and_kept_issues(
+        self,
+        git_repo: GitRepo,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        """What an archive on one branch did in the merge is printed (dogcat-4uf7)."""
+        repo = git_repo
+        monkeypatch.chdir(repo.path)
+        _install_merge_driver(repo)
+
+        def _dcat(*args: str) -> str:
+            result = runner.invoke(app, [*args, "--dogcats-dir", str(repo.dogcats_dir)])
+            assert result.exit_code == 0, result.output
+            return result.stdout
+
+        (repo.dogcats_dir / "config.toml").write_text('namespace = "t"\n')
+        s = repo.storage()
+        for issue_id in ("a", "b", "c", "live"):
+            s.create(Issue(id=issue_id, namespace="t", title=issue_id.upper()))
+        s.add_dependency("t-a", "t-b", "blocks")
+        for issue_id in ("t-b", "t-a", "t-c"):
+            s.close(issue_id)
+        repo.commit_all("Seed")
+        repo.create_branch("feature")
+        _dcat("reopen", "t-a")
+        repo.commit_all("Reopen")
+        repo.switch_branch("main")
+        _dcat("archive", "--yes")
+        repo.commit_all("Archive")
+        assert "after the merge" not in _dcat("doctor", "--post-merge")
+        assert repo.merge("feature").returncode == 0
+
+        text = _dcat("doctor", "--post-merge")
+        report = json.loads(_dcat("doctor", "--post-merge", "--json"))
+
+        assert "t-b: B (archived)" in text
+        assert "t-a depends on t-b" in text
+        assert report["merge_removals"] == {
+            "dropped": [
+                {"issue_id": "t-b", "title": "B", "reason": "archived"},
+                {"issue_id": "t-c", "title": "C", "reason": "archived"},
+            ],
+            "kept": [{"issue_id": "t-a", "title": "A", "reason": "archived"}],
+            "lost_relations": [{"type": "dependency", "from": "t-a", "to": "t-b"}],
+        }
+
     def test_post_merge_json_includes_concurrent_edits(
         self,
         git_repo: GitRepo,

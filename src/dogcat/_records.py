@@ -20,6 +20,7 @@ import meteorjson as orjson
 
 from dogcat._version import version as _dcat_version
 from dogcat.constants import DEFAULT_NAMESPACE
+from dogcat.event_log import is_removal_record
 from dogcat.models import (
     DEP_TYPE_FIELD,
     Dependency,
@@ -161,7 +162,8 @@ def classify_archived_line(
     """Decide whether a raw JSONL line should move to the archive.
 
     A link/dependency is archived only when *both* endpoints are archived; an
-    event or issue is archived when its issue id is in ``archivable_ids``.
+    event or issue is archived when its issue id is in ``archivable_ids``. A removal
+    event from an earlier archive of the issue stays, because merges read it.
 
     A line that is not valid JSON, or a record missing an expected
     key (e.g. a link record without ``from_id``, or an issue without ``id``), is
@@ -191,7 +193,9 @@ def classify_archived_line(
                 and data["depends_on_id"] in archivable_ids
             )
         elif rtype == "event":
-            archive = data.get("issue_id") in archivable_ids
+            archive = data.get("issue_id") in archivable_ids and not is_removal_record(
+                data
+            )
         elif rtype == "unknown":
             archive = False
         else:

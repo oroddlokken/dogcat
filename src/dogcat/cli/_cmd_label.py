@@ -6,7 +6,7 @@ import meteorjson as orjson
 import typer
 
 from dogcat.config import get_namespace, load_config
-from dogcat.models import UpdateRequest
+from dogcat.models import Issue, UpdateRequest
 
 from ._branch import with_branch
 from ._completions import complete_issue_ids, complete_labels, complete_subcommands
@@ -62,16 +62,20 @@ def register(app: typer.Typer) -> None:
                     echo_error(f"Issue {issue_id} not found")
                     raise typer.Exit(1)
 
-                if label_name not in issue.labels:
-                    # Build a fresh list rather than mutating issue.labels in
-                    # place — storage.update() snapshots old state via getattr
-                    # on the same Issue object, so an in-place mutation would
-                    # leave old and new pointing at the same already-changed
-                    # list and suppress the event.
-                    request = UpdateRequest(labels=[*issue.labels, label_name])
+                changed = False
+
+                def _add(current: Issue) -> UpdateRequest | None:
+                    nonlocal changed
+                    if label_name in current.labels:
+                        return None
+                    changed = True
+                    request = UpdateRequest(labels=[*current.labels, label_name])
                     if by:
                         request.updated_by = by
-                    storage.update(issue_id, request)
+                    return request
+
+                issue = storage.update_with(issue_id, _add)
+                if changed:
                     typer.echo(f"✓ Added label '{label_name}' to {issue.full_id}")
                 else:
                     typer.echo(f"Label '{label_name}' already on {issue.full_id}")
@@ -86,13 +90,22 @@ def register(app: typer.Typer) -> None:
                     echo_error(f"Issue {issue_id} not found")
                     raise typer.Exit(1)
 
-                if label_name in issue.labels:
+                changed = False
+
+                def _remove(current: Issue) -> UpdateRequest | None:
+                    nonlocal changed
+                    if label_name not in current.labels:
+                        return None
+                    changed = True
                     request = UpdateRequest(
-                        labels=[lbl for lbl in issue.labels if lbl != label_name]
+                        labels=[lbl for lbl in current.labels if lbl != label_name]
                     )
                     if by:
                         request.updated_by = by
-                    storage.update(issue_id, request)
+                    return request
+
+                issue = storage.update_with(issue_id, _remove)
+                if changed:
                     typer.echo(f"✓ Removed label '{label_name}' from {issue.full_id}")
                 else:
                     typer.echo(f"Label '{label_name}' not on {issue.full_id}")

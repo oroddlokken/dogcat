@@ -1247,7 +1247,24 @@ class IssueDetailPanel(Widget, can_focus=True, can_focus_children=True):
         changes that are on disk (dogcat-2ag1).
         """
         try:
-            if updates:
+            if "metadata" in updates:
+                # The panel's copy of the metadata can be older than the store, so
+                # only the manual flag is taken from it (dogcat-4poi).
+                from dogcat.models import set_manual_flag
+
+                manual = is_manual_issue(updates["metadata"])
+                updated = self._storage.update_with(
+                    issue_id,
+                    lambda current: UpdateRequest.from_dict(
+                        {
+                            **updates,
+                            "metadata": set_manual_flag(
+                                current.metadata or {}, manual=manual
+                            ),
+                        }
+                    ),
+                )
+            elif updates:
                 updated = self._storage.update(
                     issue_id, UpdateRequest.from_dict(updates)
                 )

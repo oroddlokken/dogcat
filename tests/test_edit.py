@@ -813,7 +813,7 @@ class TestManualCheckboxToggle:
         """Toggling manual checkbox on includes metadata update."""
         issue = _make_issue(metadata={})
         storage = _make_storage()
-        storage.update.return_value = _make_issue(metadata={"manual": True})
+        storage.update_with.return_value = _make_issue(metadata={"manual": True})
         app = IssueEditorApp(issue, storage)
 
         async with app.run_test() as pilot:
@@ -825,8 +825,8 @@ class TestManualCheckboxToggle:
             # The save runs on a worker thread (dogcat-46i8).
             await wait_for_workers(app)
 
-        storage.update.assert_called_once()
-        updates = storage.update.call_args[0][1].to_dict()
+        storage.update_with.assert_called_once()
+        updates = storage.update_with.call_args[0][1](issue).to_dict()
         assert "metadata" in updates
         assert updates["metadata"]["manual"] is True
 
@@ -835,7 +835,7 @@ class TestManualCheckboxToggle:
         """Toggling manual checkbox off removes manual from metadata."""
         issue = _make_issue(metadata={"manual": True})
         storage = _make_storage()
-        storage.update.return_value = _make_issue(metadata={})
+        storage.update_with.return_value = _make_issue(metadata={})
         app = IssueEditorApp(issue, storage)
 
         async with app.run_test() as pilot:
@@ -847,8 +847,8 @@ class TestManualCheckboxToggle:
             # The save runs on a worker thread (dogcat-46i8).
             await wait_for_workers(app)
 
-        storage.update.assert_called_once()
-        updates = storage.update.call_args[0][1].to_dict()
+        storage.update_with.assert_called_once()
+        updates = storage.update_with.call_args[0][1](issue).to_dict()
         assert "metadata" in updates
         assert "manual" not in updates["metadata"]
 

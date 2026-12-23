@@ -806,15 +806,11 @@ def register(app: typer.Typer) -> None:
             final_operator = (
                 operator if operator is not None else get_default_operator()
             )
-            current = storage.get(issue_id)
-            if current is None:
-                echo_error(f"Issue {issue_id} not found")
-                raise typer.Exit(1)
             from dogcat.models import set_manual_flag
 
-            issue = storage.update(
+            issue = storage.update_with(
                 issue_id,
-                {
+                lambda current: {
                     "metadata": set_manual_flag(current.metadata or {}, manual=True),
                     "operator": final_operator,
                 },

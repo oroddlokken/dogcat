@@ -171,20 +171,22 @@ _GIT_GUIDE_TEXT = """\
 """
 
 
-def _stage1_base_records(
+def _stage_records(
     jsonl_path: Path,
     repo_root: Path | None,
+    stage: int,
 ) -> list[dict[str, Any]] | None:
-    """Read the common ancestor of ``jsonl_path`` out of index stage 1.
+    """Read one version of ``jsonl_path`` out of the index.
 
     While a merge or rebase is conflicted, git keeps the common ancestor of
-    every conflicted path in stage 1 of the index. That is the only place to
-    get it under git's default ``merge.conflictStyle``, which writes no
-    ``|||||||`` section — and without a base the dep/link merge cannot tell a
-    record one side deleted from a record the other side added, so it restores
-    deletions (dogcat-5cvm).
+    every conflicted path in stage 1 of the index, ours in stage 2 and theirs in stage
+    3. The markers in the file cannot replace them. Under git's default
+    ``merge.conflictStyle`` there is no ``|||||||`` section, and without a base a merge
+    restores what one side deleted (dogcat-5cvm). And git applies a change that only one
+    side made outside the markers, where it looks like a line of both sides
+    (dogcat-64ar).
 
-    Returns None when there is no stage 1 to read: no conflicted operation in
+    Returns None when there is no such stage to read: no conflicted operation in
     progress, an add/add conflict where the path has no common ancestor,
     a store outside the repository, or git unavailable.
     """
@@ -198,22 +200,50 @@ def _stage1_base_records(
         relative = jsonl_path.resolve().relative_to(repo_root.resolve())
     except ValueError:
         return None
-    ref = f":1:{relative.as_posix()}"
+    ref = f":{stage}:{relative.as_posix()}"
     raw = git_helpers.show_file(ref, cwd=repo_root)
     if raw is None:
         return None
     return parse_jsonl_bytes(raw, ref)
 
 
+def _conflict_sides(
+    jsonl_path: Path,
+    repo_root: Path | None,
+    marked: tuple[list[dict[str, Any]], ...],
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]], list[dict[str, Any]]]:
+    """Return base, ours and theirs of a conflicted file.
+
+    They come from the index. ``marked`` are the three that were read from the conflict
+    markers, for a file that has no stages. A record in the file that is in no stage was
+    written after the conflict, by a ``dcat`` command, and is added to ours.
+    """
+    import meteorjson as orjson
+
+    base, ours, theirs = (_stage_records(jsonl_path, repo_root, n) for n in (1, 2, 3))
+    if ours is None or theirs is None:
+        marked_base, marked_ours, marked_theirs = marked
+        return marked_base or base or [], marked_ours, marked_theirs
+
+    def _key(record: dict[str, Any]) -> bytes:
+        return orjson.dumps(record, option=orjson.OPT_SORT_KEYS)
+
+    known = {_key(record) for side in (base or [], ours, theirs) for record in side}
+    added = {_key(record): record for side in marked for record in side}
+    new = [record for key, record in added.items() if key not in known]
+    return base or [], [*ours, *new], theirs
+
+
 def _needs_a_base(records: list[dict[str, Any]]) -> bool:
     """Report whether ``records`` contain a record type whose merge reads the base.
 
-    Dependencies and links are the only ones: the others resolve by union or by
-    last-writer-wins, so a missing base does not change their result.
+    Those are issues, dependencies and links: base tells a removed record from a new
+    one, and a reopened issue from one that was never closed. The other record types
+    resolve by union, so a missing base does not change their result.
     """
     from dogcat.models import classify_record
 
-    return any(classify_record(r) in ("dependency", "link") for r in records)
+    return any(classify_record(r) in ("issue", "dependency", "link") for r in records)
 
 
 def _install_gitattributes_entry(content: str) -> tuple[str, str]:
@@ -638,12 +668,11 @@ def register(app: typer.Typer) -> None:
                         unresolved.append(jsonl_path.name)
                         continue
 
-                    if not base:
-                        stage1 = _stage1_base_records(jsonl_path, repo_root)
-                        if stage1 is not None:
-                            base = stage1
-                        elif _needs_a_base(ours) or _needs_a_base(theirs):
-                            without_base.append(jsonl_path.name)
+                    base, ours, theirs = _conflict_sides(
+                        jsonl_path, repo_root, (base, ours, theirs)
+                    )
+                    if not base and (_needs_a_base(ours) or _needs_a_base(theirs)):
+                        without_base.append(jsonl_path.name)
 
                     merged = merge_jsonl(base, ours, theirs)
 
@@ -676,7 +705,9 @@ def register(app: typer.Typer) -> None:
                 typer.style(
                     f"! {name}: no common ancestor available, so both sides were "
                     "merged as a union — a dependency or link deleted on one "
-                    "branch may be back. Check with 'dcat doctor --post-merge'.",
+                    "branch, or an issue archived there, may be back, and an "
+                    "issue reopened on one branch may be closed. Check with "
+                    "'dcat doctor --post-merge' and 'dcat list'.",
                     fg="yellow",
                 ),
             )
