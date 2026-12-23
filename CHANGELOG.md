@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Added
+
+- **`dcat web --depth` can leave out repos with `--exclude`.** It takes a folder or a pattern such as `'forks/*'`, relative to the current folder, and can be repeated. Without `--depth` it is an error (closes dogcat-2wmz).
+
 ## 0.16.0 (2026-12-23)
 
 ### Added
@@ -10,7 +14,6 @@
 - **The board of `dcat web` can be sorted by Priority, Updated or Created.** The menu is beside the filter field, and choosing the order in use again reverses it. The browser remembers the choice (closes dogcat-3c8y).
 - **On the board of `dcat web`, a click on the open card closes its details.** A click while the issue loads cancels it (closes dogcat-5zch).
 - **The board of `dcat web` opens with the deferred issues shown when no other column except closed has issues.** Such a board could otherwise show no cards (closes dogcat-1exe).
-- **`dcat web --depth` can leave out repos with `--exclude`.** It takes a folder or a pattern such as `'forks/*'`, relative to the current folder, and can be repeated. Without `--depth` it is an error (closes dogcat-2wmz).
 
 ### Changed
 
