@@ -4,7 +4,9 @@ import json
 from pathlib import Path
 
 import pytest
+from typer.testing import CliRunner
 
+from dogcat.cli import app
 from dogcat.deps import (
     detect_cycles,
     get_blocked_issues,
@@ -12,7 +14,8 @@ from dogcat.deps import (
     has_blockers,
     would_create_cycle,
 )
-from dogcat.models import Issue, issue_to_dict
+from dogcat.merge_driver import merge_jsonl
+from dogcat.models import Issue, LinkType, issue_to_dict
 from dogcat.storage import JSONLStorage
 
 
@@ -542,3 +545,172 @@ class TestDeepDependencyChain:
             Issue(id="other", namespace="t", title="Other"),
         )
         assert would_create_cycle(storage, "t-other", "t-i0") is False
+
+
+_OLD_RECORDS = [
+    {"record_type": "dependency", "issue_id": "t-i0", "depends_on_id": "t-i4"},
+    {"record_type": "link", "from_id": "t-i1", "to_id": "t-i2"},
+]
+
+
+def _append_old_record(
+    storage: JSONLStorage, base: dict[str, str], **extra: str
+) -> JSONLStorage:
+    """Append a record that only an older dcat could create, and load the store."""
+    record = {**base, **extra, "created_at": "2026-04-25T12:00:00+00:00"}
+    with storage.path.open("a") as f:
+        f.write(json.dumps(record) + "\n")
+    return JSONLStorage(str(storage.path))
+
+
+class TestDependencyTypes:
+    """Which dependency types can be created, and which ones block (dogcat-2924)."""
+
+    def test_new_blocks_dependency_blocks(
+        self, storage_with_issues: JSONLStorage
+    ) -> None:
+        """A new dependency of type blocks removes the issue from ready."""
+        storage_with_issues.add_dependency("t-i0", "t-i4", "blocks")
+
+        assert "t-i0" not in {i.full_id for i in get_ready_work(storage_with_issues)}
+        assert [b.issue_id for b in get_blocked_issues(storage_with_issues)] == ["t-i0"]
+
+    @pytest.mark.parametrize(
+        ("dep_type", "command"),
+        [
+            ("related", "dcat link t-i0 add --related t-i4"),
+            ("parent-child", "dcat update t-i0 --parent t-i4"),
+        ],
+    )
+    def test_new_dependency_is_rejected(
+        self, storage_with_issues: JSONLStorage, dep_type: str, command: str
+    ) -> None:
+        """The error names the replacement, and nothing is written."""
+        before = storage_with_issues.path.read_bytes()
+
+        with pytest.raises(ValueError, match="not accepted") as exc:
+            storage_with_issues.add_dependency("t-i0", "t-i4", dep_type)
+
+        assert command in str(exc.value)
+        assert storage_with_issues.path.read_bytes() == before
+        assert "t-i0" in {i.full_id for i in get_ready_work(storage_with_issues)}
+        assert get_blocked_issues(storage_with_issues) == []
+
+    @pytest.mark.parametrize("dep_type", ["blocks", "related", "parent-child"])
+    def test_existing_record_blocks_and_survives_a_rewrite(
+        self, storage_with_issues: JSONLStorage, dep_type: str
+    ) -> None:
+        """An existing record of any type keeps its type and keeps blocking."""
+        storage = _append_old_record(
+            storage_with_issues, _OLD_RECORDS[0], type=dep_type
+        )
+        storage._save()  # pyright: ignore[reportPrivateUsage]
+        storage = JSONLStorage(str(storage.path))
+
+        assert [d.dep_type.value for d in storage.get_dependencies("t-i0")] == [
+            dep_type
+        ]
+        assert "t-i0" not in {i.full_id for i in get_ready_work(storage)}
+        assert [b.issue_id for b in get_blocked_issues(storage)] == ["t-i0"]
+
+        storage.remove_dependency("t-i0", "t-i4")
+        assert JSONLStorage(str(storage.path)).get_dependencies("t-i0") == []
+
+
+class TestLinkTypes:
+    """Which link types can be created; none of them blocks (dogcat-5xir)."""
+
+    @pytest.mark.parametrize(
+        ("link_type", "command"),
+        [
+            ("blocks", "dcat update t-i2 --depends-on t-i1"),
+            ("depends_on", "dcat update t-i1 --depends-on t-i2"),
+        ],
+    )
+    def test_new_link_is_rejected(
+        self, storage_with_issues: JSONLStorage, link_type: str, command: str
+    ) -> None:
+        """The error names the dependency in the right direction."""
+        before = storage_with_issues.path.read_bytes()
+
+        with pytest.raises(ValueError, match="not accepted") as exc:
+            storage_with_issues.add_link("t-i1", "t-i2", link_type)
+        with pytest.raises(ValueError, match="not accepted"):
+            storage_with_issues.add_link("t-i1", "t-i2", LinkType(link_type))
+
+        assert command in str(exc.value)
+        assert storage_with_issues.path.read_bytes() == before
+
+    @pytest.mark.parametrize("link_type", ["blocks", "depends_on"])
+    def test_existing_link_survives_a_rewrite(
+        self, storage_with_issues: JSONLStorage, link_type: str
+    ) -> None:
+        """An existing link keeps its type, does not block, and can be removed."""
+        storage = _append_old_record(
+            storage_with_issues, _OLD_RECORDS[1], link_type=link_type
+        )
+        storage._save()  # pyright: ignore[reportPrivateUsage]
+        storage = JSONLStorage(str(storage.path))
+
+        assert [link.link_type for link in storage.get_links("t-i1")] == [link_type]
+        assert get_blocked_issues(storage) == []
+
+        storage.remove_link("t-i1", "t-i2")
+        assert JSONLStorage(str(storage.path)).get_links("t-i1") == []
+
+    def test_custom_link_type_is_accepted(
+        self, storage_with_issues: JSONLStorage
+    ) -> None:
+        """Any other word is still a valid link type."""
+        link = storage_with_issues.add_link("t-i1", "t-i2", "mentions")
+        assert link.link_type == "mentions"
+
+
+class TestOldTypesMerge:
+    """The merge driver keeps records of the rejected types."""
+
+    def test_merge_keeps_old_records(self) -> None:
+        """A dependency and a link from different branches are both in the result."""
+        dep = {**_OLD_RECORDS[0], "type": "related", "created_at": "2026-04-25"}
+        link = {**_OLD_RECORDS[1], "link_type": "blocks", "created_at": "2026-04-25"}
+
+        merged = merge_jsonl([], [dep], [link])
+
+        assert dep in merged
+        assert link in merged
+
+
+@pytest.mark.parametrize(
+    ("args", "command"),
+    [
+        (
+            ["dep", "t-i0", "add", "--depends-on", "t-i4", "--type", "related"],
+            "dcat link t-i0 add --related t-i4",
+        ),
+        (
+            ["dep", "t-i0", "add", "--depends-on", "t-i4", "--type", "parent-child"],
+            "dcat update t-i0 --parent t-i4",
+        ),
+        (
+            ["link", "t-i1", "add", "--related", "t-i2", "--type", "blocks"],
+            "dcat update t-i2 --depends-on t-i1",
+        ),
+        (
+            ["link", "t-i1", "add", "--related", "t-i2", "--type", "depends_on"],
+            "dcat update t-i1 --depends-on t-i2",
+        ),
+    ],
+)
+def test_cli_rejects_type_and_replacement_works(
+    storage_with_issues: JSONLStorage, args: list[str], command: str
+) -> None:
+    """The CLI exits 1 with one error line, and the command it names runs."""
+    runner = CliRunner()
+    where = ["--dogcats-dir", str(storage_with_issues.path.parent)]
+
+    result = runner.invoke(app, [*args, *where])
+    assert result.exit_code == 1
+    assert command in result.stderr
+    assert "Traceback" not in result.output
+
+    assert runner.invoke(app, [*command.split()[1:], *where]).exit_code == 0

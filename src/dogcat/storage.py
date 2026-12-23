@@ -1686,23 +1686,40 @@ class JSONLStorage(EventEmitterMixin):
         Args:
             issue_id: The issue with the dependency (supports partial IDs)
             depends_on_id: What it depends on (supports partial IDs)
-            dep_type: Type of dependency
+            dep_type: Type of dependency; only ``blocks`` is accepted for a new one
             created_by: Who created this dependency
 
         Returns:
             The created dependency
 
         Raises:
-            ValueError: If either issue doesn't exist or if adding the dependency
-                would create a dependency cycle
+            ValueError: If the type is not accepted, if either issue doesn't exist
+                or if adding the dependency would create a dependency cycle
         """
         # Validate dependency type first
         try:
             validated_dep_type = DependencyType(dep_type)
         except ValueError:
-            valid_types = [t.value for t in DependencyType]
+            valid_types = [DependencyType.BLOCKS.value]
             msg = f"Invalid dependency type '{dep_type}'. Valid types: {valid_types}"
             raise ValueError(msg) from None
+
+        replacement = {
+            DependencyType.RELATED: (
+                "To link the issues without blocking, run: "
+                f"dcat link {issue_id} add --related {depends_on_id}"
+            ),
+            DependencyType.PARENT_CHILD: (
+                "To set the parent, run: "
+                f"dcat update {issue_id} --parent {depends_on_id}"
+            ),
+        }.get(validated_dep_type)
+        if replacement is not None:
+            msg = (
+                f"Dependency type '{validated_dep_type.value}' is not accepted for "
+                f"new dependencies. {replacement}"
+            )
+            raise ValueError(msg)
 
         resolved_issue_id = self._resolve_or_raise(issue_id)
         resolved_depends_on_id = self._resolve_or_raise(depends_on_id)
@@ -1815,15 +1832,30 @@ class JSONLStorage(EventEmitterMixin):
         Args:
             from_id: The source issue (supports partial IDs)
             to_id: The target issue (supports partial IDs)
-            link_type: Type of link (default: relates_to)
+            link_type: Type of link (default: relates_to). Any string except
+                ``blocks`` and ``depends_on``.
             created_by: Who created this link
 
         Returns:
             The created link
 
         Raises:
-            ValueError: If either issue doesn't exist or link already exists
+            ValueError: If the type is not accepted or either issue doesn't exist
         """
+        link_type_str = link_type_value(link_type)
+        blocked_and_blocker = {
+            LinkType.BLOCKS.value: (to_id, from_id),
+            LinkType.DEPENDS_ON.value: (from_id, to_id),
+        }.get(link_type_str)
+        if blocked_and_blocker is not None:
+            blocked, blocker = blocked_and_blocker
+            msg = (
+                f"Link type '{link_type_str}' is not accepted for new links, because "
+                "a link does not block. To add a dependency, run: "
+                f"dcat update {blocked} --depends-on {blocker}"
+            )
+            raise ValueError(msg)
+
         resolved_from_id = self.resolve_id(from_id)
         if resolved_from_id is None:
             msg = f"Issue {from_id} not found"
@@ -1835,7 +1867,6 @@ class JSONLStorage(EventEmitterMixin):
             raise ValueError(msg)
 
         # Check if link already exists (O(1) index lookup)
-        link_type_str = link_type_value(link_type)
         for link in self._links_by_from.get(resolved_from_id, []):
             if (
                 link.to_id == resolved_to_id

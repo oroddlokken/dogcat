@@ -955,7 +955,10 @@ def register(app: typer.Typer) -> None:
 ── Issue Links ─────────────────────────────────────────────────────────
 
   A link connects two issues without blocking either one, unlike a dependency. Common
-  link types: relates_to, duplicates.
+  link types: relates_to, duplicates. The types blocks and depends_on are rejected; if
+  one issue must wait for another, add a dependency instead:
+
+    dcat update <id> --depends-on <other_id>
 
   Add a link between two issues:
 

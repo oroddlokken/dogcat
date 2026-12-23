@@ -16,7 +16,8 @@ use are left out, because epic dogcat-11ue deleted them.
 one release.
 
 Two of the High entries are also bugs with their own issue: the dependency types `related` and
-`parent-child` (dogcat-2924), and the link types `blocks` and `depends_on` (dogcat-5xir).
+`parent-child` (dogcat-2924), and the link types `blocks` and `depends_on` (dogcat-5xir). All four are
+now rejected for new records, before 1.0.
 
 ## How repositories find out (dogcat-5vpu)
 

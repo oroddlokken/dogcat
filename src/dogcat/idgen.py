@@ -176,7 +176,7 @@ def generate_dependency_id(
     Args:
         issue_id: ID of the issue with the dependency
         depends_on_id: ID of what it depends on
-        dep_type: Type of dependency (blocks, parent-child, related)
+        dep_type: Type of dependency, such as blocks
         nonce: Optional nonce for collision handling
         prefix: ID prefix (default: "dep")
 

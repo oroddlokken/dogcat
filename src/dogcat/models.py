@@ -91,7 +91,12 @@ class IssueType(str, Enum):
 
 
 class DependencyType(str, Enum):
-    """Dependency type enumeration."""
+    """Dependency type enumeration.
+
+    Every type blocks the issue. ``add_dependency`` rejects ``PARENT_CHILD`` and
+    ``RELATED``; they are here so that records from an older dcat still load
+    (dogcat-2924).
+    """
 
     BLOCKS = "blocks"
     PARENT_CHILD = "parent-child"
@@ -178,6 +183,10 @@ class LinkType(str, Enum):
     member (recommended for known link types) or a free-form string for custom,
     user-defined link types. Use :func:`link_type_value` to convert either form
     to a string for serialization.
+
+    A link of any type never blocks. ``add_link`` rejects ``BLOCKS`` and
+    ``DEPENDS_ON``; they are here so that records from an older dcat still load
+    (dogcat-5xir).
     """
 
     RELATES_TO = "relates_to"

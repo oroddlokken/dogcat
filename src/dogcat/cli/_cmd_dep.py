@@ -49,7 +49,7 @@ def register(app: typer.Typer) -> None:
             "blocks",
             "--type",
             "-t",
-            help="Dependency type",
+            help="Dependency type. New dependencies accept only blocks.",
             autocompletion=complete_dep_types,
         ),
         json_output: JsonOpt = False,
@@ -143,7 +143,8 @@ def register(app: typer.Typer) -> None:
             "relates_to",
             "--type",
             "-t",
-            help="Link type",
+            help="Link type: relates_to, duplicates or your own word. "
+            "blocks and depends_on are rejected: use dcat update --depends-on.",
             autocompletion=complete_link_types,
         ),
         json_output: JsonOpt = False,

@@ -75,9 +75,10 @@ moment a second command needs it.
 Two options deliberately have no callback: `dcat init --namespace` names a namespace that does not
 exist yet, and the hidden `--namespace` added by `with_ns_shim` is internal, not user input.
 
-When a completer enumerates an enum, enumerate all of it. `complete_dep_types` and
-`complete_link_types` currently return a subset of `DependencyType` and `LinkType`, so valid values
-do not tab-complete. That is a bug to avoid copying, not a pattern.
+When a completer enumerates an enum, enumerate every value that the option accepts.
+`complete_dep_types` and `complete_link_types` leave out `related` and `parent-child`, and `blocks`
+and `depends_on`: `add_dependency` and `add_link` reject them for new records, and the enums keep them
+so that existing records load (dogcat-2924, dogcat-5xir).
 
 Verify with `uv run ./tabcomp.py "dcat <command> --option "` — the trailing space means "complete the
 next argument". Nothing enforces this convention automatically: `tests/test_completions.py` unit-tests
