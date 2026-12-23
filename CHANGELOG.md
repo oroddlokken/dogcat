@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## 0.15.0 (2026-12-23)
+
 ### Added
 
 - **An optional `pre_write_hook` validates records before dcat writes them.** Set it with `dcat config set --global pre_write_hook '<command>'` and each issue or proposal mutation, including its accompanying events, first runs that command with the pending JSONL on stdin; a non-zero exit, a failure to start or a 30-second timeout rejects the write and rolls the in-memory store back. On rejection, the error includes up to 4 KiB of hook stderr, its stdout is discarded, and `DCAT_WRITE_TARGET` names the file about to be written. A multi-id command such as `dcat close A B C` is validated as one batch and prints its success lines only after the records are written, so a rejection prints only the error. The key is global-only: a store's own `config.toml` cannot set a command. `docs/write-hooks.md` describes the contract, a Gitleaks setup and what the hook does not check, and `examples/hooks/require_acceptance.py` is a standalone hook that rejects `in_progress` issues without acceptance criteria.
