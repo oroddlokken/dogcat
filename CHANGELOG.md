@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## 0.15.2 (2026-12-23)
+
 ### Security
 
 - **dcat uses meteorjson instead of orjson, which has four vulnerabilities and no fixed version.** dcat could trigger three of them on a store that contains a crafted record, for example after merging another person's branch: one lets a key be read as a different field, and two write past the end of a buffer and can crash dcat or run code. meteorjson is the Trail of Bits fork of orjson 3.13.0 and has the same API (closes dogcat-2zrq).
