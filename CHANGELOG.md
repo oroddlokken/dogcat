@@ -5,6 +5,8 @@
 ### Changed
 
 - **The Homebrew formulas no longer install fastapi, uvicorn, jinja2 and python-multipart.** dcat has not used them since `dcat web` was removed in 0.15.0. An install made before this change keeps them until its next upgrade or reinstall (closes dogcat-2jh3).
+- **Homebrew installs the dependency versions that dogcat was tested with.** The formulas install the versions and hashes from `uv.lock`, not the newest ones on PyPI, and no longer use packages from Homebrew's shared Python (closes dogcat-38gz).
+- **`dogcat` and `dogcatwindowbed` cannot be installed at the same time.** Both install `dcat`, and Homebrew now says so before it installs the second one. A final release also updates `dogcatwindowbed` (closes dogcat-38gz).
 
 ### Removed
 
@@ -13,10 +15,12 @@
 ### Fixed
 
 - **`dcat close` no longer suggests closing an epic that is already closed.** Closing the last open child of a closed or deleted parent printed "Close the epic with: dcat close <id>" (closes dogcat-4k3g).
+- **A failed download during `brew upgrade` no longer replaces a working `dcat` with a broken one.** The formulas download the dependencies before Homebrew removes the old version, and no longer use the deprecated `post_install`. Both formulas now install completions for bash, zsh, fish and PowerShell (closes dogcat-2mda).
 
 ### Development
 
 - **The node toolchain, djlint and httpx are gone.** oxlint, oxfmt, stylelint and djlint had no files left to check. `just lint-web` and `just fmt-web` are removed, and CI and the publish workflow no longer install pnpm (closes dogcat-5mar).
+- **The release workflows fail when the Homebrew bundle cannot be downloaded, and a failed publish can be rerun.** Before, the hash of an error page could be written into the formula, and a rerun stopped at the existing tag. `scripts/homebrew-formula.rb.in` is now the source of both formulas (closes dogcat-38gz).
 
 ## 0.15.0 (2026-12-23)
 

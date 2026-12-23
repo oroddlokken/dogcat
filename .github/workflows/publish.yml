@@ -17,6 +17,8 @@ jobs:
   publish:
     if: github.event.pull_request.merged == true && startsWith(github.head_ref, 'release/v')
     runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.version.outputs.tag }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -54,15 +56,29 @@ jobs:
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
           echo "tag=v$VERSION" >> "$GITHUB_OUTPUT"
 
+      # A rerun after a later step failed finds the tag from the first run, so a tag on
+      # this commit is accepted. A tag on another commit means the version is taken.
       - name: Create and push git tag
         run: |
+          TAG="${{ steps.version.outputs.tag }}"
+          if git rev-parse -q --verify "refs/tags/$TAG" >/dev/null; then
+            if [ "$(git rev-parse "$TAG^{commit}")" != "$(git rev-parse HEAD)" ]; then
+              echo "$TAG already exists on another commit." >&2
+              exit 1
+            fi
+            echo "$TAG already exists on this commit."
+            exit 0
+          fi
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git tag -a "${{ steps.version.outputs.tag }}" -m "Release ${{ steps.version.outputs.version }}"
-          git push origin "${{ steps.version.outputs.tag }}"
+          git tag -a "$TAG" -m "Release ${{ steps.version.outputs.version }}"
+          git push origin "$TAG"
 
       - name: Build sdist and wheel
         run: uv build
+
+      - name: Build Homebrew bundle
+        run: ./scripts/homebrew-bundle "${{ steps.version.outputs.tag }}"
 
       - name: Extract changelog entry
         id: changelog
@@ -125,31 +141,12 @@ jobs:
   update-homebrew:
     needs: publish
     runs-on: ubuntu-latest
+    env:
+      TAG: ${{ needs.publish.outputs.tag }}
     steps:
-      - name: Get version
-        id: meta
-        run: |
-          BRANCH="${{ github.head_ref }}"
-          VERSION="${BRANCH#release/v}"
-          TAG="v${VERSION}"
-          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
-          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
-
-      - name: Download wheel and compute SHA256
-        id: sha
-        run: |
-          VERSION="${{ steps.meta.outputs.version }}"
-          TAG="${{ steps.meta.outputs.tag }}"
-          WHEEL="dogcat-${VERSION}-py3-none-any.whl"
-          URL="https://github.com/oroddlokken/dogcat/releases/download/${TAG}/${WHEEL}"
-          # Retry a few times since the release asset may take a moment to be available
-          for i in 1 2 3 4 5; do
-            SHA256=$(curl -sL "$URL" | shasum -a 256 | cut -d' ' -f1)
-            if [ -n "$SHA256" ]; then break; fi
-            sleep 10
-          done
-          echo "sha256=$SHA256" >> "$GITHUB_OUTPUT"
-          echo "url=$URL" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.merge_commit_sha }}
 
       - name: Checkout homebrew-tap
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -158,18 +155,15 @@ jobs:
           token: ${{ secrets.HOMEBREW_TAP_TOKEN }}
           path: homebrew-tap
 
-      - name: Update formula
-        run: |
-          cd homebrew-tap
-          sed -i 's|url ".*"|url "${{ steps.sha.outputs.url }}"|' Formula/dogcat.rb
-          sed -i 's|sha256 ".*"|sha256 "${{ steps.sha.outputs.sha256 }}"|' Formula/dogcat.rb
+      - name: Write formulas
+        run: ./scripts/update-homebrew "$TAG" homebrew-tap dogcat dogcatwindowbed
 
       - name: Commit and push
         run: |
           cd homebrew-tap
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add Formula/dogcat.rb
+          git add Formula/dogcat.rb Formula/dogcatwindowbed.rb
           git diff --cached --quiet && echo "No changes to commit" && exit 0
-          git commit -m "Update dogcat to ${{ steps.meta.outputs.version }}"
+          git commit -m "Update dogcat and dogcatwindowbed to ${TAG#v}"
           git push

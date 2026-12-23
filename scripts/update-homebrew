@@ -1,0 +1,62 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Writes Homebrew formulas into a checkout of the tap, for the bundle of one release.
+# Every check runs before the first formula is written.
+
+if [[ $# -lt 3 ]]; then
+    echo "Usage: $(basename "$0") <tag> <tap checkout> <formula>..." >&2
+    exit 1
+fi
+tag="$1" tap="$2"
+shift 2
+
+template="$(dirname "$0")/homebrew-formula.rb.in"
+version="${tag#v}"
+version="${version/-rc./rc}"
+name="dogcat-homebrew-${version}"
+base="${RELEASE_BASE_URL:-https://github.com/oroddlokken/dogcat/releases/download}"
+url="$base/$tag/$name.tar.gz"
+
+for formula in "$@"; do
+    case "$formula" in
+        dogcat | dogcatwindowbed) ;;
+        *) echo "Unknown formula: $formula" >&2; exit 1 ;;
+    esac
+done
+[[ -d "$tap/Formula" ]] || { echo "$tap has no Formula directory" >&2; exit 1; }
+
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+
+# A release asset takes a moment to become downloadable. The loop tests curl's exit
+# code, because the body of a 404 page has a valid sha256 too.
+for attempt in 1 2 3 4 5; do
+    if curl -fsSL -o "$tmp/bundle" "$url"; then break; fi
+    rm -f "$tmp/bundle"
+    [[ "$attempt" -eq 5 ]] || sleep "${RETRY_DELAY:-10}"
+done
+if [[ ! -s "$tmp/bundle" ]]; then
+    echo "$url could not be downloaded. Rerun this job." >&2
+    exit 1
+fi
+# An error page can also arrive with status 200, so check what the bundle contains.
+tar -tzf "$tmp/bundle" > "$tmp/members"
+for member in "dogcat-${version}-py3-none-any.whl" requirements.txt; do
+    if ! grep -qxF "$name/$member" "$tmp/members"; then
+        echo "$url does not contain $member" >&2
+        exit 1
+    fi
+done
+sha256=$(shasum -a 256 "$tmp/bundle" | cut -d' ' -f1)
+
+for formula in "$@"; do
+    if [[ "$formula" == dogcat ]]; then
+        class=Dogcat conflict=dogcatwindowbed
+    else
+        class=Dogcatwindowbed conflict=dogcat
+    fi
+    sed -e "s|@CLASS@|$class|" -e "s|@URL@|$url|" -e "s|@SHA256@|$sha256|" \
+        -e "s|@CONFLICT@|$conflict|" "$template" > "$tap/Formula/$formula.rb"
+    echo "Wrote Formula/$formula.rb for $version"
+done

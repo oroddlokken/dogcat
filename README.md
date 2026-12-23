@@ -12,13 +12,13 @@
 
 ## Installation
 
-### Homebrew (macOS)
+### Homebrew (macOS and Linux)
 
 ```bash
 brew install oroddlokken/tap/dogcat
 ```
 
-This installs `dcat`/`dogcat` and handles Python and dependencies automatically via `uv`.
+This installs `dcat`/`dogcat` and handles Python and dependencies automatically.
 
 ### pip / pipx / uv (all platforms)
 

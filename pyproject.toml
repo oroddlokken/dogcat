@@ -42,7 +42,7 @@ packages = ["src/dogcat"]
 # An include-list, not an exclude-list, because hatchling reads the root
 # .gitignore alone: a nested one, like the .hypothesis/ cache writes for itself,
 # left 458 files in every published sdist. tests/ stays out because nothing
-# builds from the tarball — both Homebrew formulas pin the wheel (dogcat-q8g6).
+# builds from the tarball — the Homebrew formulas install the wheel (dogcat-q8g6).
 # docs/ and CHANGELOG.md stay out too: dcat reads neither, and [project.urls]
 # links to them (dogcat-1mgw).
 include = [

@@ -64,15 +64,33 @@ because that push is the first irreversible step, and a check that failed after 
 tag `vX.Y.Z` on origin with no release. `publish-pypi` runs it once more against its own build, which
 is the only check of the exact files uploaded to PyPI.
 
-## Homebrew formula
+## Homebrew formulas
 
-`publish.yml` and `release.yml` rewrite the `url` and `sha256` fields in `Formula/dogcat.rb` and
-`Formula/dogcatwindowbed.rb` in the tap repo and push the commit, so version bumps need no hand
-edit and a manual one gets overwritten by the next release.
+`scripts/homebrew-formula.rb.in` is the source of both formulas in the `oroddlokken/homebrew-tap`
+repo. Edit the template, never `Formula/dogcat.rb` or `Formula/dogcatwindowbed.rb`: each release
+writes the whole file again. A template change reaches brew users with the next release.
 
-Hand edits cover only structural changes: a new runtime dependency, a changed entry point, or a
-changed command structure. Wait for user confirmation before making one, and tell the user when a
-CLI change requires it.
+Both workflows run the same two scripts:
 
-The formula is in a separate repo. Confirm the path before editing rather than assuming a
-sibling checkout exists — more than one nearby directory can look like the tap.
+1. `scripts/homebrew-bundle <tag>` builds `dogcat-homebrew-<version>.tar.gz` with the wheel and a
+   `requirements.txt` that contains the versions and hashes from `uv.lock`. It is published with the
+   GitHub release and is not uploaded to PyPI.
+2. `scripts/update-homebrew <tag> <tap checkout> <formula>...` downloads the bundle, checks what it
+   contains and writes the formulas. It fails before it writes anything when the download is missing
+   or wrong.
+
+`release.yml` updates the edge formula, `dogcatwindowbed`, and `publish.yml` updates both.
+
+Homebrew users get the dependency versions in `uv.lock`, so a security fix in a dependency reaches them
+only through a dogcat release. pip installs wheels only: before you update `uv.lock`, check that each
+runtime dependency has wheels for the formula's Python version on macOS and Linux.
+
+No workflow installs a formula. After you change the template, install it from a local tap on macOS
+(`brew tap-new --no-git local/dogcattest`) and in a `homebrew/brew` container. The macOS check is
+required because Homebrew rewrites library paths only there. `RELEASE_BASE_URL` makes
+`update-homebrew` read the bundle from a `file://` directory.
+
+## Rerun a failed publish
+
+Use "Re-run failed jobs" on the publish run. The tag step accepts `vX.Y.Z` when it is already on the
+merge commit, and fails when it is on another commit.

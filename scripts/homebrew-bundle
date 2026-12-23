@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Builds dist/dogcat-homebrew-<version>.tar.gz, the file the Homebrew formulas install:
+# the wheel and a requirements.txt with the versions and hashes from uv.lock.
+
+[[ $# -eq 1 ]] || { echo "Usage: $(basename "$0") <version or tag>" >&2; exit 1; }
+
+cd "$(dirname "$0")/.."
+version="${1#v}"
+version="${version/-rc./rc}"
+wheel="dist/dogcat-${version}-py3-none-any.whl"
+if [[ ! -f "$wheel" ]]; then
+    echo "$wheel does not exist. Run 'uv build' on the tagged commit first." >&2
+    exit 1
+fi
+
+name="dogcat-homebrew-${version}"
+out=$(mktemp -d)
+trap 'rm -rf "$out"' EXIT
+mkdir "$out/$name"
+cp "$wheel" "$out/$name/"
+uv export --quiet --frozen --no-dev --no-emit-project --no-header \
+    --format requirements.txt --output-file "$out/$name/requirements.txt"
+tar -czf "dist/$name.tar.gz" -C "$out" "$name"
+echo "Built dist/$name.tar.gz"
