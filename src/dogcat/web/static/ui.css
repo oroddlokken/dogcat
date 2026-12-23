@@ -79,6 +79,13 @@ mark { background: var(--sel); color: var(--ink); padding: 0 1px; }
 .opt { display: flex; gap: 9px; align-items: center; padding: 4px 0; white-space: nowrap; }
 .opt input { accent-color: var(--acc); margin: 0; width: 16px; height: 16px; flex: none; }
 .mid .view { display: none; }
+.mid .sort { display: block; flex: none; }
+.sort > summary { display: flex; align-items: center; gap: 7px; min-height: 35px; }
+.sort b { font-weight: inherit; }
+.sort > form { width: 170px; padding: 5px; }
+.sort button { display: flex; justify-content: space-between; align-items: center; width: 100%; font: inherit; color: inherit; background: none; border: 0; border-radius: 5px; padding: 6px 10px; text-align: left; cursor: pointer; }
+.sort button:hover { background: var(--list); }
+.sort button[aria-pressed="true"] { background: var(--selbg); color: #fff; }
 .fm nav a { display: flex; justify-content: space-between; padding: 5px 8px; border-radius: 5px; }
 .fm nav a[aria-current] { background: var(--selbg); color: #fff; }
 .mid .fm nav h2 { position: static; display: flex; padding: 12px 0 4px; border: 0; background: none; color: inherit; font-size: inherit; }
@@ -177,7 +184,7 @@ html.mac .off-mac, html:not(.mac) .on-mac { display: none; }
 .board > .mid { display: flex; flex-direction: column; overflow: clip; min-height: 0; padding: 0; border: 0; }
 .board .mid > header { display: flex; flex-wrap: wrap; align-items: center; gap: 20px; padding: 14px 18px; }
 .board .hd { gap: 20px; flex: none; max-width: 100%; }
-.board .flt { flex: 0 1 270px; min-width: auto; }
+.board .flt { flex: 1 1 160px; max-width: 270px; }
 .board .hd ~ .flt { margin-left: auto; }
 .cols { flex: 1; min-height: 0; display: flex; overflow-x: auto; padding: 0 12px; scroll-padding: 0 12px; scrollbar-width: thin; }
 .cols:focus { outline: none; }
@@ -427,7 +434,9 @@ dialog::backdrop { background: rgb(0 0 0 / 35%); }
   .board > .mid { flex: 1; }
   .board .mid > header { gap: 10px; padding: 12px 18px 8px; }
   .board .hd { width: 100%; }
-  .board .flt { flex: 1 1 0; min-width: 0; }
+  .board .flt { flex: 1 1 0; max-width: none; }
+  .sort button { padding-block: 9px; }
+  .solo .sort > summary b { position: absolute; clip-path: inset(50%); }
   .panes.board .cols .lanes { flex: none; }
   .cols { scroll-snap-type: x mandatory; scroll-padding-left: 12px; }
   .col { flex: 0 0 82vw; scroll-snap-align: start; }

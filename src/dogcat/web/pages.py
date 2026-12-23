@@ -11,7 +11,7 @@ from typing import TYPE_CHECKING, Any
 from flask import Response, render_template, request
 from markupsafe import Markup
 
-from dogcat.web.board import build_columns
+from dogcat.web.board import SORT_ORDERS, build_columns, read_sort
 from dogcat.web.damage import damage_summary, describe_damage
 from dogcat.web.filters import Filter, filter_links, read_filter
 from dogcat.web.issue_view import IssueView, build_issue
@@ -43,6 +43,7 @@ ORDER_COOKIE = "dcat_order"
 GROUPING_COOKIE = "dcat_list"
 INCLUDE_COOKIE = "dcat_inc"
 PAIRS_COOKIE = "dcat_pairs"
+SORT_COOKIE = "dcat_sort"
 _MAX_BATCHES = 500
 
 _TABS_MANY = (
@@ -184,12 +185,14 @@ def add_pages(app: Flask, stores: Stores, version: Callable[[], str]) -> None:
 
     def board_page(title: str, tab: str, repo: Repo | None = None) -> str:
         shown = _opened(stores)
+        sort = read_sort(request.cookies.get(SORT_COOKIE, ""))
         columns = build_columns(
             [repo] if repo else stores.repos(),
             name_epics=repo is not None,
             batches=_batches(),
             chosen=asked_filter(),
             pairs={} if repo else pairs(),
+            sort=sort,
         )
         return page(
             "board.html",
@@ -198,6 +201,8 @@ def add_pages(app: Flask, stores: Stores, version: Callable[[], str]) -> None:
             repo=repo,
             heading=title,
             columns=columns,
+            sort=sort,
+            sorts=SORT_ORDERS,
             filter=asked_filter(),
             chosen=shown,
             view=view_of(shown),

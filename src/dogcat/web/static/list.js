@@ -95,7 +95,7 @@ export async function openIssue(url, { row, address = "replace" } = {}) {
 document.addEventListener("click", (event) => {
   const row = event.target instanceof Element ? event.target.closest(".mid .it") : null;
   if (!(row instanceof HTMLAnchorElement)) return;
-  if (!isPlainClick(event)) return;
+  if (!isPlainClick(event) || event.defaultPrevented) return; // board.js closes an open card
   const summary = row.closest("summary"); // an epic: its arrow folds, its title opens
   const arrow =
     summary && event.detail && event.clientX - summary.getBoundingClientRect().left < 28;

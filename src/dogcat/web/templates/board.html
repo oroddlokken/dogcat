@@ -8,9 +8,10 @@
 {% include "damage.html" %}
 {% if not (repo and repo.unreadable) %}
 <div class="cols" id="cards" tabindex="-1" data-title="{{ heading }}"><div class="lanes">
+{% set alone = not columns | rejectattr("key", "in", ("parked", "closed")) | sum(attribute="count") %}
 {% for column in columns %}
 {% set label %}<span>{{ column.title }}</span><span>({{ column.count }})</span>{% endset %}
-{% set folded = column.key == "parked" %}
+{% set folded = column.key == "parked" and not alone %}
 <section class="col{% if folded %} thin{% endif %}{% if not column.count %} empty{% endif %}" data-col="{{ column.key }}" data-count="{{ column.count }}"{% if column.key == "closed" and column.count %} data-hits="{{ column.hits }}"{% endif %}><h2>
 {%- if column.count %}<button type="button" aria-expanded="{{ 'false' if folded else 'true' }}">{{ label }}</button>{% else %}<span class="strip">{{ label }}</span>{% endif -%}
 </h2><div class="cards"{% if column.key == "closed" %} data-list="k"{% endif %}>

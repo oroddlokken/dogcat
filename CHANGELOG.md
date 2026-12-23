@@ -5,6 +5,9 @@
 ### Added
 
 - **`dcat web` shows the issues of one repo, or of every repo below a folder, in a read-only web page.** It has a board, lists and search, and changes appear while the page is open. Choose the repos with `--depth` or a `dogcatweb.toml`. This is a new page, not the `dcat web` that was removed in 0.15.0, and it adds flask, waitress and markdown-it-py to the packages that dogcat installs (dogcat-6cu1).
+- **The board of `dcat web` can be sorted by Priority, Updated or Created.** The menu is beside the filter field, and choosing the order in use again reverses it. The browser remembers the choice (closes dogcat-3c8y).
+- **On the board of `dcat web`, a click on the open card closes its details.** A click while the issue loads cancels it (closes dogcat-5zch).
+- **The board of `dcat web` opens with the deferred issues shown when no other column except closed has issues.** Such a board could otherwise show no cards (closes dogcat-1exe).
 
 ### Development
 

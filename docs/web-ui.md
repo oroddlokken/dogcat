@@ -20,7 +20,7 @@ An option takes precedence over its variable, and the variable over the file. Th
 hidden folders, symlinked folders, `node_modules`, `venv` and build output (`SKIPPED_DIR_NAMES` in
 `src/dogcat/find_stores.py`). A folder with a `.dogcatrc` shows the store that the file names.
 
-The browser remembers the choices under Display, the order of comments, the folded columns of the
+The browser remembers the choices under Display, the order of the cards and of comments, the folded columns of the
 board and the width of the list. These are cookies and local storage whose names start with `dcat_`.
 
 ## Developing
@@ -129,9 +129,10 @@ email = "me@work.example"
 - Rows show the full title, or one line (key d, or Display), where the facts and the ID stay on the line and the title is cut. From 761 to 1080 pixels a repo's one-line rows have the facts and the ID on a second line. In lists that mix repos, one-line titles have the facts and the repo on a second line.
 - Issue page: what blocks the issue is above the text. Parent, subtasks, dependencies and folded history are in a column on the right.
 - Issue IDs in text are links that show the ID. Long comments are folded, except the newest one, and "Show all" opens all of them. Comments are oldest first, with a switch, as in Jira.
-- Board: one column per state, in this order: deferred (with snoozed and draft), blocked, ready, in progress, in review, closed. An issue with an unknown status, written by a newer dcat, is in the first column. Deferred is folded to a strip, and so is every column without issues; a column widens when an issue arrives. The phone has the same strips, and shows the edge of the next column. It starts on in progress when something is there, otherwise on ready; Back and Reload return to the column you left. Clicking a heading folds or opens a column, and that is remembered. Cards are read-only and cannot be dragged.
+- Board: one column per state, in this order: deferred (with snoozed and draft), blocked, ready, in progress, in review, closed. An issue with an unknown status, written by a newer dcat, is in the first column. Deferred is folded to a strip, and so is every column without issues; a column widens when an issue arrives. When no other column except closed has issues, deferred is open each time the board opens, and folding it there is not remembered. The phone has the same strips, and shows the edge of the next column. It starts on in progress when something is there, otherwise on ready; Back and Reload return to the column you left. Clicking a heading folds or opens a column, and that is remembered. Cards are read-only and cannot be dragged.
+- Board: a menu beside the filter field sorts the cards by Priority (the most recently updated first in each), Updated (newest first) or Created (oldest first). Priority is the default. Choosing the order in use again reverses it, and an arrow shows the direction: down for highest or newest first. One choice applies to every column, except that closed is always newest first. By Created, a card has the time since it was created. For a single repo on a phone the button has only the arrow.
 - Board tab: all repos, with the ID badge on the card. A repo's page has a List / Board switch, and its board names the epic on the card. The repo column stays on the board when another repo is chosen. Its first row is "All repos", which stays at the top and is chosen on the pages for all repos; on a repo's pages the repo is chosen there, and no tab at the top is.
-- Board: an issue opens beside the columns, and the address keeps it. Esc, Close or a click between the cards closes it. The columns keep their places meanwhile, and scroll sideways. A card that an agent moves goes to its new column and is yellow for a few seconds.
+- Board: an issue opens beside the columns, and the address keeps it. Esc, Close, a click between the cards or another click on its card closes it. The columns keep their places meanwhile, and scroll sideways. A card that an agent moves goes to its new column and is yellow for a few seconds.
 - An issue whose status is blocked, but with every dependency closed, has "No open blockers" in the "Blocked by" box.
 - The close reason is in a box like "Blocked by", above the description.
 - Opening an issue keeps the list and its address, so Reload and Back return to it. The filter's text is in the address too.
@@ -212,6 +213,8 @@ These are not from the design of the pages.
 - Latest: a row for every change, or a row that lists several changes to an issue.
 - Narrow windows: a Repos tab, or three narrow columns.
 - Board: columns of equal width, since in progress and in review are usually empty; one row per repo or epic, which takes much more scrolling.
+- Board: remembering the folded columns per repo.
+- Board: sorting under Display, or a menu in each column's heading; the browser's own menu for it; the oldest first in each priority.
 - Board: the tab second, last or before Closed; on a phone, empty columns at full width or hidden.
 - Latest, or the issue list of a single repo, as the start page.
 - Tab icon: half cat and half dog, the letter d with an ear, a paw print.

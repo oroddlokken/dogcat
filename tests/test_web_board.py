@@ -3,13 +3,15 @@
 from __future__ import annotations
 
 import re
+from datetime import datetime, timedelta, timezone
 from typing import TYPE_CHECKING
 
 import pytest
 from web_test_helpers import StoreFile, make_stores
 
+from dogcat.models import Status
 from dogcat.web.app import create_app
-from dogcat.web.board import CLOSED_CARDS, build_columns
+from dogcat.web.board import CLOSED_CARDS, Sort, build_columns, read_sort
 from dogcat.web.stores import Stores
 
 if TYPE_CHECKING:
@@ -119,3 +121,63 @@ def test_unreadable_repo(tmp_path: Path) -> None:
     client = create_app(Stores([("gone", tmp_path / "gone")])).test_client()
     assert "cannot be read" in _html(client, "/board?repo=gone")
     _html(client, "/")
+
+
+@pytest.mark.parametrize(
+    ("cookie", "ids"),
+    [
+        ("", ["high", "newp", "oldp"]),
+        ("-priority", ["oldp", "newp", "high"]),
+        ("updated", ["newp", "high", "oldp"]),
+        ("-updated", ["oldp", "high", "newp"]),
+        ("created", ["newp", "oldp", "high"]),
+        ("-created", ["high", "oldp", "newp"]),
+        ("size", ["high", "newp", "oldp"]),
+    ],
+)
+def test_orders_of_the_cards(tmp_path: Path, cookie: str, ids: list[str]) -> None:
+    store = StoreFile(tmp_path, "shop")
+    now = datetime.now(timezone.utc)
+    for name, priority, updated, created in (
+        ("oldp", 2, 9, 20),
+        ("newp", 2, 1, 30),
+        ("high", 0, 5, 10),
+    ):
+        made = now - timedelta(days=created)
+        store.add(name, name, priority=priority, days=updated, created_at=made)
+    for number in (3, 1, 2):
+        store.add(f"cls{number}", "Done", status=Status.CLOSED, days=number)
+    stores = Stores([("shop", store.save())])
+    columns = build_columns(stores.repos(), name_epics=False, sort=read_sort(cookie))
+    shown = {column.key: [row.issue.id for row in column.rows] for column in columns}
+    assert shown["ready"] == ids
+    assert shown["closed"] == ["cls1", "cls2", "cls3"]
+    client = create_app(stores).test_client()
+    client.set_cookie("dcat_sort", cookie)
+    html = _html(client, "/")
+    assert re.findall(r"id=shop-(\w+)", _column(html, "ready")) == ids
+    ages = {"high": "10d ago", "newp": "30d ago", "oldp": "20d ago"}
+    if "created" in cookie:
+        assert re.findall(r">(\w+ ago)<", _column(html, "ready")) == [
+            ages[name].replace("30d", "1mo") for name in ids
+        ]
+        assert "1d ago" in _column(html, "closed")
+
+
+def test_the_sort_menu_offers_the_other_direction(client: FlaskClient) -> None:
+    def values() -> list[tuple[str, str]]:
+        return re.findall(r'value="([\w-]+)" aria-pressed="(\w+)"', _html(client, "/"))
+
+    assert values() == [
+        ("-priority", "true"),
+        ("updated", "false"),
+        ("created", "false"),
+    ]
+    client.set_cookie("dcat_sort", "-updated")
+    assert values() == [
+        ("priority", "false"),
+        ("updated", "true"),
+        ("created", "false"),
+    ]
+    assert 'class="view sort"' not in _html(client, "/ready")
+    assert read_sort("-updated") == Sort("updated", reverse=True)

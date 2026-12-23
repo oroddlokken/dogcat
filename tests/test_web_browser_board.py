@@ -7,9 +7,15 @@ from typing import TYPE_CHECKING
 import pytest
 from playwright.sync_api import expect
 from test_web_browser import check_accessibility
+from web_test_helpers import StoreFile, running
+
+from dogcat.models import Status
+from dogcat.web.stores import Stores
 
 if TYPE_CHECKING:
-    from playwright.sync_api import Page
+    from pathlib import Path
+
+    from playwright.sync_api import Page, Route
 
 pytestmark = pytest.mark.browser
 
@@ -36,7 +42,33 @@ def test_folds_are_remembered(page: Page, several_repos: str) -> None:
         page.reload()
 
 
-@pytest.mark.parametrize("way", ["escape", "button", "between"])
+def test_deferred_is_open_when_it_is_alone(page: Page, tmp_path: Path) -> None:
+    alone = StoreFile(tmp_path / "alone", "alone")
+    alone.add("wait", "Wait for spring", status=Status.DEFERRED)
+    alone.add("done", "Buy a rake", status=Status.CLOSED)
+    more = StoreFile(tmp_path / "more", "more")
+    more.add("wait", "Wait for summer", status=Status.DEFERRED)
+    more.add("work", "Rake the leaves")
+    stores = Stores([("alone", alone.save()), ("more", more.save())])
+    parked = page.locator("[data-col=parked] .it")
+    button = page.locator("[data-col=parked] h2 button")
+    with running(stores) as address:
+        page.goto(f"{address}/board?repo=more")
+        expect(parked).to_be_hidden()
+        folds = '{"parked":true,"closed":true}'
+        page.evaluate("(x) => localStorage.setItem('dcat_cols', x)", folds)
+        page.goto(f"{address}/board?repo=alone")
+        expect(parked).to_be_visible()
+        expect(button).to_have_attribute("aria-expanded", "true")
+        expect(page.locator("[data-col=closed] .it")).to_be_hidden()
+        button.click()
+        expect(parked).to_be_hidden()
+        assert page.evaluate("localStorage.getItem('dcat_cols')") == folds
+        page.reload()
+        expect(parked).to_be_visible()
+
+
+@pytest.mark.parametrize("way", ["escape", "button", "between", "card"])
 def test_open_and_close(page: Page, several_repos: str, way: str) -> None:
     page.goto(several_repos + _BOARD)
     expect(page.locator(".read")).to_be_hidden()
@@ -48,12 +80,44 @@ def test_open_and_close(page: Page, several_repos: str, way: str) -> None:
         page.keyboard.press("Escape")
     elif way == "button":
         page.get_by_role("button", name="Close", exact=True).click()
+    elif way == "card":
+        page.locator(".it[aria-current]").click()
     else:
         page.locator(".mid header").click(position={"x": 200, "y": 5})
     expect(page.locator(".read")).to_be_hidden()
     assert page.url == several_repos + _BOARD
     expect(page).to_have_title("orchard board · dogcat")
     expect(page.locator(".it:focus b")).to_have_text("Clean the press")
+    expect(page.locator(".it[aria-current]")).to_have_count(0)
+
+
+def test_a_click_while_the_issue_loads_cancels_it(
+    page: Page, several_repos: str
+) -> None:
+    waiting: list[Route] = []
+    page.goto(several_repos + _BOARD)
+    page.route("**/i/orchard?*", waiting.append)
+    card = page.locator(".cards .it", has_text="Clean the press").first
+    with page.expect_request("**/i/orchard?*"):
+        card.click()
+    expect(card).to_have_attribute("aria-current", "true")
+    card.click()
+    expect(page.locator(".it[aria-current]")).to_have_count(0)
+    with page.expect_response("**/i/orchard?*") as answer:
+        waiting[0].continue_()
+    answer.value.finished()
+    expect(page.locator(".read")).to_be_hidden()
+    assert page.url == several_repos + _BOARD
+    assert len(waiting) == 1
+
+
+def test_a_double_click_is_one_click(page: Page, several_repos: str) -> None:
+    page.goto(several_repos + _BOARD)
+    card = page.locator(".cards .it", has_text="Clean the press").first
+    card.dblclick()
+    expect(page.locator(".read h1")).to_have_text("Clean the press")
+    card.dblclick()
+    expect(page.locator(".read")).to_be_hidden()
     expect(page.locator(".it[aria-current]")).to_have_count(0)
 
 
@@ -135,6 +199,50 @@ def test_closed_cards_load_while_scrolling(page: Page, several_repos: str) -> No
     expect(cards).not_to_have_count(30)
     top = page.locator("[data-col=closed] .cards").evaluate("(x) => x.scrollTop")
     assert top > 500
+
+
+def test_sorting_and_reversing(page: Page, several_repos: str) -> None:
+    page.goto(several_repos + _BOARD)
+    menu = page.locator(".sort")
+    ready = page.locator("[data-col=ready] .it b")
+    expect(ready.first).to_have_text("Clean the press")
+    menu.locator("summary").click()
+    expect(menu.locator("summary")).to_have_accessible_name(
+        "Sort: Priority highest first"
+    )
+    button = menu.get_by_role("button", name="Priority")
+    button.click()
+    expect(ready.first).to_have_text("Sort by size")
+    expect(ready.last).to_have_text("Clean the press")
+    expect(button).to_be_focused()
+    expect(button).to_have_accessible_name("Priority lowest first")
+    page.reload()
+    expect(ready.first).to_have_text("Sort by size")
+    expect(ready.last).to_have_text("Clean the press")
+    menu.locator("summary").click()
+    button.click()
+    expect(ready.first).to_have_text("Clean the press")
+    menu.get_by_role("button", name="Created").click()
+    expect(menu.locator("summary b")).to_contain_text("Created")
+    expect(menu).to_have_attribute("open", "")
+    form = menu.locator("form").bounding_box()
+    middle = page.locator(".mid").bounding_box()
+    assert form
+    assert middle
+    assert form["x"] + form["width"] <= middle["x"] + middle["width"]
+    check_accessibility(page)
+    page.keyboard.press("Escape")
+    expect(menu).not_to_have_attribute("open", "")
+
+
+def test_two_quick_choices_reverse_twice(page: Page, several_repos: str) -> None:
+    page.goto(several_repos + _BOARD)
+    page.locator(".sort summary").click()
+    button = page.locator(".sort button").first
+    button.dblclick()
+    expect(button).to_have_attribute("value", "-priority")
+    cookies = {x.get("name"): x.get("value") for x in page.context.cookies()}
+    assert cookies["dcat_sort"] == "priority"
 
 
 @pytest.mark.parametrize("scheme", ["light", "dark"])

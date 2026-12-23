@@ -1,6 +1,15 @@
-// The board: folding columns, and opening and closing an issue beside them.
+// The board: folding and sorting columns, and opening and closing an issue beside them.
 
-import { cancelOpen, isPlainClick, openIssue, select } from "./list.js";
+import {
+  cancelOpen,
+  fetchPage,
+  isPlainClick,
+  listAddress,
+  openIssue,
+  select,
+  watchEnd,
+} from "./list.js";
+import { morphList, undisturbed } from "./morph.js";
 
 const columns = document.querySelector(".cols");
 const wide = () => innerWidth > 760;
@@ -17,12 +26,18 @@ function chosenFolds() {
 }
 
 let folds = chosenFolds();
+let foldedAlone = false; // not remembered, so that no board opens without a card
+
+/** Whether the open issues are all in the first column. It is then open. */
+const parkedAlone = () =>
+  !document.querySelector(".col:not(.empty, [data-col=parked], [data-col=closed])");
 
 /** Columns without issues are always folded, by their class "empty". */
 function foldColumns() {
   for (const column of document.querySelectorAll(".col:not(.empty)")) {
     const key = column.getAttribute("data-col") ?? "";
-    const folded = folds[key] ?? key === "parked";
+    const alone = key === "parked" && parkedAlone();
+    const folded = alone ? foldedAlone : (folds[key] ?? key === "parked");
     column.classList.toggle("thin", folded);
     column.querySelector("h2 button")?.setAttribute("aria-expanded", String(!folded));
   }
@@ -33,7 +48,13 @@ document.addEventListener("click", ({ target }) => {
   const column = button?.closest(".col");
   if (!column) return;
   const key = column.getAttribute("data-col") ?? "";
-  folds = { ...chosenFolds(), [key]: !column.classList.contains("thin") };
+  const fold = !column.classList.contains("thin");
+  if (key === "parked" && parkedAlone()) {
+    foldedAlone = fold;
+    foldColumns();
+    return;
+  }
+  folds = { ...chosenFolds(), [key]: fold };
   try {
     localStorage.setItem("dcat_cols", JSON.stringify(folds));
   } catch {
@@ -72,22 +93,62 @@ function placeColumns() {
   );
 }
 
+// ---------- The order of the cards ----------
+
+let sorting = 0; // a newer choice makes the answer to an older one void
+
+/** @param {HTMLButtonElement} button */
+async function sortCards(button) {
+  const mine = ++sorting;
+  const order = button.value;
+  document.cookie = `dcat_sort=${order}; path=/; max-age=31536000; samesite=strict`;
+  // Another click reverses it, also before the answer is here.
+  button.value = order.startsWith("-") ? order.slice(1) : `-${order}`;
+  const page = await fetchPage(listAddress());
+  if (mine !== sorting) return;
+  undisturbed(() => morphList(page));
+  for (const cards of document.querySelectorAll(".col:not([data-col=closed]) .cards")) {
+    cards.scrollTop = 0;
+  }
+  watchEnd();
+}
+
+document.addEventListener("click", ({ target }) => {
+  const button = target instanceof Element ? target.closest(".sort button") : null;
+  if (button instanceof HTMLButtonElement) void sortCards(button);
+});
+
 // ---------- The open issue ----------
 
 function closeIssue() {
   const read = document.querySelector(".board > .read");
-  if (!read?.childNodes.length) return;
+  const card = document.querySelector(".cards .it[aria-current]");
+  // While the first issue loads, its card is selected and there is nothing beside the columns.
+  if (!read?.childNodes.length && !card) return;
   cancelOpen();
-  read.replaceChildren();
+  read?.replaceChildren();
   const here = new URL(location.href);
   here.searchParams.delete("open");
   history.replaceState(history.state, "", here);
   document.title = `${columns?.getAttribute("data-title")} · dogcat`;
-  const card = document.querySelector(".cards .it[aria-current]");
   select(null);
   const visible = card?.checkVisibility() ? card : columns;
   if (visible instanceof HTMLElement) visible.focus({ preventScroll: true });
 }
+
+// In the capture phase, so that this runs before list.js opens the issue of the card.
+document.addEventListener(
+  "click",
+  (event) => {
+    const card = event.target instanceof Element ? event.target.closest(".cards .it") : null;
+    if (!card || !wide() || !isPlainClick(event)) return;
+    const again = event.detail > 1; // the second click of a double-click does nothing
+    if (!again && !card.hasAttribute("aria-current")) return;
+    event.preventDefault();
+    if (!again) closeIssue();
+  },
+  true,
+);
 
 document.addEventListener("click", (event) => {
   const { target } = event;
