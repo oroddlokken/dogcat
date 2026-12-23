@@ -28,8 +28,8 @@ The branch name decides whether anything is published. The publish job in `publi
 for merged pull requests whose head branch starts with `release/v`; when the same commits reach
 `main` any other way, nothing is published.
 
-`publish.yml` and `ci.yml` both run `just lint-all`, and each sets up its own toolchain (uv and
-Python). A step added to one has to be added to the other, or the failure appears
+`publish.yml` and `ci.yml` both run `just lint-all`, and each sets up its own toolchain (uv,
+Python, pnpm, node and the browser for the tests). A step added to one has to be added to the other, or the failure appears
 only at release time, when the pull request is already merged to `main` (dogcat-11yx).
 
 ## Refresh the editable install after the release tag is pushed

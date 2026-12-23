@@ -1,0 +1,157 @@
+"""Tests for ``dcat web`` in a browser: the frame of every page.
+
+docs/testing.md says how to install the browser, and how to run one test in a window.
+"""
+
+from __future__ import annotations
+
+import os
+import re
+from pathlib import Path
+from typing import TYPE_CHECKING
+
+import pytest
+from playwright.sync_api import expect
+
+if TYPE_CHECKING:
+    from playwright.sync_api import Page
+
+pytestmark = pytest.mark.browser
+
+_AXE = Path(__file__).parents[1] / "node_modules" / "axe-core" / "axe.min.js"
+_LIGHT, _DARK, _WHITE, _BLACK = "light", "dark", "rgb(255, 255, 255)", "rgb(0, 0, 0)"
+
+
+def check_accessibility(page: Page) -> None:
+    """Fail with the rule and the element of each problem that axe-core finds."""
+    if not _AXE.exists():
+        message = "No axe-core. Run: pnpm install --frozen-lockfile"
+        if os.environ.get("CI"):
+            pytest.fail(message)
+        pytest.skip(message)
+    page.evaluate(_AXE.read_text())
+    found = page.evaluate(
+        "axe.run(document, { resultTypes: ['violations'] }).then((r) => r.violations"
+        ".flatMap((v) => v.nodes.map((n) => `${v.id}: ${n.html.slice(0, 120)}`)))"
+    )
+    assert found == []
+
+
+def _background(page: Page) -> str:
+    return page.evaluate("getComputedStyle(document.body).backgroundColor")
+
+
+@pytest.mark.parametrize("scheme", [_LIGHT, _DARK])
+@pytest.mark.parametrize("path", ["/", "/r/orchard", "/repos", "/r/nope"])
+def test_accessibility(page: Page, several_repos: str, scheme: str, path: str) -> None:
+    page.emulate_media(color_scheme="dark" if scheme == _DARK else "light")
+    page.goto(several_repos + path)
+    assert _background(page) == (_BLACK if scheme == _DARK else _WHITE)
+    check_accessibility(page)
+
+
+@pytest.mark.parametrize("scheme", [_LIGHT, _DARK])
+def test_accessibility_of_a_single_repo(
+    page: Page, single_repo: str, scheme: str
+) -> None:
+    page.emulate_media(color_scheme="dark" if scheme == _DARK else "light")
+    page.goto(f"{single_repo}/issues")
+    check_accessibility(page)
+
+
+def test_theme_is_used_at_once_and_kept(page: Page, several_repos: str) -> None:
+    page.goto(several_repos)
+    page.locator(".topview summary").click()
+    page.locator(".topview").get_by_label("Dark").check()
+    assert _background(page) == _BLACK
+    page.goto(f"{several_repos}/latest")
+    assert _background(page) == _BLACK
+    page.locator(".topview summary").click()
+    expect(page.locator(".topview").get_by_label("Dark")).to_be_checked()
+    page.locator(".topview").get_by_label("System").check()
+    assert _background(page) == _WHITE
+
+
+def test_escape_or_a_click_closes_the_menu(page: Page, several_repos: str) -> None:
+    page.goto(f"{several_repos}/latest")
+    menu = page.locator("details.topview")
+    summary = menu.locator("summary")
+    summary.click()
+    expect(menu).to_have_attribute("open", "")
+    page.keyboard.press("Escape")
+    expect(menu).not_to_have_attribute("open", "")
+    expect(summary).to_be_focused()
+    summary.click()
+    page.locator(".read").click()
+    expect(menu).not_to_have_attribute("open", "")
+
+
+def test_all_repos_stays_in_view(page: Page, several_repos: str) -> None:
+    page.set_viewport_size({"width": 1440, "height": 170})
+    page.goto(several_repos)
+    rail = page.locator(".rail")
+    rail.evaluate("(node) => { node.scrollTop = node.scrollHeight; }")
+    assert rail.evaluate("(node) => node.scrollTop") > 0
+    expect(rail.get_by_text("All repos")).to_be_in_viewport()
+
+
+def test_repo_column_slides_in_on_a_narrow_window(
+    page: Page, several_repos: str
+) -> None:
+    page.set_viewport_size({"width": 900, "height": 900})
+    page.goto(f"{several_repos}/r/orchard")
+    rail = page.locator(".rail")
+    expect(rail).to_be_hidden()
+    button = page.get_by_role("button", name="Repos")
+    button.click()
+    expect(rail).to_be_visible()
+    expect(rail.locator("a[aria-current]")).to_be_focused()
+    page.keyboard.press("Escape")
+    expect(rail).to_be_hidden()
+    expect(button).to_be_focused()
+
+
+@pytest.mark.parametrize(
+    ("path", "text", "target"),
+    [("/", "Go to the cards", "#cards"), ("/latest", "Go to the issue", "#read")],
+)
+def test_keyboard_can_skip_the_navigation(
+    page: Page, several_repos: str, path: str, text: str, target: str
+) -> None:
+    page.goto(several_repos + path)
+    page.keyboard.press("Tab")
+    expect(page.get_by_text(text)).to_be_focused()
+    page.keyboard.press("Enter")
+    expect(page.locator(target)).to_be_focused()
+
+
+@pytest.mark.parametrize("path", ["/", "/latest", "/r/lighthouse", "/repos"])
+@pytest.mark.parametrize("width", [1440, 900, 390])
+def test_nothing_is_wider_than_the_window(
+    page: Page, several_repos: str, path: str, width: int
+) -> None:
+    page.set_viewport_size({"width": width, "height": 900})
+    page.goto(several_repos + path)
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+
+
+def test_links_work_without_javascript(page: Page, several_repos: str) -> None:
+    browser = page.context.browser
+    assert browser is not None
+    with browser.new_context(java_script_enabled=False) as context:
+        plain = context.new_page()
+        plain.goto(several_repos)
+        plain.get_by_role("link", name="Closed").click()
+        expect(plain).to_have_url(re.compile("/closed$"))
+        plain.locator(".mid .it").nth(3).click()
+        expect(plain).to_have_url(re.compile(r"/i/.*\?id="))
+        expect(plain.locator(".read h1")).not_to_be_empty()
+
+
+def test_only_the_server_is_asked(page: Page, several_repos: str) -> None:
+    asked: list[str] = []
+    page.on("request", lambda request: asked.append(request.url))
+    page.goto(f"{several_repos}/i/orchard?id=orchard-pres")
+    page.wait_for_load_state("networkidle")
+    assert len(asked) > 3
+    assert [url for url in asked if not url.startswith(several_repos)] == []

@@ -2,14 +2,19 @@
 
 import os
 import subprocess
+from collections.abc import Generator
 from dataclasses import dataclass
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import pytest
 
 from dogcat import config as dogcat_config
 from dogcat import global_config
 from dogcat.storage import JSONLStorage
+
+if TYPE_CHECKING:
+    from playwright.sync_api import Browser, ConsoleMessage, Page
 
 # Environment variables that eliminate per-repo git config calls and skip
 # system/global config lookups, saving 2 subprocess calls per git_repo fixture
@@ -178,3 +183,89 @@ def git_repo(tmp_path: Path, _git_template_dir: str) -> GitRepo:
         dogcats_dir=dogcats_dir,
         storage_path=storage_path,
     )
+
+
+@pytest.fixture(scope="session")
+def web_stores(tmp_path_factory: pytest.TempPathFactory) -> list[tuple[str, Path]]:
+    """Return the shared stores of the browser tests. A test must not write to them."""
+    from web_test_helpers import make_stores
+
+    return make_stores(tmp_path_factory.mktemp("web"))
+
+
+@pytest.fixture(scope="session")
+def several_repos(web_stores: list[tuple[str, Path]]) -> Generator[str]:
+    """Return the address of ``dcat web`` for all the shared stores."""
+    from web_test_helpers import running
+
+    from dogcat.web.stores import Stores
+
+    with running(Stores(web_stores)) as address:
+        yield address
+
+
+@pytest.fixture(scope="session")
+def single_repo(web_stores: list[tuple[str, Path]]) -> Generator[str]:
+    """Return the address of ``dcat web`` for the repo ``orchard`` alone."""
+    from web_test_helpers import running
+
+    from dogcat.web.stores import Stores
+
+    with running(Stores(web_stores[:1], single=True)) as address:
+        yield address
+
+
+# Not session scope: while Playwright runs, its event loop is the running one of the
+# thread, and an asyncio test in the same process would fail.
+@pytest.fixture(scope="module")
+def web_browser() -> Generator["Browser"]:
+    """Start the browser, or skip where it is not installed. In CI that is an error."""
+    from playwright.sync_api import Error, sync_playwright
+
+    name = os.environ.get("DCAT_TEST_BROWSER", "chromium")
+    with sync_playwright() as playwright:
+        kind = {
+            "chromium": playwright.chromium,
+            "firefox": playwright.firefox,
+            "webkit": playwright.webkit,
+        }[name]
+        visible = "DCAT_TEST_VISIBLE" in os.environ
+        try:
+            browser = kind.launch(headless=not visible, slow_mo=400 if visible else 0)
+        except Error as exc:
+            if "Executable doesn't exist" not in str(exc):
+                raise
+            message = f"No browser. Run: uv run playwright install {name}"
+            if os.environ.get("CI"):
+                pytest.fail(message)
+            pytest.skip(message)
+        yield browser
+        browser.close()
+
+
+@pytest.fixture
+def page(web_browser: "Browser") -> Generator["Page"]:
+    """Return a new page without cookies. An error in its JavaScript fails the test."""
+    context = web_browser.new_context(viewport={"width": 1440, "height": 900})
+    context.set_default_timeout(8000)
+    page = context.new_page()
+    errors: list[str] = []
+    page.on("pageerror", lambda error: errors.append(str(error)))
+
+    def log(message: "ConsoleMessage") -> None:
+        # The browser writes these itself: for a page with status 404, and when the
+        # server of a test stops while an open page asks for the version.
+        stopped = "net::ERR_" in message.text and message.location["url"].endswith(
+            "/version"
+        )
+        if (
+            message.type == "error"
+            and "404 (NOT FOUND)" not in message.text
+            and not stopped
+        ):
+            errors.append(message.text)
+
+    page.on("console", log)
+    yield page
+    context.close()
+    assert not errors

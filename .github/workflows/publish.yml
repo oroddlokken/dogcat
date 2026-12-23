@@ -35,6 +35,31 @@ jobs:
       - name: Install dependencies
         run: uv sync --group dev
 
+      # `just lint-all` needs the node tools, and the tests need the browser. Keep these
+      # steps in sync with ci.yml.
+      - name: Install pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          version: 12
+
+      - name: Set up node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - name: Install node dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Cache the test browser
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('uv.lock') }}
+
+      - name: Install the test browser
+        run: uv run playwright install --with-deps --only-shell chromium
+
       - name: Lint
         run: uvx --from rust-just just lint-all
 

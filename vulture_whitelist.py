@@ -67,3 +67,22 @@ _.help  # type: ignore[name-defined]  # noqa: B018
 _.return_value  # type: ignore[name-defined]  # noqa: B018
 _.side_effect  # type: ignore[name-defined]  # noqa: B018
 _.__str__  # type: ignore[name-defined]  # noqa: B018
+
+# The templates of dcat web read these
+state_text  # type: ignore[name-defined]  # noqa: B018
+fold_subtasks  # type: ignore[name-defined]  # noqa: B018
+has_side  # type: ignore[name-defined]  # noqa: B018
+details  # type: ignore[name-defined]  # noqa: B018
+_.blocked_by  # type: ignore[name-defined]  # noqa: B018
+_.named_state  # type: ignore[name-defined]  # noqa: B018
+_.badges  # type: ignore[name-defined]  # noqa: B018
+
+# http.server and socketserver call these on the error server of dcat web --reload
+do_GET  # type: ignore[name-defined]  # noqa: B018
+log_message  # type: ignore[name-defined]  # noqa: B018
+handle_error  # type: ignore[name-defined]  # noqa: B018
+client_address  # type: ignore[name-defined]  # noqa: B018
+
+# Imported for annotations that are strings
+Browser  # type: ignore[name-defined]  # noqa: B018
+ConsoleMessage  # type: ignore[name-defined]  # noqa: B018

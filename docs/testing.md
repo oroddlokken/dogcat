@@ -78,6 +78,47 @@ the test holds the advisory lock, since an unbounded wait hangs the suite instea
 `tests/test_tui_concurrency.py` holds the advisory lock from the test process to prove the app keeps
 handling keystrokes while a save waits.
 
+## Browser tests of `dcat web`
+
+`tests/test_web_browser.py` and other tests marked `browser` open the pages in Chromium with
+Playwright. Flask's test client covers what the server answers; use a browser only for focus,
+scrolling, folding, the address and other behaviour of JavaScript and CSS. Install once per clone,
+and again when `uv.lock` has a new Playwright:
+
+```bash
+uv run playwright install chromium
+pnpm install --frozen-lockfile        # axe-core, for the accessibility checks
+```
+
+Without them the tests are skipped, with the command to run. When the variable `CI` is set they fail
+instead, so CI never skips them.
+
+```bash
+uv run pytest tests/test_web_browser.py::test_escape_or_a_click_closes_the_menu
+DCAT_TEST_VISIBLE=1 uv run pytest tests/test_web_browser.py::test_escape_or_a_click_closes_the_menu
+DCAT_TEST_BROWSER=firefox uv run pytest -m browser     # or webkit; not run in CI
+uv run pytest -m "not browser" -n 8 tests
+```
+
+`DCAT_TEST_VISIBLE` shows the window and makes each step slower.
+
+To add a test, put `pytestmark = pytest.mark.browser` in the file and take these fixtures from
+`tests/conftest.py`:
+
+- `page` is a new Playwright page, 1440 pixels wide, without cookies. An uncaught JavaScript error
+  or an error in the console fails the test.
+- `several_repos` and `single_repo` are the addresses of two running servers. Both show the stores
+  that `make_stores` in `tests/web_test_helpers.py` writes. All tests in a process share them, so do
+  not write to them. A test that changes a store makes its own with `StoreFile`, and serves it with
+  `running(Stores(...))`.
+
+Wait with `expect(...)`, never with a fixed time. Call `check_accessibility(page)` from
+`test_web_browser.py` for each new kind of page, in light and dark mode. Use invented names and
+texts: dogcat is public.
+
+`web_browser` has module scope and not session scope, because Playwright's event loop makes the
+asyncio tests of the TUI fail in the same process.
+
 ## Write hook example
 
 Run `uv run pytest tests/test_write_hook_example.py` to test the standalone example hook. It uses stdin and does not require a configured hook or Gitleaks. See [write hooks](write-hooks.md) for the payload contract.

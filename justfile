@@ -13,6 +13,13 @@ var:
 fmt:
     uv run ruff format src tests dcat.py benchmark.py tabcomp.py
     uv run ruff check --fix --unsafe-fixes src tests dcat.py benchmark.py tabcomp.py
+    just fmt-js
+
+# format the browser code of dcat web. Run `pnpm install --frozen-lockfile` once first.
+# oxlint --fix and oxfmt rewrite the same files, so they run one after the other
+fmt-js:
+    pnpm run --silent oxlint-fix
+    pnpm run --silent oxfmt-fix
 
 # run all formatters
 fmt-all:
@@ -22,6 +29,13 @@ fmt-all:
 lint:
     uv run ruff format --check --diff src tests dcat.py benchmark.py tabcomp.py
     uv run ruff check src tests dcat.py benchmark.py tabcomp.py
+    just lint-js
+
+# lint and type check the browser code of dcat web
+lint-js:
+    pnpm run --silent oxfmt
+    pnpm run --silent oxlint
+    pnpm run --silent types
 
 # lint using pyright
 lint-pyright:
@@ -32,6 +46,7 @@ lint-pyright:
 # vulnerabilities (needs network)
 audit:
     uv audit --preview-features audit-command --locked
+    pnpm audit
 
 # run all linters
 lint-all:
@@ -40,7 +55,7 @@ lint-all:
 
 # find dead code with vulture
 vulture:
-    uv run vulture src tests dcat.py benchmark.py tabcomp.py vulture_whitelist.py --ignore-decorators "@app.command,@app.callback,@*_app.command,@pytest.fixture,@on" --ignore-names "on_modified,on_moved,RELATED,reload"
+    uv run vulture src tests dcat.py benchmark.py tabcomp.py vulture_whitelist.py --ignore-decorators "@app.command,@app.callback,@*_app.command,@pytest.fixture,@on,@app.get,@app.before_request,@app.after_request,@app.errorhandler" --ignore-names "on_modified,on_moved,on_any_event,RELATED,reload,pytestmark"
 
 # run the web UI from this checkout, and restart it when the code changes. For other
 # repos: just web -C ~/git --depth 2
