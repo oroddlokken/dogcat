@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## 0.16.1 (2026-12-23)
+
 ### Added
 
 - **`dcat web --depth` can leave out repos with `--exclude`.** It takes a folder or a pattern such as `'forks/*'`, relative to the current folder, and can be repeated. Without `--depth` it is an error (closes dogcat-2wmz).
