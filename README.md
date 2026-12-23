@@ -6,6 +6,7 @@
 - [Usage](#usage)
   - [Telling your agent to use dogcat](#telling-your-agent-to-use-dogcat)
   - [Command cheat sheet](#command-cheat-sheet)
+  - [Web page](#web-page)
 - [Screenshots](#screenshots)
 - [Tips & tricks](#tips--tricks)
 - [FAQ](#faq)
@@ -119,6 +120,9 @@ You can run `diff <(dcat prime) <(dcat prime --opinionated)` to see the differen
 | `dcat tui` | Launch the interactive TUI dashboard |
 | `dcat new` | Open the TUI editor to create a new issue |
 | `dcat edit [$id]` | Open the TUI editor to edit an issue |
+| **Web** | |
+| `dcat web` | Show the issues in a read-only web page, until Ctrl+C |
+| `dcat web --depth 2` | Show every repo in this folder and up to 2 levels below it |
 | **Git & maintenance** | |
 | `dcat git setup` | Install the JSONL merge driver for git |
 | `dcat git check` | Check that the merge driver is installed in this clone |
@@ -131,6 +135,39 @@ You can run `diff <(dcat prime) <(dcat prime --opinionated)` to see the differen
 | `dcat prune` | Permanently remove deleted issues |
 | `dcat config` | Manage dogcat configuration |
 | `dcat stream` | Stream issue changes in real-time (JSONL) |
+
+### Web page
+
+`dcat web` shows your issues in the browser: a board, lists, search and the open issue beside them. Changes appear while the page is open, and Cmd+K or Ctrl+K finds a page, a repo or an issue. It is read-only. Run it in a repo and open the address that it prints:
+
+```bash
+dcat web
+# http://127.0.0.1:48042
+```
+
+It runs until Ctrl+C. There are three ways to choose the repos:
+
+1. **One repo:** run `dcat web` in the repo, or in a folder inside it.
+
+2. **A folder of repos:** `dcat web --depth 2` shows every repo in the current folder and up to 2 levels below it.
+
+3. **A file:** `dcat web` reads `dogcatweb.toml` from the current folder. Without one there, and outside a repo, it reads `~/.config/dogcat/dogcatweb.toml`:
+
+   ```toml
+   [[folder]]
+   path = "~/src"
+   depth = 2
+   exclude = ["archive"]
+
+   [[folder]]
+   path = "~/work/billing"
+   ```
+
+Choose another address with `--host` and `--port`, with `DCAT_WEB_HOST` and `DCAT_WEB_PORT`, or with `host` and `port` at the top of the file. A port in use is an error.
+
+There is no login. With the default address, only programs on your own machine can read the issues. With another `--host`, everybody who can connect to that address can read them. The server refuses requests for a host name that it does not know, so add the name you use in the browser: `dcat web --host 192.0.2.10 --allow-host laptop.example`.
+
+See [docs/web-ui.md](docs/web-ui.md#using-it) for every option and every key in the file.
 
 ### Git Workflows: Merges and Concurrent Edits
 
@@ -171,6 +208,12 @@ Picker for the issue to open in the TUI editor (`dcat edit`):
 
 TUI editor for one issue (`dcat edit $id`):  
 ![Edit issue](static/dcat-edit-id.png)
+
+Web page with the board (`dcat web`):  
+![Board in the web page](static/dcat-web-board.png)
+
+Web page with the issue list:  
+![Issue list in the web page](static/dcat-web-list.png)
 
 List issues in progress:  
 ![Issues in progress](static/dcat-in-progress.png)

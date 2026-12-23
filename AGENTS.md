@@ -52,8 +52,8 @@ Four commands rewrite the store rather than appending to it. Run each only when 
 it by name, and preview with `--dry-run` first: `dcat prune` (erases every tombstoned record and
 prompts for nothing), `dcat repair-jsonl`, `dcat backfill-history`, `dcat archive`.
 
-Four commands block until a human quits them and will hang the session: `dcat tui`, `dcat new`,
-`dcat edit`, `dcat stream`. Verify that behavior with a test instead
+These commands block until a human quits them and will hang the session: `dcat tui`, `dcat new`,
+`dcat edit`, `dcat stream`, `dcat web`, `just web`. Verify that behavior with a test instead
 (see `docs/testing.md`), or ask the user to run the command when a visual check is needed.
 
 ## Issue workflow
@@ -152,7 +152,11 @@ Run `just test-changed` during development for fast feedback and `just test-all`
 Run `just lint` to check, `just fmt` to fix formatting, and `just lint-all` (adds pyright) before
 committing — CI runs the same recipe, so a lint failure there reproduces locally.
 
-Use uv for dependencies; pip is not used here.
+Run `pnpm install --frozen-lockfile` once in a fresh clone: `just lint` and `just fmt` also check
+JavaScript, and fail without `node_modules`. The browser tests are skipped without a browser; see
+`docs/testing.md`.
+
+Use uv for Python dependencies and pnpm for the node ones; pip and npm are not used here.
 
 Write tests for new features and for changed functionality. `docs/testing.md` covers the isolation
 fixtures, how to run a single test, where local commands diverge from CI, and the TUI test pattern.
@@ -164,16 +168,16 @@ split matters — see `docs/cli-conventions.md` before adding a status, config k
 
 Read the matching file before working in that area, and update it in the same change:
 
-- `docs/cli-conventions.md` — adding a command, deferred imports, tab completions, where constants are defined
-- `docs/hidden-aliases.md` — old names kept for compatibility, shortcuts, how to add or remove an alias
-- `docs/testing.md` — test isolation, single tests, CI parity, TUI tests
-- `docs/releasing.md` — `just release-prep`, PyPI, the Homebrew formula
-- `docs/merge-coverage.md` — the claim-to-test matrix for `src/dogcat/merge_driver.py`
-- `docs/sharing-a-database.md` — store resolution, namespaces, environment overrides
-- `docs/id-collisions.md` — the math behind `ID_LENGTH_THRESHOLDS`, read before re-tuning one
-- `docs/breaking-1.0.md` — names to change in a 1.0 release; add contract names a review flags
-- `docs/web-ui.md` — the design of `dcat web`: what is decided and what was rejected
-- `docs/write-hooks.md` — the `pre_write_hook` contract, its scope and the Gitleaks setup
+- `docs/cli-conventions.md` — adding or changing a command, an option or a shared constant
+- `docs/hidden-aliases.md` — renaming a command, option or config key, or removing one that looks unused
+- `docs/testing.md` — writing, running or debugging a test
+- `docs/releasing.md` — preparing or publishing a release, or changing its workflows
+- `docs/merge-coverage.md` — changing `src/dogcat/merge_driver.py` or its tests
+- `docs/sharing-a-database.md` — changing how a store is found, or namespaces
+- `docs/id-collisions.md` — changing `ID_LENGTH_THRESHOLDS`
+- `docs/breaking-1.0.md` — preparing 1.0, or when a review flags a contract name: add it there
+- `docs/web-ui.md` — changing `dcat web`
+- `docs/write-hooks.md` — changing or using `pre_write_hook`
 
 When a change makes a rule here wrong — a renamed `just` target, a moved path, a changed CLI flag —
 fix this file in the same commit.

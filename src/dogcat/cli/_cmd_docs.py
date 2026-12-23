@@ -919,6 +919,10 @@ def register(app: typer.Typer) -> None:
 
     dcat tui
 
+  Show the issues in a read-only web page, until Ctrl+C:
+
+    dcat web
+
 ── Dependencies & Hierarchy ────────────────────────────────────────────────
 
   Issues can have parent-child relationships for organization:

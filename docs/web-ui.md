@@ -4,20 +4,111 @@ The design of `dcat web`, a read-only web page for the issues of one repo or of 
 changing the web UI, and update it in the same change. Do not build anything under "Rejected" without
 asking the user.
 
-The design is finished, but the UI is not built yet. Epic dogcat-6cu1 has the work.
+## Using it
+
+Run `dcat web` in a repo and open the address that it prints. It runs until Ctrl+C.
+
+| Option | Variable | Key in dogcatweb.toml | Default | What it does |
+| --- | --- | --- | --- | --- |
+| `--host` | `DCAT_WEB_HOST` | `host` | `127.0.0.1` | The address to listen on. |
+| `--port` | `DCAT_WEB_PORT` | `port` | `48042` | The port to listen on. 0 chooses a free one. |
+| `--depth` | | `depth` in `[[folder]]` | | Show every repo in the current folder and up to this many levels below it. |
+| `--allow-host` | | | | Also answer requests for this host name. Can be repeated. |
+| `--reload` | | | | For development, see below. `--help` does not list it. |
+
+An option takes precedence over its variable, and the variable over the file. The search for repos skips
+hidden folders, symlinked folders, `node_modules`, `venv` and build output (`SKIPPED_DIR_NAMES` in
+`src/dogcat/find_stores.py`). A folder with a `.dogcatrc` shows the store that the file names.
+
+The browser remembers the choices under Display, the order of comments, the folded columns of the
+board and the width of the list. These are cookies and local storage whose names start with `dcat_`.
+
+## Developing
+
+`just web` runs the web UI from this checkout for the repo in the current folder, and passes its
+arguments on: `just web --port 48050`, or `just web -C ~/git --depth 2` for the repos
+below a folder. It is `dcat web --reload`, which `--help` does not list and which needs macOS or
+Linux.
+
+- A change to a Python file below `src/dogcat` restarts the server. Templates, CSS and JavaScript are
+  read again without a restart. Open pages load again by themselves.
+- Code that cannot start gives a page with the traceback until it is fixed. An error in one request
+  gives a traceback on that page only. Without `--reload` the browser never gets a traceback.
+- The parent process (`src/dogcat/web/reloader.py`) has the port and starts the server as a child. It
+  imports only the standard library, watchdog, `address.py` and `config.py`. After a change to
+  `reloader.py`, `address.py` or `config.py`, or to host or port in dogcatweb.toml, stop it and start
+  it again.
+- It reads the real store, so the web UI must never write to one.
+
+### HTML and scripts
+
+`templates/frame.html` is the frame of every page, and `templates/parts.html` has the row. Only
+`text.py` marks rendered text as safe HTML; other modules build HTML with `Markup.format`, which
+escapes its values. The Content-Security-Policy blocks inline
+scripts and `style` attributes, so use a file in `static/` and a class.
+
+### Reading the stores again
+
+`/version` calls only stat, on the file of each store, and changes when one of them does. A request
+for a page compares the same values and reads a store again when they differ. The new snapshot
+replaces the old one in one assignment, so a request never reads half of it. While a file is missing,
+for example during a git checkout, the last snapshot is shown. States such as "ready" and "snoozed"
+depend on the clock, so each request calculates them.
+
+An open page asks `/version` every second, but not while its tab is hidden. `live.js` fetches the
+page again when the answer has changed, and `morph.js` replaces only the parts that differ.
+
+With `--reload`, the answer has a second part after a hyphen, which changes when the code, a template
+or a static file does. `dev.js` then loads the page again. While the code cannot start, the parent
+process answers `broken-` and a number.
+
+## dogcatweb.toml
+
+```toml
+host = "127.0.0.1"
+port = 48042
+
+[[folder]]
+path = "~/src"
+depth = 2
+exclude = ["archive", "forks/*"]
+
+[[folder]]
+path = "~/work/billing"
+name = "work-billing"
+email = "me@work.example"
+```
+
+- `dcat web` reads it from the current folder. Without one there, and outside a repo, it reads
+  `~/.config/dogcat/dogcatweb.toml` (or the same file below `XDG_CONFIG_HOME`). With `--depth` no file
+  is read, so its `host` and `port` are not used either.
+- `path` is a repo, or a folder that contains repos. A relative path starts from the file's folder.
+- `depth` is how many levels below `path` to search, 2 when left out and 0 for only `path` itself.
+- `exclude` has patterns for the path relative to `path`, so `archive` is only the folder directly
+  below it and `*/archive` is one further down. An excluded folder is not searched.
+- `name` is for a `path` that is a repo. Two repos with the same `name` give a warning, and each also
+  gets the end of its path, for example `billing (work/api)`.
+- `email` is who you are in the repos of that folder: the name that Latest leaves out. Without it, each
+  repo has the git `user.email` that applies in its own folder, or the machine username. A repo below
+  two tables gets the `email` of the one whose `path` is closest to it.
+- An unknown key and a missing folder give a warning. Invalid TOML, a value of the wrong type and no
+  repos are errors with exit code 1.
+- `host` and `port` are at the top of the file. A `port` in use is an error; another one is never chosen.
 
 ## Decided
 
 ### Scope
 
 - Read-only at first.
+- If editing is added, a change uses the git identity and the dogcat config of the repo that has the issue, not of the folder where the server was started. With a `.dogcatrc`, that is the folder of the `.dogcatrc`, not the folder of the store. `get_default_operator` and the `.dogcatrc` lookup in `load_config` use the current folder today, so they must take the repo's folder first.
+- Issues in all namespaces are shown. `visible_namespaces` and `hidden_namespaces` are not used, so a repo can have issues here that `dcat list` hides.
 - Three ways to choose stores: the current repo, `dcat web --depth N` below a directory, and a dogcatweb.toml that lists folders or parent folders.
 
 ### Starting it
 
-- `dcat web` prints only the address, `http://127.0.0.1:48042`. Errors and warnings are printed too.
+- `dcat web` prints only the address, `http://127.0.0.1:48042`. Errors and warnings are printed too, but not the lines of a store that cannot be read: the pages show those.
 - A port in use is an error with exit code 1. If the program there is `dcat web`, the error names its folder and address. It never takes another port by itself.
-- dogcatweb.toml has a `[[folder]]` table per folder, with `path` and optional `depth`, `exclude` and `name`; `host` and `port` are at the top. A folder is a repo or contains repos.
+- dogcatweb.toml has a `[[folder]]` table per folder, with `path` and optional `depth`, `exclude`, `name` and `email`; `host` and `port` are at the top. A folder is a repo or contains repos.
 - The file is read from the current folder first. In a repo without the file, `dcat web` shows that repo. Anywhere else it reads `~/.config/dogcat/dogcatweb.toml`.
 - Flags take precedence over `DCAT_WEB_HOST` and `DCAT_WEB_PORT`, and those over the file. Relative paths start from the file's folder. An unknown key or a missing folder is a warning; invalid TOML is an error.
 
@@ -31,14 +122,14 @@ The design is finished, but the UI is not built yet. Epic dogcat-6cu1 has the wo
 
 ### Pages
 
-- Tabs: Board, Latest, Ready, Closed. The board is the start page, also for a single repo. Latest lists each issue once, at its last change, with the time and only that change ("closed"). The heading of a day counts the rows below it. A name is shown only when someone else made the change.
-- Ready: a heading with a count for each priority, and the same filter field as the board, whose text is kept between the two. The newest is first in each priority. Epics are among the others and have their number of open subtasks. Subtasks name their epic.
+- Tabs: Board, Latest, Ready, Closed. The board is the start page, also for a single repo. Latest lists each issue once, at its last change, with the time and only that change ("closed"). The heading of a day counts the rows below it, and has the year when it is not this year. A name is shown only when someone else made the change.
+- Ready: the issues whose state is ready, so not those in progress, which `dcat ready` includes. It has a heading with a count for each priority, and the same filter field as the board, whose text is kept between the two. The newest is first in each priority. Epics are among the others and have their number of open subtasks. Subtasks name their epic.
 - Every row and card has the issue's ID in the lower right corner. In lists that mix repos it is a badge in the colour of the repo, which replaces the repo's name; a pair has both IDs.
 - Repo page: grouped by state by default. Display has six groupings, the same choice for all repos: by state, by state folded, by state with epic name, by epic folded, by epic unfolded, by priority. In progress is always on top, and closed issues are folded. A filter field takes title, ID, label or type (its text says "Title, ID or label"), and finds closed issues that are not loaded yet. While it is used, the numbers in the headings are only the matches, "Ready (2)".
 - Rows show the full title, or one line (key d, or Display), where the facts and the ID stay on the line and the title is cut. From 761 to 1080 pixels a repo's one-line rows have the facts and the ID on a second line. In lists that mix repos, one-line titles have the facts and the repo on a second line.
 - Issue page: what blocks the issue is above the text. Parent, subtasks, dependencies and folded history are in a column on the right.
 - Issue IDs in text are links that show the ID. Long comments are folded, except the newest one, and "Show all" opens all of them. Comments are oldest first, with a switch, as in Jira.
-- Board: one column per state, in this order: deferred (with snoozed and draft), blocked, ready, in progress, in review, closed. Deferred is folded to a strip, and so is every column without issues; a column widens when an issue arrives. The phone has the same strips, and shows the edge of the next column. It starts on in progress when something is there, otherwise on ready; Back and Reload return to the column you left. Clicking a heading folds or opens a column, and that is remembered. Cards are read-only and cannot be dragged.
+- Board: one column per state, in this order: deferred (with snoozed and draft), blocked, ready, in progress, in review, closed. An issue with an unknown status, written by a newer dcat, is in the first column. Deferred is folded to a strip, and so is every column without issues; a column widens when an issue arrives. The phone has the same strips, and shows the edge of the next column. It starts on in progress when something is there, otherwise on ready; Back and Reload return to the column you left. Clicking a heading folds or opens a column, and that is remembered. Cards are read-only and cannot be dragged.
 - Board tab: all repos, with the ID badge on the card. A repo's page has a List / Board switch, and its board names the epic on the card. The repo column stays on the board when another repo is chosen. Its first row is "All repos", which stays at the top and is chosen on the pages for all repos; on a repo's pages the repo is chosen there, and no tab at the top is.
 - Board: an issue opens beside the columns, and the address keeps it. Esc, Close or a click between the cards closes it. The columns keep their places meanwhile, and scroll sideways. A card that an agent moves goes to its new column and is yellow for a few seconds.
 - An issue whose status is blocked, but with every dependency closed, has "No open blockers" in the "Blocked by" box.
@@ -68,7 +159,7 @@ The design is finished, but the UI is not built yet. Epic dogcat-6cu1 has the wo
 
 - A line below the top bar on every page names each damaged repo with a link, and says how many lines, or that the file, cannot be read. The repo has a warning triangle in the repo column, and on a phone the Repos tab has it.
 - The repo's own list and board say which lines and why, for example "Lines 811, 813 and 815: merge conflict markers". A file that cannot be read gives the reason and path in place of the list, and the repo is in its own group, "Cannot be read", at the top of the repo column.
-- An empty file shows "No issues", the same as a new repo.
+- An empty file shows "No issues.", the same as a new repo.
 - Two repos with the same folder name get the shortest path that differs (`git/api`, `work/api`), unless dogcatweb.toml gives them a `name`.
 
 ### Narrow windows and widths
@@ -83,7 +174,7 @@ The design is finished, but the UI is not built yet. Epic dogcat-6cu1 has the wo
 
 ### Words
 
-- "Open" means not closed. An issue that can be started is "ready", as in `dcat ready`; others are "snoozed" or "parent deferred".
+- "Open" means not closed. An open issue that can be started is "ready"; others are "snoozed" or "parent deferred".
 
 ### Stack
 
@@ -98,15 +189,16 @@ The design is finished, but the UI is not built yet. Epic dogcat-6cu1 has the wo
 
 These are not from the design of the pages.
 
-- The server answers only requests whose Host header is localhost, 127.0.0.1, [::1] or the chosen host. There is no login, so another website could otherwise read the issues through DNS rebinding. With `0.0.0.0` or `::` the names in use are unknown, so the check is off and a warning is printed.
+- The server answers only requests whose Host header is localhost, 127.0.0.1, [::1] or the chosen host. There is no login, so another website could otherwise read the issues through DNS rebinding. `--allow-host NAME`, which can be repeated, adds a name, for example that of the machine in a private network. With `0.0.0.0` or `::` the names in use are unknown, so the check is off and a warning is printed.
 - A Content-Security-Policy allows only the server's own files, so an image in an issue's text is not fetched from the internet.
 - The repos are found at startup. A repo that is created later appears after a restart.
-- The name that Latest leaves out is the operator that `dcat` uses for the current user.
+- The name that Latest leaves out is the git `user.email` of each repo, read in the repo's folder, or the machine username without one. An optional `email` in a `[[folder]]` table replaces it for the repos in that folder. It is looked up once per repo, at startup.
 - `dcat web --reload`, started with `just web`, is for development. It restarts the server when the code changes, and shows the traceback in the page until broken code is fixed.
 - Archived issues (`.dogcats/archive/`) are not shown.
 
 ## Rejected
 
+- Hiding the namespaces that a repo's dogcat config hides.
 - Stack: FastAPI or Python's http.server; granian or Werkzeug's server; TypeScript with a compile step, htmx, Svelte or React; Sass or Tailwind; server-sent events; an optional `web` extra; oxlint without type checking; Playwright only locally, or only Flask's test client.
 - Reusing the look of another project: dogcat should have its own.
 - Other own designs: Line map, Territory, Two halves.
