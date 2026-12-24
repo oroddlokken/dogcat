@@ -277,6 +277,7 @@ email = "me@work.example"
 - A tab returns to where it was left, also after an issue was opened, unless the filter is another one by then. The board still starts on what is in progress. A tap on the current tab goes to the top.
 - A tapped tab is marked before the server answers. While an issue is open, the tab of its list is marked, and none for a pasted address.
 - Links and buttons are at least 44 pixels high, and change colour while they are pressed.
+- An issue filed in two repos has both IDs beside the facts when they fit on one line, and otherwise on a line of their own below. A comment count that wraps starts where the facts do.
 - Tabs at the bottom, search as a tab. The board is the first one, and these six always stay: Board, Ready, Latest, Closed, Repos, Search. Back is a link above the title. When it scrolls out of view, a bar at the top has Back, and the title too once that is out of view. Back returns to the list you came from.
 
 ### Words

@@ -164,7 +164,7 @@ class TestRow:
             ("ladr", "state", "in progress, P2, 2h ago, tools, wood"),
             ("ladr", "named", "in progress, P2, 2h ago, tools, woodin Harvest the"),
             ("pick", "state", "P2, 1d ago, fruitblocked by orchard-ladr"),
-            ("pres", "state", "P0, bug, 1d ago3 comments"),
+            ("pres", "state", "P0, bug, 1d ago 3 comments"),
             ("mark", "state", "P2, manual, 1d ago"),
             ("snoz", "state", "snoozed, P2, 1d ago"),
             ("epic", "epics", "P1, epic, 1d ago, 3 open subtasks"),

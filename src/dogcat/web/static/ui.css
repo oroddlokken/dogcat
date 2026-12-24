@@ -180,7 +180,9 @@ html.mac .off-mac, html:not(.mac) .on-mac { display: none; }
 .it small, .it .ex { font-size: 13px; color: var(--mut); }
 .it .ex { display: block; line-height: 1.4; margin-top: 3px; }
 .it { scroll-margin-top: 44px; }
-.cc { position: relative; margin-left: 9px; white-space: nowrap; }
+.cc { position: relative; white-space: nowrap; }
+/* A space and not a margin, since the browser drops a space where the line breaks. */
+.gap { font-size: 9px; letter-spacing: calc(9px - 1ch); font-family: ui-monospace, monospace; }
 .cc svg { vertical-align: -2px; margin-right: 3px; }
 .it .ln { display: block; overflow-wrap: anywhere; }
 .it .w { color: var(--ink); font-weight: 600; }
@@ -530,6 +532,12 @@ dialog::backdrop { background: rgb(0 0 0 / 35%); }
   .repos-view { display: flex; justify-content: flex-end; padding: 12px 18px 10px; }
   .it { padding-top: 11px; padding-bottom: 12px; }
   .it[aria-current]:not(.cards *) { background: none; }
+  /* Two badges are below the facts when both do not fit on one line. */
+  :is(.it, .ev > span):not(.cards *):has(> .rns) { display: flex; flex-wrap: wrap; align-items: end; }
+  :is(.it, .ev > span):not(.cards *):has(> .rns) > :is(b, .ex) { flex: 1 0 100%; }
+  :is(.it, .ev > span):not(.cards *):has(> .rns) > small { flex: none; max-width: 100%; }
+  .it:not(.cards *) .rns { order: 1; margin-left: auto; max-width: 100%; }
+  .it:not(.cards *) .rns ~ .ex { order: 2; }
   .read { padding: 16px clamp(20px, 4vw, 56px) 80px; }
   .back { display: inline-flex; align-items: center; min-width: 44px; min-height: 44px; margin: -8px 0 3px; text-decoration: underline; }
   /* 44 pixels to tap, in the same place as before: the margins take back what the padding adds. */
