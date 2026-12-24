@@ -116,6 +116,42 @@ def test_closed_issues_load_while_scrolling(page: Page, several_repos: str) -> N
     assert len(links) == len(set(links))
 
 
+def test_a_row_in_a_later_batch_is_selected_again(
+    page: Page, several_repos: str
+) -> None:
+    page.goto(f"{several_repos}/closed")
+    rows = page.locator(".mid .it")
+    first = rows.count()
+    page.locator(".older").scroll_into_view_if_needed()
+    expect(rows).not_to_have_count(first)
+    row = rows.nth(first + 5)
+    following = rows.nth(first + 6).locator("b").inner_text()
+    title = row.locator("b").inner_text()
+    row.click()
+    _heading(page, title)
+    current = page.locator(".mid .it[aria-current]")
+    page.reload()
+    expect(current.locator("b")).to_have_text(title)
+    expect(current).to_be_in_viewport()
+    page.goto(f"{several_repos}/latest")
+    page.go_back()
+    expect(current.locator("b")).to_have_text(title)
+    expect(current).to_be_in_viewport()
+    page.keyboard.press("j")
+    _heading(page, following)
+
+
+def test_a_new_filter_starts_with_one_batch(page: Page, several_repos: str) -> None:
+    page.goto(f"{several_repos}/closed?k=2")
+    rows = page.locator(".mid .it")
+    page.locator(".mid .flt").fill("e")
+    expect(page).to_have_url(f"{several_repos}/closed?flt=e")
+    page.reload()
+    filtered = rows.count()
+    page.goto(f"{several_repos}/closed?k=2&flt=e")
+    assert rows.count() > filtered
+
+
 def test_a_failed_load_leaves_the_button(page: Page, several_repos: str) -> None:
     page.goto(several_repos + _ORCHARD)
     # An answer without rows. The browser logs an error for an aborted request, and the

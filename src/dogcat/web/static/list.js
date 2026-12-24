@@ -115,8 +115,12 @@ document.addEventListener("click", (event) => {
   }
 });
 
-// The lists that load more, "k" in most of them, and how many batches each one shows.
-/** @type {Map<string, number>} */
+/** What the lists that load more are called in the address: "k" in most of them. */
+const BATCH_KEYS = ["k", "kt"];
+/**
+ * How many batches each of them shows.
+ * @type {Map<string, number>}
+ */
 const batches = new Map();
 let loading = false;
 const end = new IntersectionObserver((seen) => {
@@ -138,6 +142,9 @@ export function listAddress() {
 export function forgetBatches() {
   end.disconnect();
   batches.clear();
+  const here = new URL(location.href);
+  for (const key of BATCH_KEYS) here.searchParams.delete(key);
+  history.replaceState(history.state, "", here);
 }
 
 // Only the last list loads by itself. A list above it would move the ones below it away.
@@ -172,6 +179,8 @@ async function more(button) {
     const link = focused?.closest(".it")?.getAttribute("href");
     list.replaceChildren(...document.importNode(next, true).childNodes);
     batches.set(key, shown + 1);
+    // After Reload and Back the open issue is then still in the list.
+    history.replaceState(history.state, "", listAddress());
     const rows = all(".it", list);
     for (const row of rows) {
       if (row.getAttribute("href") === open) row.setAttribute("aria-current", "true");
@@ -250,7 +259,7 @@ async function include(box) {
   document.cookie = `dcat_inc=${chosen}; path=/; max-age=31536000; samesite=strict`;
   const url = new URL(location.href);
   url.searchParams.set("inc", chosen);
-  for (const key of ["k", "kt"]) url.searchParams.delete(key);
+  for (const key of BATCH_KEYS) url.searchParams.delete(key);
   try {
     const page = await fetchPage(url);
     if (mine !== search) return;

@@ -22,6 +22,7 @@
 - **A choice in `dcat web` stays when an issue changes at the same moment.** "Show closed" or the order of the comments could go back to what it was (closes dogcat-4rry).
 - **An issue that changes while it is being opened in `dcat web` is up to date.** It could show the old text until the next change (closes dogcat-11lh).
 - **Pages of `dcat web` keep updating after a request that is never answered,** for example when the computer has been asleep. The page now says that `dcat web` does not answer, and tries again (closes dogcat-1weh).
+- **Reload and Back in `dcat web` keep the selected row in a long list.** An issue far down in Closed was opened, but its row was not loaded, and j went to the top (closes dogcat-2owz).
 - **The controls at the top of `dcat web` have the same place and height on every phone page.** Display is the last one on Latest too, and the tabs at the bottom no longer move when another one is chosen (closes dogcat-31jz).
 - **Opening the repo column in a narrow `dcat web` window always moves the focus into it.** Sometimes the focus stayed on the page behind (closes dogcat-1eun).
 - **`dcat web` starts on Python 3.11.** It exited with `ValueError: mutable default` there since 0.16.0. CI now tests 3.11 instead of 3.10, so it finds errors like this one.
