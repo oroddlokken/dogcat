@@ -248,6 +248,13 @@ html.mac .off-mac, html:not(.mac) .on-mac { display: none; }
 .cards .it[data-r] b { flex: 1 0 100%; }
 .cards .it[data-r] small { flex: none; max-width: 100%; }
 .cards .rn { order: 9; margin: 0 0 0 auto; }
+/* Cards of one repo too: the ID is beside the facts, or below them when they need the whole width. */
+@media (width > 760px) {
+  .col .it:not([hidden]) { display: flex; flex-wrap: wrap; align-items: center; gap: 3px 10px; }
+  .col .it b { flex: 1 0 100%; }
+  .col .it small { flex: none; max-width: 100%; }
+  .col .iid { order: 9; margin: 0 0 0 auto; }
+}
 .cards .older { border: 0; padding: 10px; }
 .board > .read { border-left: 1px solid var(--hair); padding-inline: 32px; }
 .board > .read:empty { display: none; }
@@ -326,10 +333,12 @@ html.mac .off-mac, html:not(.mac) .on-mac { display: none; }
   html.one .it[data-r] > b { flex: 1 0 100%; }
   html.one .it[data-r] > small { flex: 1 1 0; max-width: none; }
   html.one .it[data-r] > .ex { flex: 1 0 100%; order: 10; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  html.one .cards .it:not([data-r]):not([hidden]) { display: grid; }
   html.one .it:not(.cards *) .lb, html.one .it:not(.cards *) .ln:not(.ep), html.one .it[data-r]:not(.cards *) .ep { display: none; }
+  html.one .col .it:not([hidden]) { flex-wrap: wrap; align-items: center; gap: 2px 12px; }
+  html.one .col .it > b { flex: 1 0 100%; }
   html.one .cards .it small { max-width: none; white-space: normal; }
-  html.one .cards .rn { margin-left: auto; }
+  html.one .col .it > small { flex: none; max-width: 100%; }
+  html.one .col :is(.rn, .iid) { margin-left: auto; }
   html.one .cards .rns { flex: 0 1 auto; max-width: 100%; margin-left: auto; }
 }
 

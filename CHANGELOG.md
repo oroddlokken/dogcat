@@ -24,6 +24,7 @@
 - **Cmd+K and a quick Enter in `dcat web` open the right match.** Enter before the matches had arrived opened one for the text before, often the Board (closes dogcat-4ut8).
 - **j and k on a filtered graph in `dcat web` skip the dimmed cards** (closes dogcat-1b7w).
 - **Scrolling in `dcat web` is not cut short when an issue changes.** Smooth scrolling with the keyboard or mouse stopped at every update (closes dogcat-2ydu).
+- **Cards on the board of one repo in `dcat web` fit their column with one-line titles.** The title and the ID ran past the edge (closes dogcat-3c8b).
 - **A choice in `dcat web` stays when an issue changes at the same moment.** "Show closed" or the order of the comments could go back to what it was (closes dogcat-4rry).
 - **An issue that changes while it is being opened in `dcat web` is up to date.** It could show the old text until the next change (closes dogcat-11lh).
 - **Pages of `dcat web` keep updating after a request that is never answered,** for example when the computer has been asleep. The page now says that `dcat web` does not answer, and tries again (closes dogcat-1weh).

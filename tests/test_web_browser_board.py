@@ -9,7 +9,7 @@ from playwright.sync_api import expect
 from test_web_browser import check_accessibility
 from web_test_helpers import StoreFile, running
 
-from dogcat.models import Status
+from dogcat.models import IssueType, Status
 from dogcat.web.stores import Stores
 
 if TYPE_CHECKING:
@@ -212,6 +212,57 @@ def test_columns_keep_their_widths(page: Page, several_repos: str, width: int) -
     before = page.locator(".col").evaluate_all(measure)
     _card(page, "Clean the press")
     assert page.locator(".col").evaluate_all(measure) == before
+
+
+# The cards with a part outside their edge.
+_TOO_WIDE = """() => [...document.querySelectorAll(".col .it")]
+  .filter((card) => card.checkVisibility())
+  .filter((card) => {
+    const edge = card.getBoundingClientRect();
+    return [...card.querySelectorAll("b, small, .iid, .rn, .ln, .cc")]
+      .map((x) => x.getBoundingClientRect())
+      .some((x) => x.width && (x.left < edge.left || x.right > edge.right));
+  })
+  .map((card) => card.innerText)"""
+
+
+@pytest.mark.parametrize("path", ["/", "/board?repo=nursery"])
+@pytest.mark.parametrize("width", [1440, 1000])
+def test_cards_stay_inside_their_edge(
+    page: Page, tmp_path: Path, width: int, path: str
+) -> None:
+    """With normal and with one-line titles, also with long labels and epics."""
+    store = StoreFile(tmp_path / "nursery", "nursery")
+    epic = store.add(
+        "epic",
+        "Move the whole nursery to the field behind the old barn",
+        issue_type=IssueType.EPIC,
+    )
+    states = [Status.OPEN, Status.IN_PROGRESS, Status.IN_REVIEW, Status.CLOSED]
+    for number, state in enumerate(states * 2):
+        store.add(
+            f"job{number}",
+            "Repair the greenhouse door before the frost comes",
+            status=state,
+            parent=epic if number % 2 else None,
+            labels=["greenhouse-maintenance"],
+            issue_type=IssueType.FEATURE,
+        )
+    page.set_viewport_size({"width": width, "height": 800})
+    with running(Stores([("nursery", store.save()), _shed(tmp_path)])) as address:
+        page.goto(address + path)
+        expect(page.locator(".col .it").first).to_be_visible()
+        assert page.evaluate(_TOO_WIDE) == []
+        page.keyboard.press("d")
+        expect(page.locator("html.one")).to_have_count(1)
+        assert page.evaluate(_TOO_WIDE) == []
+
+
+def _shed(tmp_path: Path) -> tuple[str, Path]:
+    """Make a second repo, so that the pages for all repos differ from those of one."""
+    store = StoreFile(tmp_path / "shed", "shed")
+    store.add("rake", "Mend the rake")
+    return ("shed", store.save())
 
 
 def _wait_for(page: Page, script: str, value: object) -> None:
