@@ -253,13 +253,18 @@ def page(web_browser: "Browser") -> Generator["Page"]:
     page.on("pageerror", lambda error: errors.append(str(error)))
 
     def log(message: "ConsoleMessage") -> None:
-        # The browser writes these itself: for a page with status 404, and when the
-        # server of a test stops while an open page asks for the version.
+        # The browser writes these itself: for a page with status 404, for a change
+        # that the server refuses, and when the server of a test stops while an open
+        # page asks for the version.
         stopped = "net::ERR_" in message.text and message.location["url"].endswith(
             "/version"
         )
+        refused = (
+            "Failed to load" in message.text and "/edit/" in message.location["url"]
+        )
         if (
             message.type == "error"
+            and not refused
             and "404 (NOT FOUND)" not in message.text
             and not stopped
         ):

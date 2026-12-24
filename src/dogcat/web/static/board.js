@@ -170,7 +170,11 @@ document.addEventListener(
   (event) => {
     if (event.key !== "Escape") return;
     if (document.querySelector(".view[open], .railed, .choosing, dialog[open]")) return;
-    if (event.target instanceof Element && event.target.matches("input:not([type=radio])")) return;
+    if (
+      event.target instanceof Element &&
+      event.target.matches("input:not([type=radio]), textarea")
+    )
+      return;
     closeIssue();
   },
   true,

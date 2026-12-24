@@ -6,8 +6,9 @@ let hide;
 /**
  * Shows a short message, which screen readers read too.
  * @param {string} text
+ * @param {number} [time] How long it is shown, in milliseconds.
  */
-function say(text) {
+export function say(text, time = 1800) {
   let message = document.querySelector(".said");
   if (!message) {
     message = document.createElement("p");
@@ -18,7 +19,7 @@ function say(text) {
   message.textContent = text;
   message.classList.add("on");
   clearTimeout(hide);
-  hide = setTimeout(() => message.classList.remove("on"), 1800);
+  hide = setTimeout(() => message.classList.remove("on"), time);
 }
 
 /**

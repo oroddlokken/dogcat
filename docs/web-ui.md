@@ -1,6 +1,6 @@
 # Web UI
 
-The design of `dcat web`, a read-only web page for the issues of one repo or of many. Read it before
+The design of `dcat web`, a web page for the issues of one repo or of many. Read it before
 changing the web UI, and update it in the same change. Do not build anything under "Rejected" without
 asking the user.
 
@@ -15,6 +15,7 @@ Run `dcat web` in a repo and open the address that it prints. It runs until Ctrl
 | `--depth` | | `depth` in `[[folder]]` | | Show every repo in the current folder and up to this many levels below it. |
 | `--exclude` | | `exclude` in `[[folder]]` | | With `--depth`, leave out the folders that match this pattern. Can be repeated. |
 | `--allow-host` | | | | Also answer requests for this host name. Can be repeated. |
+| `--allow-edit` | | `allow_edit` | | Let clients in this network, such as `100.64.0.0/10`, change issues. Can be repeated. See "Changing an issue". |
 | `--agents` | `DCAT_WEB_AGENTS` | `agents` | | Show the running agents of these harnesses, see "Running agents". Names with commas between them, or a list in the file. |
 | `--reload` | | | | For development, see below. `--help` does not list it. |
 
@@ -47,7 +48,7 @@ Linux.
   module scope it imports only the standard library, `address.py` and `config.py`, so that an error in
   other code does not stop it. After a change to `reloader.py`, `address.py` or `config.py`, or to
   host or port in dogcatweb.toml, stop it and start it again.
-- It reads the real store, so the web UI must never write to one.
+- It shows the real store, and a change that you make on the page is saved there.
 
 ### HTML and scripts
 
@@ -114,6 +115,28 @@ one has loaded. For the templates it fetches the page, and `refresh` in `live.js
 like it. For the code, which is Python and every other file in `static/`, it loads the page again. While
 the code cannot start, the parent process answers `broken-` and a number, which is also other code.
 
+### Changing an issue
+
+`edit.py` has the only route that writes, `POST /edit/<repo>?id=<ID>`, with a JSON object: `field` is
+title, status, priority or type, and `value` is the new value. With the status closed, `reason` is optional.
+Every other address answers only GET and HEAD.
+
+- It opens a new `JSONLStorage` for each change, so the file is read again and its lock is taken. The
+  snapshots in `stores.py` are never written to. Only the field in the request is changed.
+- The name that is saved is the one that Latest leaves out: the git `user.email` of the folder of the
+  repo, or `email` in dogcatweb.toml.
+- There is no login. A client can edit when its address is one of this machine (127.0.0.1 or ::1), or in
+  a network of `--allow-edit`. It is the address of the connection, and headers such as
+  X-Forwarded-For are not read. Behind a proxy on this machine every client has the address 127.0.0.1,
+  so all of them can edit.
+- Your own machine is not 127.0.0.1 when you open the page at another address of it, for example the
+  one in a private network. That address then has to be in the network too.
+- A request has to have an Origin header with the same host as the Host header, which is checked first.
+  This refuses a page of another website, also with DNS rebinding.
+- A repo with a damaged file cannot be changed, since a write drops the lines that cannot be read.
+- `edit.js` sends the change and then calls `refresh` in `live.js`, so the page is updated as after a
+  change by another process. After a refusal the menu stays open and the reason is shown.
+
 ### Running agents
 
 With `--agents claude-code` there is an Agents tab with the live sessions whose folder is in one of the
@@ -144,6 +167,7 @@ its name to `HARNESSES` in `config.py`. Tests must not run a real harness.
 host = "127.0.0.1"
 port = 48042
 agents = ["claude-code"]
+allow_edit = ["100.64.0.0/10"]
 
 [[folder]]
 path = "~/src"
@@ -171,14 +195,14 @@ email = "me@work.example"
   two tables gets the `email` of the one whose `path` is closest to it.
 - An unknown key and a missing folder give a warning. Invalid TOML, a value of the wrong type and no
   repos are errors with exit code 1.
-- `host`, `port` and `agents` are at the top of the file. A `port` in use is an error; another one is never chosen.
+- `allow_edit` has the networks of `--allow-edit`, which is used in place of it when it is given.
+- `host`, `port`, `agents` and `allow_edit` are at the top of the file. A `port` in use is an error; another one is never chosen.
 
 ## Decided
 
 ### Scope
 
-- Read-only at first.
-- If editing is added, a change uses the git identity and the dogcat config of the repo that has the issue, not of the folder where the server was started. With a `.dogcatrc`, that is the folder of the `.dogcatrc`, not the folder of the store. `get_default_operator` and the `.dogcatrc` lookup in `load_config` use the current folder today, so they must take the repo's folder first.
+- A change uses the git identity of the repo that has the issue, not of the folder where the server was started. With a `.dogcatrc`, that is the folder of the `.dogcatrc`, not the folder of the store.
 - Issues in all namespaces are shown. `visible_namespaces` and `hidden_namespaces` are not used, so a repo can have issues here that `dcat list` hides.
 - Three ways to choose stores: the current repo, `dcat web --depth N` below a directory, and a dogcatweb.toml that lists folders or parent folders.
 
@@ -211,7 +235,7 @@ email = "me@work.example"
 - Rows show the full title, or one line (key d, or Display), where the facts and the ID stay on the line and the title is cut. From 761 to 1080 pixels a repo's one-line rows have the facts and the ID on a second line. In lists that mix repos, one-line titles have the facts and the repo on a second line. So do Latest and Closed, also for a single repo.
 - Issue page: what blocks the issue is above the text. Parent, subtasks, dependencies and folded history are in a column on the right.
 - Issue IDs in text are links that show the ID. Long comments are folded, except the newest one, and "Show all" opens all of them. Comments are oldest first, with a switch, as in Jira.
-- Board: one column per state, in this order: deferred (with snoozed and draft), blocked, ready, in progress, in review, closed. An issue with an unknown status, written by a newer dcat, is in the first column. Deferred is folded to a strip, and so is every column without issues; a column widens when an issue arrives. When no other column except closed has issues, deferred is open each time the board opens, and folding it there is not remembered. The phone has the same strips, and shows the edge of the next column. It starts on in progress when something is there, otherwise on ready; Back and Reload return to the column you left. Clicking a heading folds or opens a column, and that is remembered. Cards are read-only and cannot be dragged.
+- Board: one column per state, in this order: deferred (with snoozed and draft), blocked, ready, in progress, in review, closed. An issue with an unknown status, written by a newer dcat, is in the first column. Deferred is folded to a strip, and so is every column without issues; a column widens when an issue arrives. When no other column except closed has issues, deferred is open each time the board opens, and folding it there is not remembered. The phone has the same strips, and shows the edge of the next column. It starts on in progress when something is there, otherwise on ready; Back and Reload return to the column you left. Clicking a heading folds or opens a column, and that is remembered. Cards cannot be dragged.
 - Board: a menu beside the filter field sorts the cards by Priority (the most recently updated first in each), Updated (newest first) or Created (oldest first). Priority is the default. Choosing the order in use again reverses it, and an arrow shows the direction: down for highest or newest first. One choice applies to every column, except that closed is always newest first. By Created, a card has the time since it was created. For a single repo on a phone the button has only the arrow.
 - Board tab: all repos, with the ID badge on the card. A repo's page has a List / Board / Graph switch, and its board names the epic on the card. On a board or a graph, the links in the repo column open the same view of the other repos. Its first row is "All open", which stays at the top and is chosen on the pages for all repos; on a repo's pages the repo is chosen there, and no tab at the top is.
 - Board: an issue opens beside the columns, and the address keeps it. Esc, Close or a click between the cards closes it. Another click on its card does so only with "Second click hides the issue" under Display, which is off by default. The columns keep their places meanwhile, and scroll sideways. A card that an agent moves goes to its new column and is yellow for a few seconds.
@@ -301,12 +325,23 @@ email = "me@work.example"
 
 These are not from the design of the pages.
 
-- The server answers only requests whose Host header is localhost, 127.0.0.1, [::1] or the chosen host. There is no login, so another website could otherwise read the issues through DNS rebinding. `--allow-host NAME`, which can be repeated, adds a name, for example that of the machine in a private network. With `0.0.0.0` or `::` the names in use are unknown, so the check is off and a warning is printed.
+- The server answers only requests whose Host header is an IP address, localhost or the chosen host, on every address that it listens on. There is no login, so another website could otherwise read the issues through DNS rebinding; such a request has a domain name in the header, never an IP address. `--allow-host NAME`, which can be repeated, adds a name, for example that of the machine in a private network. The refusal names the option. With `0.0.0.0` or `::` a warning is printed, since every network interface is listened on.
 - A Content-Security-Policy allows only the server's own files, so an image in an issue's text is not fetched from the internet.
 - The repos are found at startup. A repo that is created later appears after a restart.
 - The name that Latest leaves out is the git `user.email` of each repo, read in the repo's folder, or the machine username without one. An optional `email` in a `[[folder]]` table replaces it for the repos in that folder. It is looked up once per repo, at startup.
 - `dcat web --reload`, started with `just web`, is for development. It restarts the server when the code changes, and shows the traceback in the page until broken code is fixed.
 - Archived issues (`.dogcats/archive/`) are not shown.
+
+### Editing
+
+- A click on the title replaces it with a text field, with Save and Cancel below it. Enter saves and Esc cancels. Selecting a part of the title does not open the field. With the keyboard, Tab stops at the title, and Enter opens it.
+- Text that is being typed is never changed by a live update. When two people change a title, the last one that is saved stays.
+- The status, priority and type in the line below the title are text with a small arrow, and each opens its own menu.
+- Choosing "closed" closes the issue at once. The words "add reason" beside it open a field for the close reason in the menu.
+- The status menu has the saved status. When the issue is shown as blocked or snoozed for another reason, that is text beside the menu, "open" and then "blocked". A ready issue has "open" there.
+- A client on this machine can edit. Others need `--allow-edit` with their network, since there is no login, and without it their pages have no menus.
+- After a change the issue and its row are yellow for a few seconds, like after a change by an agent.
+- Closing an issue saves who closed it.
 
 ## Rejected
 
@@ -358,3 +393,5 @@ These are not from the design of the pages.
 - Enter to move into the issue; Ready by repo, with only a total, or without a filter; epics last in each priority or left out of Ready; all changes counted on Latest, or no numbers; the close reason, in one line, three lines or as a setting; search only from the start of words; short IDs, or no type and age, in narrow windows; comments never folded; the open issue on top of the board; tabs at the top that follow the chosen repo.
 - Agents: every agent in the left column, or in a strip below the top bar; only on the board, with dashed cards for those without an issue. A yellow number. Counting only agents that are stopped, or all idle ones; 30 minutes, or no time limit. A plain on/off setting, or a choice under Display. On a phone, on the Repos tab above the repos, where the user did not find them, or a tab in place of Closed; for a single repo, at the top of the board, or in place of Graph.
 - Many single-letter keys with a ? overview; only the four old keys.
+- Editing the title: a pencil or the word "Edit" after it. Ending it without buttons, where leaving the field saves, or with only Save beside the field.
+- Editing: the values as buttons with a border, or one button "Change" with a menu for all three. Beside "closed", a pencil or an arrow that folds out; always asking for a reason, or requiring one. The state in the line, with "open shown as blocked" in the menu or without an explanation.

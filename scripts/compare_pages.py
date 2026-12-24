@@ -24,6 +24,7 @@ from urllib.parse import parse_qs, urlsplit
 from dogcat.web.address import (
     DEFAULT_HOST,
     DEFAULT_PORT,
+    REFUSED_HOST,
     exposure_warning,
     format_url,
     is_trusted,
@@ -240,7 +241,7 @@ class _Handler(BaseHTTPRequestHandler):
         if is_trusted(self.headers.get("Host", ""), self.hosts):
             self.answer()
         else:
-            self.send(400, b"unknown host\n", "text/plain")
+            self.send(400, f"{REFUSED_HOST}\n".encode(), "text/plain")
 
     do_HEAD = do_GET  # noqa: N815
 

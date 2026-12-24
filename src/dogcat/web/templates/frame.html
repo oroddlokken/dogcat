@@ -29,6 +29,7 @@
 <script type="module" src="{{ url_for('static', filename='keys.js') }}"></script>
 <script type="module" src="{{ url_for('static', filename='goto.js') }}"></script>
 <script type="module" src="{{ url_for('static', filename='live.js') }}"></script>
+{% if can_edit %}<script type="module" src="{{ url_for('static', filename='edit.js') }}"></script>{% endif %}
 {% if not single %}<script type="module" src="{{ url_for('static', filename='repos.js') }}"></script>{% endif %}
 <script src="{{ url_for('static', filename='early.js') }}"></script>
 {% if filter %}<script type="module" src="{{ url_for('static', filename='filter.js') }}"></script>{% endif %}

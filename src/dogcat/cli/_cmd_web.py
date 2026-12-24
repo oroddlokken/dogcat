@@ -54,6 +54,16 @@ def register(app: typer.Typer) -> None:
                 help="Also answer requests for this host name. Can be repeated.",
             ),
         ] = None,
+        allow_edit: Annotated[
+            list[str] | None,
+            typer.Option(
+                "--allow-edit",
+                metavar="CIDR",
+                help="Let clients in this network change issues, such as "
+                "100.64.0.0/10. There is no login. This machine always can. "
+                "Can be repeated. Default: dogcatweb.toml.",
+            ),
+        ] = None,
         agents: str | None = typer.Option(
             None,
             "--agents",
@@ -69,7 +79,7 @@ def register(app: typer.Typer) -> None:
             help="Restart when the code of dcat changes. For development.",
         ),
     ) -> None:
-        """Show the issues in a read-only web page, until Ctrl+C."""
+        """Show and change the issues in a web page, until Ctrl+C."""
         from dogcat.cli._json_state import echo_error
         from dogcat.web import reloader
         from dogcat.web.address import (
@@ -85,6 +95,7 @@ def register(app: typer.Typer) -> None:
             ConfigError,
             choose,
             resolve_agents,
+            resolve_editors,
         )
 
         if exclude and depth is None:
@@ -93,7 +104,13 @@ def register(app: typer.Typer) -> None:
         if reload:
             raise typer.Exit(
                 reloader.reload(
-                    host, port, depth, allow_host or (), exclude or (), agents
+                    host,
+                    port,
+                    depth,
+                    allow_host or (),
+                    exclude or (),
+                    agents,
+                    allow_edit or (),
                 )
             )
 
@@ -111,6 +128,7 @@ def register(app: typer.Typer) -> None:
             file = choice.config
             host, port = resolve_address(host, port, file.host, file.port)
             harnesses = resolve_agents(agents, file.agents)
+            editors = resolve_editors(allow_edit, file.allow_edit)
             inherited = reloader.inherited_socket()
             stores = Stores(
                 choice.sources,
@@ -125,6 +143,7 @@ def register(app: typer.Typer) -> None:
                 agents=running,
                 folder=choice.scope,
                 trusted_hosts=trusted_hosts(host, allow_host or ()),
+                editors=editors,
                 reload=inherited is not None,
             )
             sock = inherited or bind(host, port)

@@ -21,15 +21,16 @@ _PAGES = [
     f"/graph?repo=orchard&{_OPEN}",
 ]
 # One of each kind of control in view: the same tag and class in the same place.
-# "Show more" is not in it, since rows replace it when it is scrolled into view.
+# "Show more" is not in it, since rows replace it when it is scrolled into view. Nor is
+# the button for the title, which only the keyboard can reach: the title itself is.
 _MARK = """() => {
   const seen = new Set();
-  for (const x of document.querySelectorAll("button, summary, a")) {
+  for (const x of document.querySelectorAll("button, summary, a, h1:has(+ .retitle)")) {
     const kind = [x, x.parentElement, x.closest("details, section, nav, aside")]
       .map((y) => y?.tagName + "." + y?.className).join(" ");
     const chosen = x.matches("[aria-current], [aria-pressed=true], :disabled");
     const other = x.querySelector(".it[aria-current]")
-      || x.closest(".logo, .skip, .older");
+      || x.closest(".logo, .skip, .older, .retitle");
     if (chosen || other || seen.has(kind) || !x.checkVisibility()) continue;
     seen.add(kind);
     x.dataset.kind = kind;

@@ -6,6 +6,7 @@ only the standard library and ``dogcat.web.address``.
 
 from __future__ import annotations
 
+import ipaddress
 import os
 import tomllib
 from dataclasses import dataclass, field
@@ -18,6 +19,7 @@ if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
 
     from dogcat.find_stores import FoundStore
+    from dogcat.web.address import Network
 
 WEB_CONFIG_FILENAME = "dogcatweb.toml"
 DEFAULT_FOLDER_DEPTH = 2
@@ -29,7 +31,7 @@ AGENTS_VARIABLE = "DCAT_WEB_AGENTS"
 # The agent harnesses that can be turned on. Each has an adapter in agents.py, which the
 # parent process of --reload must not import.
 HARNESSES = ("claude-code",)
-_KEYS = ("host", "port", "agents", "folder")
+_KEYS = ("host", "port", "agents", "allow_edit", "folder")
 _FOLDER_KEYS = ("path", "depth", "exclude", "name", "email")
 
 
@@ -65,6 +67,7 @@ class WebConfig:
     host: str | None = None
     port: int | None = None
     agents: tuple[str, ...] = ()
+    allow_edit: tuple[str, ...] = ()
     folders: tuple[Folder, ...] = ()
     warnings: tuple[str, ...] = ()
 
@@ -130,11 +133,13 @@ def load_config(path: Path) -> WebConfig:
     )
     check(port is None or type(port) is int, "port is not a whole number")
     agents: Any = data.get("agents", [])
-    check(
-        isinstance(agents, list)
-        and all(isinstance(x, str) for x in cast("list[Any]", agents)),
-        "agents is not a list of strings",
-    )
+    allow_edit: Any = data.get("allow_edit", [])
+    for key, names in (("agents", agents), ("allow_edit", allow_edit)):
+        check(
+            isinstance(names, list)
+            and all(isinstance(x, str) for x in cast("list[Any]", names)),
+            f"{key} is not a list of strings",
+        )
     tables = data.get("folder", [])
     is_list = isinstance(tables, list)
     check(
@@ -187,6 +192,7 @@ def load_config(path: Path) -> WebConfig:
         host,
         port,
         tuple(cast("list[str]", agents)),
+        tuple(cast("list[str]", allow_edit)),
         tuple(folders),
         tuple(warnings),
     )
@@ -210,6 +216,26 @@ def resolve_agents(option: str | None, file_agents: Sequence[str] = ()) -> list[
             msg = f"Unknown agent harness: {name}. Known: {known}."
             raise ConfigError(msg)
     return chosen
+
+
+def resolve_editors(
+    option: Sequence[str] | None, file_networks: Sequence[str] = ()
+) -> list[Network]:
+    """Return the networks whose clients can change issues: the option, or the file.
+
+    A single address is a network too, and so is ``10.0.0.5/24``.
+
+    Raises:
+        ConfigError: For a text that is not a network.
+    """
+    found: list[Network] = []
+    for text in option or file_networks:
+        try:
+            found.append(ipaddress.ip_network(text.strip(), strict=False))
+        except ValueError:
+            msg = f"Not a network for --allow-edit: {text}. Use one like 10.0.0.0/8."
+            raise ConfigError(msg) from None
+    return found
 
 
 def _find_config(depth: int | None) -> tuple[Path | None, FoundStore | None]:

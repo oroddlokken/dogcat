@@ -362,6 +362,43 @@ html.mac .off-mac, html:not(.mac) .on-mac { display: none; }
 .back, .bar { display: none; }
 .state { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 18px; padding-bottom: 16px; border-bottom: 1px solid var(--hair); }
 .state .lab { color: var(--mut); }
+/* A click on the title opens a form in its place */
+.read:has(> .title-ed) > h1 { width: fit-content; cursor: text; border-radius: 5px; }
+/* Screen readers still have the heading of the page. */
+.read:has(> .title-ed.on) > h1 { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); }
+.title-ed { display: none; }
+.read > h1:has(+ .retitle:focus-visible) { outline: 2px solid var(--focus); outline-offset: 4px; }
+.title-ed.on { display: block; max-width: 620px; margin: 6px 0 10px; }
+.title-ed textarea { display: block; width: 100%; resize: none; overflow: hidden; font: inherit; font-size: 27px; line-height: 1.2; font-weight: 700; letter-spacing: -0.01em; color: inherit; background: var(--paper); border: 1px solid var(--mut); border-radius: 6px; padding: 5px 9px; }
+.lengthy ~ .title-ed textarea { font-size: 20px; line-height: 1.3; }
+.title-ed[aria-busy] { opacity: 0.45; }
+.title-ed p { display: flex; gap: 8px; margin-top: 8px; }
+.title-ed button { font: inherit; color: var(--paper); background: var(--acc); border: 1px solid var(--acc); border-radius: 6px; padding: 5px 14px; cursor: pointer; }
+.title-ed .undo { color: inherit; background: var(--paper); border-color: var(--mut); }
+/* The menus that change the issue */
+.state { position: relative; }
+.ed > summary { display: flex; align-items: center; gap: 5px; border: 0; padding: 0; background: none; white-space: nowrap; }
+.ed > summary svg { flex: none; color: var(--mut); }
+.ed ~ .s-blocked { color: var(--red); }
+.view.ed > form { left: -10px; right: auto; width: 210px; padding: 5px; }
+.ed[aria-busy] > form { opacity: 0.45; }
+.ch { display: flex; gap: 2px; }
+.ch button { font: inherit; color: inherit; background: none; border: 0; border-radius: 5px; padding: 6px 10px; text-align: left; cursor: pointer; }
+.pick-ed { flex: 1; }
+.pick-ed small { font-size: inherit; color: var(--mut); }
+.pick-ed[aria-pressed="true"] { background: var(--selbg); color: #fff; }
+.pick-ed[aria-pressed="true"] small { color: inherit; }
+.ch .ask { color: var(--mut); text-decoration: underline; text-underline-offset: 3px; }
+.reason { display: none; gap: 6px; padding: 6px 5px 5px; }
+.reason.on { display: flex; }
+.reason input { flex: 1; min-width: 0; font: inherit; color: inherit; background: var(--paper); border: 1px solid var(--mut); border-radius: 6px; padding: 5px 8px; }
+.reason button { font: inherit; color: var(--paper); background: var(--acc); border: 1px solid var(--acc); border-radius: 6px; padding: 5px 12px; cursor: pointer; }
+@media (min-width: 1081px) { .view.ed > form:has(.reason.on) { width: 340px; } }
+/* The issue is narrow here, so every menu starts at the left edge of the line. */
+@media (width <= 1080px) {
+  .view.ed { position: static; }
+  .view.ed > form { left: 0; top: auto; margin-top: 6px; width: min(300px, 100%); }
+}
 .stop, .why { margin-top: 18px; padding: 12px 16px 14px; background: var(--code); }
 .stop { padding-bottom: 4px; }
 .read :is(.stop, .why) h2 { margin: 0 0 6px; }
@@ -521,9 +558,13 @@ dialog::backdrop { background: rgb(0 0 0 / 35%); }
   .halves button:not([aria-pressed="true"], :disabled):hover { background: color-mix(in srgb, #fff 10%, var(--g2)); color: #fff; }
   :is(.fold > summary, .shut > summary, .sw a, .col h2 button, .ref):hover { color: var(--acc); }
   .rail summary:hover { color: #fff; }
+  .ch button:not([aria-pressed="true"]):hover { background: var(--list); color: var(--ink); }
+  .reason button:hover, .title-ed button:hover { background: var(--paper); color: var(--acc); }
+  .title-ed .undo:hover { background: var(--acc); border-color: var(--acc); color: var(--paper); }
+  .read:has(> .title-ed) > h1:hover { background: var(--code); box-shadow: 0 0 0 5px var(--code); }
   :is(.ord button, .read .every, .more, .older, .keygo, .lnk, .ref, .dmgs a, .md a, .sw a, .col h2 button, .mid :is(.pick, .done), .fold > summary, :is(.rail, .read) summary):hover { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 4px; }
 }
-:is(.it:not([aria-current]), .lnk, .ref, .dmgs a, .md a, .sw a, .back, :is(.mid, .read) button, .board > .read ~ .unread, :is(.mid, .read) summary):active { --mut: var(--ink); color: var(--ink); background: var(--press); }
+:is(.it:not([aria-current]), .lnk, .ref, .dmgs a, .md a, .sw a, .back, :is(.mid, .read) button, .read > h1:has(+ .retitle), .board > .read ~ .unread, :is(.mid, .read) summary):active { --mut: var(--ink); color: var(--ink); background: var(--press); }
 :is(.top nav a, .topview > summary, .drawer, .rail :is(a, summary, button):not([aria-pressed="true"])):active { color: #fff; background: var(--top-press); }
 
 /* Phone: tabs at the bottom, and the list and the issue are separate pages */
@@ -570,6 +611,8 @@ dialog::backdrop { background: rgb(0 0 0 / 35%); }
   .hist summary { padding-block: 12px; margin-block: -12px; }
   .sw a { padding-block: 12px; margin-block: -12px; }
   .lnk { padding-block: 11px; }
+  .ed > summary { padding-block: 12px; margin-block: -12px; }
+  .ch button, .reason :is(input, button), .title-ed button { min-height: 44px; }
   /* What is pressed answers before the server does. */
   .it.it, .lnk, .top nav a, .sw a, .back, .mid button, .read button, summary { -webkit-tap-highlight-color: transparent; }
   :root { --press: color-mix(in srgb, var(--acc) 16%, var(--paper)); --top-press: var(--g2); }
@@ -622,7 +665,7 @@ dialog::backdrop { background: rgb(0 0 0 / 35%); }
     color-scheme: light;
     --ink: #10201a; --mut: #4d6058; --hair: #cddbd3; --paper: #fff; --list: #edf4ef; --code: #edf4ef; --acc: #0e3f31; --red: #b8260f;
   }
-  .top, .rail, .mid, .grip, .unread, .said, .lost, .back, .bar, .ord, .more, .dmgs { display: none !important; }
+  .top, .rail, .mid, .grip, .unread, .said, .lost, .back, .bar, .ord, .more, .dmgs, .ed svg, .ed form, .title-ed { display: none !important; }
   body, .panes { display: block !important; height: auto; background: #fff; }
   .read { overflow: visible !important; padding: 0 !important; border: 0 !important; font-size: 11pt; container-type: normal !important; }
   .cut { max-height: none !important; mask-image: none !important; }

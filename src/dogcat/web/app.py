@@ -8,15 +8,23 @@ import traceback
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from flask import Flask, Response, abort, render_template, request
+from flask import Flask, Response, abort, make_response, render_template, request
 
-from dogcat.web.address import IDENTITY_APP, IDENTITY_PATH, is_trusted
+from dogcat.web.address import (
+    IDENTITY_APP,
+    IDENTITY_PATH,
+    REFUSED_HOST,
+    is_trusted,
+    may_edit,
+)
+from dogcat.web.edit import MAX_REQUEST_BYTES, add_edit
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
     from werkzeug.exceptions import InternalServerError
 
+    from dogcat.web.address import Network
     from dogcat.web.agents import Agents
     from dogcat.web.stores import Stores
 
@@ -35,6 +43,7 @@ def create_app(
     agents: Agents | None = None,
     folder: str = "",
     trusted_hosts: Sequence[str] | None = None,
+    editors: Sequence[Network] = (),
     reload: bool = False,
 ) -> Flask:
     """Return the app that shows the given stores.
@@ -44,20 +53,33 @@ def create_app(
         agents: The running agents to show, or None when that is turned off.
         folder: What another ``dcat web`` names when it finds this one on its port.
         trusted_hosts: The Host headers to answer, or None to answer all.
+        editors: The networks whose clients can change issues, besides this machine.
         reload: Development mode: templates are read again when they change, open
             pages show changed code, and errors show the traceback.
     """
     app = Flask(__name__, static_folder=None)  # see add_static_files
     app.config["TEMPLATES_AUTO_RELOAD"] = reload
-    app.context_processor(lambda: {"reload": reload})
+    app.config["MAX_CONTENT_LENGTH"] = MAX_REQUEST_BYTES
+    app.context_processor(
+        lambda: {
+            "reload": reload,
+            "can_edit": may_edit(request.remote_addr, editors),
+        }
+    )
     process = secrets.token_hex(4) if reload else ""
 
     @app.before_request
-    def check_request() -> None:
+    def check_request() -> Response | None:
         if not is_trusted(request.headers.get("Host", ""), trusted_hosts):
-            abort(400)
-        if request.method not in {"GET", "HEAD"}:
+            return Response(f"{REFUSED_HOST}\n", 400, mimetype="text/plain")
+        if request.method in {"GET", "HEAD"}:
+            return None
+        if request.endpoint != "edit":
             abort(405)
+        if not may_edit(request.remote_addr, editors):
+            error = f"{request.remote_addr} may not change issues. See --allow-edit."
+            return make_response({"error": error}, 403)
+        return None
 
     @app.after_request
     def add_headers(response: Response) -> Response:
@@ -96,6 +118,7 @@ def create_app(
 
     add_static_files(app, reload=reload)
     add_pages(app, stores, current_version, agents)
+    add_edit(app, stores)
     add_goto(app, stores, tabs_for(stores, agents))
     return app
 

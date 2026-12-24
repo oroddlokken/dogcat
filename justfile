@@ -56,7 +56,7 @@ lint-all:
 
 # find dead code with vulture
 vulture:
-    uv run vulture src tests scripts/compare_pages.py dcat.py benchmark.py tabcomp.py vulture_whitelist.py --ignore-decorators "@app.command,@app.callback,@*_app.command,@pytest.fixture,@on,@app.get,@app.before_request,@app.after_request,@app.errorhandler" --ignore-names "on_modified,on_moved,on_any_event,RELATED,reload,pytestmark"
+    uv run vulture src tests scripts/compare_pages.py dcat.py benchmark.py tabcomp.py vulture_whitelist.py --ignore-decorators "@app.command,@app.callback,@*_app.command,@pytest.fixture,@on,@app.get,@app.post,@app.before_request,@app.after_request,@app.errorhandler" --ignore-names "on_modified,on_moved,on_any_event,RELATED,reload,pytestmark"
 
 # For other repos: just web -C ~/git --depth 2
 # run the web UI from this checkout, and restart it when the code changes

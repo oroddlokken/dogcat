@@ -123,7 +123,7 @@ You can run `diff <(dcat prime) <(dcat prime --opinionated)` to see the differen
 | `dcat new` | Open the TUI editor to create a new issue |
 | `dcat edit [$id]` | Open the TUI editor to edit an issue |
 | **Web** | |
-| `dcat web` | Show the issues in a read-only web page, until Ctrl+C |
+| `dcat web` | Show and change the issues in a web page, until Ctrl+C |
 | `dcat web --depth 2` | Show every repo in this folder and up to 2 levels below it |
 | **Recap** | |
 | `dcat wrapped` | Show a recap of your last 12 months of issues, in this repo or in every repo up to 3 levels below this folder |
@@ -143,7 +143,7 @@ You can run `diff <(dcat prime) <(dcat prime --opinionated)` to see the differen
 
 ### Web page
 
-`dcat web` shows your issues in the browser: a board, lists, a graph of the dependencies in a repo, search and the open issue beside them. Changes appear while the page is open, and Cmd+K or Ctrl+K finds a page, a repo or an issue. It is read-only. Run it in a repo and open the address that it prints:
+`dcat web` shows your issues in the browser: a board, lists, a graph of the dependencies in a repo, search and the open issue beside them. Changes appear while the page is open, and Cmd+K or Ctrl+K finds a page, a repo or an issue. The title, status, priority and type of the open issue can be changed. Run it in a repo and open the address that it prints:
 
 ```bash
 dcat web
@@ -170,7 +170,7 @@ It runs until Ctrl+C. There are three ways to choose the repos:
 
 Choose another address with `--host` and `--port`, with `DCAT_WEB_HOST` and `DCAT_WEB_PORT`, or with `host` and `port` at the top of the file. A port in use is an error.
 
-There is no login. With the default address, only programs on your own machine can read the issues. With another `--host`, everybody who can connect to that address can read them. Unless `--host` is `0.0.0.0` or `::`, the server refuses requests for a host name other than `localhost` and the `--host` address, so add the name you use in the browser: `dcat web --host 192.0.2.10 --allow-host laptop.example`.
+There is no login. With the default address, only programs on your own machine can read the issues. With another `--host`, everybody who can connect to that address can read them, and only your own machine can change them. `--allow-edit 100.64.0.0/10` also lets the clients in that network change issues. The server answers requests for an IP address, `localhost` and the `--host` address, and refuses other host names. To open it by a machine name, add the name: `dcat web --host 192.0.2.10 --allow-host laptop.example`.
 
 See [docs/web-ui.md](docs/web-ui.md#using-it) for every option and every key in the file.
 

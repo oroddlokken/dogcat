@@ -7,6 +7,7 @@ other modules are broken, so it imports only the standard library.
 from __future__ import annotations
 
 import http.client
+import ipaddress
 import json
 import os
 import socket
@@ -17,6 +18,8 @@ from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
+Network = ipaddress.IPv4Network | ipaddress.IPv6Network
+
 DEFAULT_HOST = "127.0.0.1"
 DEFAULT_PORT = 48042
 HOST_VARIABLE = "DCAT_WEB_HOST"
@@ -24,9 +27,11 @@ PORT_VARIABLE = "DCAT_WEB_PORT"
 IDENTITY_PATH = "/identity"
 IDENTITY_APP = "dcat web"
 
-# Addresses for listening on every network interface, each with the address to use for
-# such a server from this machine.
-_EVERY_INTERFACE = {"0.0.0.0": "127.0.0.1", "::": "::1"}  # noqa: S104
+# The answer to a request that is_trusted refuses.
+REFUSED_HOST = (
+    "This host name is not allowed. Use the IP address, or start the server with "
+    "--allow-host and the name."
+)
 
 
 class AddressError(Exception):
@@ -60,17 +65,26 @@ def format_url(host: str, port: int) -> str:
     return f"http://{f'[{host}]' if ':' in host else host}:{port}"
 
 
-def trusted_hosts(host: str, allowed: Sequence[str] = ()) -> list[str] | None:
-    """Return the host names a request may have, or None when they are unknown.
+def _loopback(host: str) -> str | None:
+    """Return this machine's own address for a host that is every network interface.
+
+    None for other hosts. ``0`` and ``0.0`` are short for ``0.0.0.0``.
+    """
+    try:
+        return None if any(socket.inet_aton(host)) else "127.0.0.1"
+    except OSError:
+        pass
+    try:
+        return "::1" if ipaddress.ip_address(host).is_unspecified else None
+    except ValueError:
+        return None
+
+
+def trusted_hosts(host: str, allowed: Sequence[str] = ()) -> list[str]:
+    """Return the host names that a request may have, for :func:`is_trusted`.
 
     ``allowed`` has the names of ``--allow-host``.
-
-    There is no login, so without this check another website could read the issues
-    through DNS rebinding. A server on every interface can be reached by names that
-    are not known here, so nothing is checked there.
     """
-    if host in _EVERY_INTERFACE:
-        return None
     chosen = [_host_name(name) for name in (host, *allowed)]
     return list(
         dict.fromkeys(["localhost", "127.0.0.1", "[::1]", *filter(None, chosen)])
@@ -89,20 +103,50 @@ def _host_name(text: str) -> str:
 def is_trusted(header: str, hosts: Sequence[str] | None) -> bool:
     """Return whether a request with this Host header is answered.
 
+    There is no login, so without this check another website could read the issues
+    through DNS rebinding. Such a request has the domain name of the website, so every
+    IP address is answered. With None as ``hosts``, every request is.
+
     Flask's TRUSTED_HOSTS is not used, because it refuses ``[::1]`` with a port.
     """
     if hosts is None:
         return True
-    return _host_name(header) in hosts
+    name = _host_name(header)
+    return name in hosts or _is_ip_address(name)
+
+
+def _is_ip_address(name: str) -> bool:
+    bracketed = name.startswith("[") and name.endswith("]")
+    try:
+        address = ipaddress.ip_address(name[1:-1] if bracketed else name)
+    except ValueError:
+        return False
+    return bracketed == (address.version == 6)
+
+
+def may_edit(client: str | None, networks: Sequence[Network] = ()) -> bool:
+    """Return whether the client at this address can change issues.
+
+    There is no login. This machine can, and so can the addresses in ``networks``, those
+    of ``--allow-edit``. ``client`` is the address of the connection, never a header.
+    """
+    try:
+        address = ipaddress.ip_address((client or "").partition("%")[0])
+    except ValueError:
+        return False
+    # A server on :: has IPv4 clients with addresses such as ::ffff:10.0.0.5.
+    if isinstance(address, ipaddress.IPv6Address) and address.ipv4_mapped:
+        address = address.ipv4_mapped
+    return address.is_loopback or any(address in network for network in networks)
 
 
 def exposure_warning(host: str) -> str | None:
     """Return the warning for a host that listens on every interface."""
-    if host not in _EVERY_INTERFACE:
+    if _loopback(host) is None:
         return None
     return (
         f"With {host} the server listens on every network interface, "
-        "and there is no login."
+        "and there is no login. To open it by a machine name, add --allow-host."
     )
 
 
@@ -119,7 +163,7 @@ def bind(host: str, port: int) -> socket.socket:
     Raises:
         AddressError: When the port is in use or the address cannot be used.
     """
-    reachable = _EVERY_INTERFACE.get(host, host)
+    reachable = _loopback(host) or host
     # On macOS a bind to 127.0.0.1 succeeds while another program listens on 0.0.0.0
     # with the same port, so ask first whether something answers.
     if port and _answers(reachable, port):

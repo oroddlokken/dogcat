@@ -138,6 +138,25 @@ def test_nothing_to_show(tmp_path: Path, args: list[str], message: str) -> None:
     assert message in result.stderr
 
 
+@pytest.mark.parametrize("reloading", [True, False])
+def test_allow_edit_is_checked_at_startup(base: Path, reloading: bool) -> None:
+    """The parent process of ``just web`` passes every network on to the child."""
+    plain = [sys.executable, "-m", "dogcat", "web", "--port", "0"]
+    command = [*(_RELOADER if reloading else plain), "--allow-edit", "10.0.0.0/8"]
+    with _running(command, base / "api") as (address, _):
+        assert _get(address, "localhost") == 200
+    result = subprocess.run(
+        [*command, "--allow-edit", "laptop"],
+        cwd=base / "api",
+        capture_output=True,
+        text=True,
+        timeout=20,
+        check=False,
+    )
+    assert result.returncode == 1
+    assert "Not a network for --allow-edit: laptop" in result.stderr
+
+
 def test_unique_names() -> None:
     folders = [Path("/x/git/api"), Path("/x/work/api"), Path("/x/git/web")]
     assert unique_names(folders) == ["git/api", "work/api", "web"]

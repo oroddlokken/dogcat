@@ -1,0 +1,11 @@
+{# The menus that change an issue. A script in edit.js sends the choice. -#}
+{% macro menu(issue, field, name) %}
+{% set saved = saved_value(issue, field) %}
+<details class="ed-{{ field }} view ed"><summary><span class="vh">{{ name }}: </span>{{ caller(saved) }}<svg width="10" height="10" viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 4.2 6 7.8l3.5-3.6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></summary><form>
+{% for x in edit_options(issue, field) %}
+<div class="ch"><button type="button" class="pick-ed" name="{{ field }}" value="{{ x.value }}" aria-pressed="{{ 'true' if x.value == saved else 'false' }}">{{ x.text }}{% if x.small %} <small>{{ x.small }}</small>{% endif %}</button>
+{%- if x.value == "closed" and x.value != saved %}<button type="button" class="ask" aria-expanded="false">add reason</button>{% endif %}</div>
+{% if x.value == "closed" and x.value != saved %}<div class="reason"><input type="text" name="reason" aria-label="Close reason" placeholder="Close reason" autocomplete="off"><button type="submit">Close</button></div>{% endif %}
+{% endfor %}
+</form></details>
+{% endmacro -%}

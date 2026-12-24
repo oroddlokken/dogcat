@@ -174,11 +174,33 @@ class TestAddress:
         with pytest.raises(AddressError, match=value):
             resolve_address(None, None)
 
-    @pytest.mark.parametrize("host", ["0.0.0.0", "::"])  # noqa: S104
-    def test_every_interface_warns_and_cannot_check_names(self, host: str) -> None:
-        """The names in use are unknown there."""
-        assert "no login" in (exposure_warning(host) or "")
-        assert is_trusted("laptop.example:48042", trusted_hosts(host))
+    @pytest.mark.parametrize(
+        "host",
+        ["0.0.0.0", "0", "0.0", "::", "0:0:0:0:0:0:0:0"],  # noqa: S104
+    )
+    def test_every_interface_warns_and_checks_names(self, host: str) -> None:
+        """A page that uses DNS rebinding has a domain name, never an IP address."""
+        warning = exposure_warning(host) or ""
+        assert "no login" in warning
+        assert "--allow-host" in warning
+        hosts = trusted_hosts(host, ["laptop.example"])
+        for name in (
+            "10.0.0.5",
+            "10.0.0.5:48042",
+            "[fd7a::1]",
+            "[fd7a::1]:48042",
+            "localhost:48042",
+            "laptop.example",
+            "laptop.example:48042",
+        ):
+            assert is_trusted(name, hosts), name
+        for name in ("evil.example", "evil.example:48042", "", "10.0.0.5.evil.example"):
+            assert not is_trusted(name, hosts), name
+
+    @pytest.mark.parametrize("host", ["127.0.0.1", "10.0.0.5", "::1", "localhost"])
+    def test_one_interface_has_no_warning(self, host: str) -> None:
+        """Only the chosen address is listened on."""
+        assert exposure_warning(host) is None
 
     def test_trusted_names(self) -> None:
         """Local names and the chosen host, with any port."""
@@ -197,6 +219,7 @@ class TestApp:
         for path in ("/", "/version", "/identity"):
             answer = client.get(path, headers={"Host": "evil.example"})
             assert answer.status_code == 400
+            assert b"--allow-host" in answer.data
 
     @pytest.mark.parametrize("method", ["POST", "PUT", "DELETE", "PATCH", "OPTIONS"])
     def test_only_get_and_head(self, client: FlaskClient, method: str) -> None:

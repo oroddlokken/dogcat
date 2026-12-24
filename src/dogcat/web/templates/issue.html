@@ -1,5 +1,6 @@
 {# The open issue. "view" is an IssueView. -#}
 {% import "agents_parts.html" as running with context -%}
+{% import "edit_parts.html" as edit -%}
 {% macro linked(x) %}
 {% if x.issue %}<a class="lnk s-{{ x.state }}" href="{{ url_for('issue', name=view.repo.name, id=x.full_id) }}"><span><span class="iid">{{ x.full_id }}</span> {{ x.issue.title }}</span>{% if x.state != "ready" %}<span class="w s-{{ x.state }}">{{ x.state | words }}</span>{% endif %}</a>
 {% else %}<p>{{ x.full_id }}</p>
@@ -12,15 +13,29 @@
 </ol></details>
 {% endmacro -%}
 {% set issue = view.issue -%}
+{# A write would drop the damaged lines of a file. -#}
+{% set editable = can_edit and view.state != "deleted" and not view.repo.damaged -%}
 {% set closed = view.closed_subtasks | length -%}
 <a class="back" href="{{ url_for('repo', name=view.repo.name) }}">Back</a>
 <p class="sub">{% if not issue.full_id.startswith(view.repo.name ~ "-") %}<a href="{{ url_for('repo', name=view.repo.name) }}">{{ view.repo.name }}</a>, {% endif %}<button type="button" class="id" title="Copy the ID">{{ issue.full_id }}</button></p>
 <div class="bar"><a class="back" href="{{ url_for('repo', name=view.repo.name) }}">Back</a><span aria-hidden="true">{{ issue.title }}</span></div>
 <h1{% if issue.title | length > 90 %} class="lengthy"{% endif %}>{{ issue.title }}</h1>
-<p class="state"><span class="w s-{{ view.state }}">{{ view.state_text }}</span><span{% if issue.priority <= 1 %} class="p01"{% endif %}>P{{ issue.priority }}</span><span>{{ issue.issue_type.value }}</span>
+{% if editable %}{# A click on the title opens the form, and so does the button, for the keyboard. -#}
+<button type="button" class="vh retitle">Edit the title</button>
+<form class="title-ed"><textarea rows="1" aria-label="Title" autocomplete="off">{{ issue.title }}</textarea><p><button type="submit">Save</button><button type="button" class="undo">Cancel</button></p></form>
+{% endif -%}
+{# A <p> cannot contain <details>. -#}
+<{{ "div" if editable else "p" }} class="state">
+{%- if editable %}
+{% call(saved) edit.menu(issue, "status", "Status") %}<span class="w">{{ saved | words }}</span>{% endcall %}
+{% if view.state not in (issue.status.value, "ready") %}<span class="w s-{{ view.state }}">{{ view.state_text }}</span>{% endif %}
+{% call(saved) edit.menu(issue, "priority", "Priority") %}<span class="w{% if issue.priority <= 1 %} p01{% endif %}">P{{ saved }}</span>{% endcall %}
+{% call(saved) edit.menu(issue, "type", "Type") %}<span class="w">{{ saved }}</span>{% endcall %}
+{% else %}<span class="w s-{{ view.state }}">{{ view.state_text }}</span><span{% if issue.priority <= 1 %} class="p01"{% endif %}>P{{ issue.priority }}</span><span>{{ issue.issue_type.value }}</span>
+{%- endif %}
 {%- if view.manual %}<span>manual</span>{% endif %}
 {%- if issue.labels %}<span class="lab">{{ issue.labels | join(", ") }}</span>{% endif -%}
-<span class="lab">{% for name, when in view.dates %}{{ name }} {{ when | ago }}{% if not loop.last %}, {% endif %}{% endfor %}</span></p>
+<span class="lab">{% for name, when in view.dates %}{{ name }} {{ when | ago }}{% if not loop.last %}, {% endif %}{% endfor %}</span></{{ "div" if editable else "p" }}>
 {% for key, agent in agents_by_issue.get((view.repo.name, issue.full_id), ()) %}<p class="by-agent"><b>{{ agent.name }}</b><span>{{ running.doing(key, agent) }}</span></p>
 {% endfor %}
 {% include "connected.html" %}

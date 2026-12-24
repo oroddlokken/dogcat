@@ -1,1 +1,1 @@
-"""The read-only web UI, started with ``dcat web``."""
+"""The web UI, started with ``dcat web``."""

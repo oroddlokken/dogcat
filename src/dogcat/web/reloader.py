@@ -30,6 +30,7 @@ from pathlib import Path
 from typing import IO, TYPE_CHECKING, Any
 
 from dogcat.web.address import (
+    REFUSED_HOST,
     AddressError,
     bind,
     exposure_warning,
@@ -118,7 +119,7 @@ class _ErrorServer:
         class Handler(BaseHTTPRequestHandler):
             def do_GET(self) -> None:
                 if not is_trusted(self.headers.get("Host", ""), hosts):
-                    self.send_error(400)
+                    self.send_error(400, explain=REFUSED_HOST)
                     return
                 is_version = self.path.partition("?")[0] == "/version"
                 body = version.encode() if is_version else page
@@ -296,6 +297,7 @@ def reload(
     allowed: Sequence[str] = (),
     exclude: Sequence[str] = (),
     agents: str | None = None,
+    editors: Sequence[str] = (),
 ) -> int:
     """Run ``dcat web`` with these options in a child that restarts on changes."""
     try:
@@ -317,6 +319,8 @@ def reload(
     command += [f"--agents={agents}"] if agents is not None else []
     for name in allowed:
         command += ["--allow-host", name]
+    for network in editors:
+        command += ["--allow-edit", network]
     with sock:
         return run_parent(
             command,
@@ -351,6 +355,7 @@ def main() -> None:
     parser.add_argument("--depth", type=int)
     parser.add_argument("--exclude", action="append", default=[])
     parser.add_argument("--allow-host", action="append", default=[])
+    parser.add_argument("--allow-edit", action="append", default=[])
     parser.add_argument("--agents")
     parser.add_argument("--reload", action="store_true", help=argparse.SUPPRESS)
     # The parent and the child both run in this folder, so the child does not get it.
@@ -374,6 +379,7 @@ def main() -> None:
             chosen.allow_host,
             chosen.exclude,
             chosen.agents,
+            chosen.allow_edit,
         )
     )
 

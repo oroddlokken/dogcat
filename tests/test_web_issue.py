@@ -37,8 +37,9 @@ class _Shop:
         }
         self.store.create(Issue(id=name, **values))
 
-    def page(self, name: str, order: str = "") -> str:
+    def page(self, name: str, order: str = "", client_at: str = "127.0.0.1") -> str:
         client = create_app(Stores([("shop", self.folder)])).test_client()
+        client.environ_base["REMOTE_ADDR"] = client_at
         if order:
             client.set_cookie("dcat_order", order)
         answer = client.get("/i/shop", query_string={"id": f"shop-{name}"})
@@ -78,7 +79,8 @@ class TestTop:
             created_at=NOW - timedelta(days=130),
             updated_at=NOW - timedelta(days=65),
         )
-        html = shop.page("aaa1")
+        # This client may not edit, so the line has no menus.
+        html = shop.page("aaa1", client_at="192.0.2.1")
         facts = _plain(html.split('<p class="state">')[1].split("</p>")[0])
         assert facts == (
             "ready P1 bug manual till, paint created 4mo ago , updated 2mo ago"

@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING
 from waitress.server import create_server
 
 from dogcat.web.damage import stop_line_warnings
+from dogcat.web.edit import MAX_REQUEST_BYTES
 
 if TYPE_CHECKING:
     import socket
@@ -39,7 +40,9 @@ def serve(
         stores.load_in_background()
     if agents:
         agents.poll_in_background()
-    server = create_server(app, sockets=[sock], threads=8)  # pyright: ignore[reportUnknownMemberType, reportUnknownVariableType]
+    server = create_server(  # pyright: ignore[reportUnknownMemberType, reportUnknownVariableType]
+        app, sockets=[sock], threads=8, max_request_body_size=MAX_REQUEST_BYTES
+    )
     try:
         server.run()  # pyright: ignore[reportUnknownMemberType]
     except KeyboardInterrupt:

@@ -4,6 +4,7 @@
 
 ### Added
 
+- **`dcat web` can change the title, status, priority and type of an issue.** A click on the title opens a text field, and each value below the title opens a menu. "closed" closes the issue at once, and "add reason" beside it opens a field for the close reason. Only your own machine can change issues, unless `--allow-edit CIDR`, or `allow_edit` in dogcatweb.toml, has the network of the client (closes dogcat-3w8z, dogcat-5y4u, dogcat-34ih).
 - **`dcat web` has an icon for the Home Screen of an iPhone.** Choose Add to Home Screen in Safari, and it opens like an app, without the bars of Safari (closes dogcat-3p6c).
 - **Cmd+K in `dcat web` finds the board and graph of a repo.** Type the repo's name and "board" or "graph". On a page of the repo, "board" or "graph" is enough. Pages and repos with a word that starts with the text are now first (closes dogcat-1hy2).
 - **`dcat wrapped` shows a recap of your last 12 months of issues.** It covers every repo up to three levels below the current folder, or the current repo, archived issues included. `--everyone` and `--by` choose whose issues count, `--year`, `--from` and `--to` choose the days, and `--hide-repos` leaves out repo names for screenshots. List your other git emails and usernames in the new global config key `my_identities` (closes dogcat-21j2).
@@ -15,6 +16,7 @@
 
 ### Changed
 
+- **`dcat web --host 0.0.0.0` refuses host names that were not added.** Opening it by IP address or `localhost` works as before. To open it by a machine name, add `--allow-host NAME`; the refusal says so. Any name was answered there, so another website could read the issues through DNS rebinding. The same applies to `::`, and `--host 0` now prints the same warning as `0.0.0.0`. With any other `--host`, every IP address is now answered too (closes dogcat-50kf).
 - **Pages of `dcat web` load faster, most of all over a network.** The browser keeps the CSS, scripts and font until dcat is upgraded, so the next page needs 1 request instead of about 15 (closes dogcat-1lkp).
 - **On a phone, Back stays at the top of an open issue in `dcat web`.** It used to scroll away with the text, and only the title stayed (closes dogcat-2qma).
 - **Every control in `dcat web` changes under the pointer and when it is pressed.** A row or card gets a bar at the left, a button is filled and text is underlined, in light and dark. Many controls did not react, and a row in dark mode hardly did (closes dogcat-1v6n).
