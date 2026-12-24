@@ -1,4 +1,19 @@
 {
-  "marked_at": "2026-12-22T11:59:04+00:00",
-  "sha": "8d794ac258260e2bd4f1a6040172fd6eff3fc3ce"
+  "baselines": {
+    "comment-cop": {
+      "baseline_run": false,
+      "marked_at": "2026-12-24T13:37:45+00:00",
+      "sha": "38a613cefe977afe84b709b09f91067db8869aa4"
+    },
+    "prose-baseline": {
+      "baseline_run": true,
+      "marked_at": "2026-12-24T13:37:45+00:00",
+      "sha": "38a613cefe977afe84b709b09f91067db8869aa4"
+    },
+    "string-cop": {
+      "baseline_run": false,
+      "marked_at": "2026-12-24T13:37:45+00:00",
+      "sha": "38a613cefe977afe84b709b09f91067db8869aa4"
+    }
+  }
 }
