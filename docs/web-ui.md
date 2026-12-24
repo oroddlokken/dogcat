@@ -217,7 +217,7 @@ email = "me@work.example"
 - Switching between Board, Issues and Graph, or a repo's List, Board and Graph, keeps the filter field's text and the chosen type, priority or label.
 - A repo's List, Board and Graph also keep the open issue. The tabs at the top do not, since the issue may not be in the list there.
 - Display is in the top bar. On a phone it is on the Repos tab and beside the filter.
-- Keyboard: Cmd+K or Ctrl+K opens one field for pages, repos and issues. j, k, / and d stay. While a row is selected, Space, Shift+Space, PageDown and PageUp scroll the issue. Esc leaves a text field before it closes anything.
+- Keyboard: Cmd+K or Ctrl+K opens one field for pages, repos and issues. Enter waits for the matches of the text in the field. j, k, / and d stay. While a row is selected, Space, Shift+Space, PageDown and PageUp scroll the issue. Esc leaves a text field before it closes anything.
 - Linked issues (parent, subtasks, blockers, related, duplicates) have the ID before the title, and the state.
 - The line below the title has "created 4mo ago, updated 2mo ago", or only one of them when both are the same day.
 - History has the old and the new value ("priority P1 → P2", "labels + ux"). Long texts are only named: "changed description".

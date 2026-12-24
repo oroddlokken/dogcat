@@ -34,6 +34,10 @@ function openField() {
   let matches = [];
   let at = 0;
   let question = 0; // the answer to an older question is ignored
+  let asking = false;
+  /** @type {string | null} */
+  let answered = null; // the text that the matches are for
+  let entered = false; // Enter was pressed before the answer for the text
 
   /** @param {number} index */
   const pick = (index) => {
@@ -46,18 +50,31 @@ function openField() {
     list.children[at].scrollIntoView({ block: "nearest" });
     field.setAttribute("aria-activedescendant", list.children[at].id);
   };
+  /** @param {number} index */
+  const go = (index) => {
+    if (matches[index]) location.href = matches[index].url;
+  };
   const fill = async () => {
     const mine = ++question;
+    const text = field.value;
+    asking = true;
+    entered = false;
+    /** @type {Match[] | null} */
+    let found = null;
     try {
-      const answer = await fetch(`/go?q=${encodeURIComponent(field.value)}`);
-      if (!answer.ok) return;
-      /** @type {Match[]} */
-      const found = await answer.json();
-      if (mine !== question) return;
-      matches = found;
+      const answer = await fetch(`/go?q=${encodeURIComponent(text)}`);
+      if (answer.ok) found = await answer.json();
     } catch {
-      return; // the server does not answer; the matches of the last question stay
+      // The server does not answer.
     }
+    if (mine !== question || !dialog.open) return;
+    asking = false;
+    if (!found) {
+      entered = false;
+      return; // the matches of the last question stay
+    }
+    matches = found;
+    answered = text;
     const rows = matches.map((match, n) =>
       make(
         "li",
@@ -69,10 +86,16 @@ function openField() {
     const none = make("li", { class: "nil", role: "option", "aria-disabled": "true" }, "No match");
     list.replaceChildren(...(rows.length ? rows : [none]));
     pick(0);
+    if (entered) go(0);
+    entered = false;
   };
-  /** @param {number} index */
-  const go = (index) => {
-    if (matches[index]) location.href = matches[index].url;
+  const enter = () => {
+    if (answered === field.value) {
+      go(at);
+      return;
+    }
+    if (!asking) void fill(); // the last request failed
+    entered = true;
   };
 
   dialog.addEventListener("click", ({ target }) => {
@@ -86,7 +109,7 @@ function openField() {
     if (event.isComposing) return;
     if (event.key === "ArrowDown") pick(at + 1);
     else if (event.key === "ArrowUp") pick(at - 1);
-    else if (event.key === "Enter") go(at);
+    else if (event.key === "Enter") enter();
     else return;
     event.preventDefault();
   });

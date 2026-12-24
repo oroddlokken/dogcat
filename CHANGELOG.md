@@ -20,6 +20,7 @@
 
 ### Fixed
 
+- **Cmd+K and a quick Enter in `dcat web` open the right match.** Enter before the matches had arrived opened one for the text before, often the Board (closes dogcat-4ut8).
 - **j and k on a filtered graph in `dcat web` skip the dimmed cards** (closes dogcat-1b7w).
 - **Scrolling in `dcat web` is not cut short when an issue changes.** Smooth scrolling with the keyboard or mouse stopped at every update (closes dogcat-2ydu).
 - **A choice in `dcat web` stays when an issue changes at the same moment.** "Show closed" or the order of the comments could go back to what it was (closes dogcat-4rry).
