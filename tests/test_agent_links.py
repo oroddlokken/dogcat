@@ -144,11 +144,17 @@ class TestRecording:
         assert result.exit_code == 1
         assert not (store / AGENT_LINKS_FILENAME).exists()
 
-    def test_another_branch_saves_nothing(self, store: Path) -> None:
+    def test_another_branch_saves_nothing(
+        self, store: Path, git_repo: GitRepo, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
         """With --branch the store of this checkout is unchanged."""
+        # dcat makes a commit too, and git_repo gives an identity only to its own.
+        for key in ("AUTHOR", "COMMITTER"):
+            monkeypatch.setenv(f"GIT_{key}_NAME", "Test")
+            monkeypatch.setenv(f"GIT_{key}_EMAIL", "test@example.com")
         issue = create()
-        for args in (["add", "."], ["commit", "-qm", "x"], ["branch", "other"]):
-            subprocess.run(["git", *args], cwd=store.parent, check=True)
+        git_repo.commit_all("x")
+        git_repo.git("branch", "other")
         dcat("update", issue, "--status", "in_progress", "--branch", "other")
         assert not (store / AGENT_LINKS_FILENAME).exists()
 
