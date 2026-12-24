@@ -103,7 +103,7 @@ class TestFrame:
     """What every page has."""
 
     def test_theme_cookie(self, open_client: Callable[..., FlaskClient]) -> None:
-        """The server uses the theme, and ignores a value it does not know."""
+        """The server uses the theme, and ignores a value that is not a theme."""
         client = open_client("shop")
         client.set_cookie("dcat_theme", "dark")
         assert 'data-theme="dark"' in _html(client, "/")

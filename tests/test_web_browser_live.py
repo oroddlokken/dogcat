@@ -315,7 +315,7 @@ def test_a_server_that_stops_and_starts(web_browser: Browser, tmp_path: Path) ->
         process.kill()
         process.communicate()
         lost = page.get_by_role("status")
-        expect(lost).to_have_text("dcat web is not running")
+        expect(lost).to_have_text("dcat web does not answer")
         _Farm(store, "").add("hens", "Feed the hens")
         process, _ = _serve(store, port)
         expect(_row(page, "Feed the hens")).to_have_count(1)

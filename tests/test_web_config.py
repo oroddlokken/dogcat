@@ -279,7 +279,7 @@ path = "missing"
         [
             ("[[folder]", "not valid TOML"),
             ("", "No dogcat repos"),
-            ('[[folder]]\nname = "x"', "no path"),
+            ('[[folder]]\nname = "x"', "path of a .* is missing"),
             ('port = "many"', "port"),
             ("port = true", "port"),
             ("host = 1", "host"),
@@ -304,7 +304,7 @@ path = "missing"
     def test_global_file_only_outside_a_repo(
         self, base: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        """A repo without a file is shown alone, and --depth reads no file."""
+        """A repo without a file is shown alone, and with --depth no file is read."""
         path = tmp_path / "xdg-config" / "dogcat" / "dogcatweb.toml"
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(f'port = 5000\n[[folder]]\npath = "{base}"')
@@ -372,7 +372,7 @@ path = "missing"
 
 
 class TestIdentity:
-    """Who counts as the user in each repo (dogcat-116a)."""
+    """Who counts as the user in each repo."""
 
     @pytest.fixture
     def repos(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
@@ -467,7 +467,7 @@ class TestIdentity:
     def test_store_in_another_repo(
         self, repos: Path, monkeypatch: pytest.MonkeyPatch, depth: int | None
     ) -> None:
-        """The repo with the .dogcatrc decides, not the one with the store."""
+        """The email is from the repo with the .dogcatrc, not the one with the store."""
         self._git_repo(repos / "field", "horse@farm.example")
         (repos / "field" / ".dogcatrc").write_text("../shop/.dogcats")
         monkeypatch.chdir(repos / "field")

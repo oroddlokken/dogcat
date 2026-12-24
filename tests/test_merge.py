@@ -7,7 +7,7 @@ paths and conflict scenarios to guide future merge driver work.
 Key finding: git's default merge strategy treats two branches both
 appending to the end of a file as a conflict, even when the appended
 lines are entirely different. This is because git treats both branches as modifying the
-same "end of file" region. A custom merge driver (dogcat-3mx4) is needed to auto-resolve
+same "end of file" region. A custom merge driver is needed to auto-resolve
 these JSONL-specific cases.
 """
 
@@ -435,8 +435,7 @@ class TestMergeBranches:
     ) -> None:
         """Updates from separate processes add up until the file is compacted.
 
-        Each CLI command counted only its own appends, so none of them ever
-        reached the limit (dogcat-49nq).
+        A count of only the command's own appends would never reach the limit.
         """
         repo = git_repo
         s = repo.storage()

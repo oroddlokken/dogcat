@@ -27,7 +27,7 @@ def _reserve_archive_path(archive_dir: Path, stem: str) -> Path:
     second get the same name. The writers below replace the destination rather than
     appending to it, so the second run would drop the first run's records from the
     archive after they had already been removed from ``issues.jsonl`` —
-    unrecoverable (dogcat-4vfu).
+    unrecoverable.
 
     The candidate is created with ``O_EXCL`` so two concurrent processes cannot
     both claim one name; the advisory lock does not cover this choice. That

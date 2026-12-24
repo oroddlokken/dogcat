@@ -9,7 +9,7 @@ set -euo pipefail
 # The entry check matters as much as the size one. hatchling reads the root .gitignore
 # alone, so a directory a tool gitignores from inside itself is not listed by git and is
 # still included in the tarball — .hypothesis/ was included in 21 releases that way, and
-# .pytest_cache/ ignores itself in the same way (dogcat-sin0).
+# .pytest_cache/ ignores itself in the same way.
 
 MAX_BYTES=$((1024 * 1024))
 

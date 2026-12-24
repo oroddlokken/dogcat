@@ -11,7 +11,7 @@ from __future__ import annotations
 # rewrites the whole file more often, and each rewrite is a whole-file git diff; a
 # higher ratio leaves a larger file and slower loads. The compacted size includes
 # events: replaying the lines of dcat's own store gave 2 rewrites this way, and 5
-# rewrites and a larger file when events were left out (dogcat-49nq).
+# rewrites and a larger file when events were left out.
 COMPACTION_RATIO = 0.5
 # Superseded bytes below which a file is never compacted. Without it, a store with
 # a few issues would be rewritten after almost every update.
@@ -40,8 +40,9 @@ class RecordSizes:
     """Count the bytes of a JSONL file, and how many of them are superseded.
 
     The counts come from the records themselves, so a new process that loads the file
-    gets the same answer as the process that appended them. Counting only one's own
-    appends meant that CLI commands, one process each, never compacted (dogcat-49nq).
+    gets the same answer as the process that appended them. A count of only its
+    own appends would never make a CLI command compact, because each one is a new
+    process.
     """
 
     __slots__ = ("_current", "superseded", "total")

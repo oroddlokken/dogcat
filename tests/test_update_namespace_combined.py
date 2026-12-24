@@ -1,8 +1,7 @@
-"""``dcat update --namespace`` together with other options (dogcat-5m17).
+"""``dcat update --namespace`` together with other options.
 
-The command runs in one batch, so the field change was in memory only when the
-namespace change reloaded the file, and the batch then wrote the issue back under its
-old ID.
+The command runs in one batch, so the field change is only in memory when the namespace
+changes. A reload of the file at that point would lose it.
 """
 
 from __future__ import annotations

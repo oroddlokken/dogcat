@@ -41,7 +41,7 @@ _RETRY_DELAY_MS = 50  # milliseconds between retries
 # Recent-event window kept by StreamWatcher. `dcat stream` runs for days in an
 # agent-heavy setup and every event contains a full per-field changes dict, so an
 # unbounded list retains the whole session's payloads for a reader that does not exist —
-# the streaming path prints each event as it arrives (dogcat-44ry).
+# the streaming path prints each event as it arrives.
 _RECENT_EVENTS_MAXLEN = 100
 
 
@@ -59,11 +59,10 @@ def _order_changed(
 ) -> dict[str, Any]:
     """Re-key `changed_records` into the order a whole-state diff would emit.
 
-    Before dogcat-3h90 the diff ran over `dict(current_state)` merged with
-    the appended records, so events came out in the state's first-insertion
-    order, with records new in this batch last. Consumers read `dcat stream` as a feed,
-    so that order is part of the output contract even though the payloads contain the
-    same fields either way.
+    A diff of `dict(current_state)` merged with the appended records gives events in
+    the state's first-insertion order, with records new in this batch
+    last. Consumers read `dcat stream` as a feed, so that order is part of the output
+    contract even though the payloads contain the same fields either way.
 
     `rank` contains each known id's position in that first-insertion order, which keeps
     this O(changed log changed) — reading the order back off `state` would make every
@@ -289,8 +288,7 @@ class StreamEmitter(FileSystemEventHandler):
 
         # Try incremental parse of only the new bytes. `changed_records` contains just
         # the issues the appended lines rewrote, so the diff below costs one
-        # comparison per changed record instead of one per record in the store
-        # (dogcat-3h90).
+        # comparison per changed record instead of one per record in the store.
         changed_records: dict[str, Any] = {}
         last_error = None
 

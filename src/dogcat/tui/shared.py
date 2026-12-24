@@ -130,7 +130,7 @@ class MountSafeSelect(Select[Any]):
     `SelectCurrent.update`, which queries `#label`. Textual guards the
     `SelectCurrent` lookup one level up but not that query or the
     `SelectOverlay` lookup beside it, so a panel swap that removes the
-    subtree mid-mount raises NoMatches into the app (dogcat-5obm).
+    subtree mid-mount raises NoMatches into the app.
     """
 
     def _watch_value(self, value: Any) -> None:
@@ -154,8 +154,7 @@ def field_text(value: object) -> str:
 
     A record written by a newer dcat can have a status or type this reader does not
     model. Depending on the loader that arrives as the ``UNKNOWN`` sentinel or as the
-    raw string, and the TUI shows either instead of crashing on ``.value``
-    (dogcat-6912).
+    raw string, and the TUI shows either instead of crashing on ``.value``.
     """
     if isinstance(value, Enum):
         return str(value.value)
@@ -166,7 +165,7 @@ def priority_sort_key(priority: object) -> tuple[int, int, str]:
     """Sort key that orders int priorities first and never compares types.
 
     ``sorted`` raises ``TypeError`` comparing an int with a str, so a single
-    record with a non-int priority used to crash startup (dogcat-6912).
+    record with a non-int priority used to crash startup.
     """
     if isinstance(priority, int) and not isinstance(priority, bool):
         return (0, priority, "")
@@ -182,7 +181,7 @@ def select_options_with_current(
     ``Select`` raises when its value is not among its options, so an unknown
     status/type or an out-of-range priority crashed the detail panel. The raw value is
     appended as an extra, clearly marked option instead; saving without touching the
-    field leaves it untouched because the diff finds no change (dogcat-6912).
+    field leaves it untouched because the diff finds no change.
     """
     value: Any = current.value if isinstance(current, Enum) else current
     known = [opt_value for _label, opt_value in options]
@@ -211,7 +210,7 @@ def storage_write_lock(storage: object) -> threading.RLock:
     Saves, deletes and reloads run on separate Textual workers. Each one
     mutates or replaces the store's in-memory state, so running two at once
     can interleave a reload with a write. Every TUI storage worker takes
-    this lock around its storage calls (dogcat-28kk).
+    this lock around its storage calls.
     """
     with _STORAGE_LOCKS_GUARD:
         try:

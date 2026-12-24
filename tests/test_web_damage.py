@@ -105,7 +105,7 @@ class TestLines:
         ],
     )
     def test_ranges(self, numbers: list[int], text: str) -> None:
-        """Following lines are one part, and more than eight parts are cut."""
+        """Consecutive lines are one range, and the text has at most eight ranges."""
         assert ranges(numbers) == text
 
 

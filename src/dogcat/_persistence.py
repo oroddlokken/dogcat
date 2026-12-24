@@ -64,10 +64,10 @@ def compact_snapshot(
             (``JSONLStorage._preserved``). Written last, sorted by canonical
             serialization so a rewrite is stable, and emitted with their own
             key order so a record round-trips byte-for-byte. Omitting them
-            here deletes them on the next compaction, which is the storage
-            half of dogcat-68ij. Not read from ``source``: the caller has
-            already resolved them, and a rewrite driven by in-memory state
-            must not resurrect a record another process removed.
+            here deletes them on the next compaction. Not read from
+            ``source``: the caller has already resolved them, and a rewrite
+            driven by in-memory state must not resurrect a record another
+            process removed.
         prune_event_ids: If set, drop event records whose ``issue_id`` is in
             this set (used by ``prune_tombstones``). Removal events are kept, and
             ``rename_event_ids`` does not apply to them either.

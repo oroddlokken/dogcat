@@ -174,7 +174,7 @@ def classify_archived_line(
     through to the issue branch, so one that happened to have a ``namespace``/``id``
     matching an archived issue was moved into the archive file as if it were that
     issue's record — a record type we cannot interpret is a record type we cannot
-    confirm is finished with (dogcat-68ij).
+    confirm is finished with.
     """
     try:
         data = orjson.loads(stripped)

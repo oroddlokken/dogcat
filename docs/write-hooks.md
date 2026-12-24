@@ -64,12 +64,9 @@ Git, manual edits, compaction, merge, archive, `backfill-history`, or repair.
 Keep hooks fast and side-effect free; approval does not guarantee the
 subsequent write succeeds.
 
-Namespace changes (`dcat update --namespace`, and `dcat rename-namespace`)
-run the hook while holding the store's advisory lock,
-because the whole file is rewritten under it. Other `dcat` processes wait at
-most 30 seconds for that lock (`DCAT_LOCK_TIMEOUT_SECS`), the same as the hook
-timeout, so a slow hook there makes them give up. Every other write runs the hook before taking the
-lock.
+dcat runs the hook while holding the store's advisory lock. Other `dcat`
+processes wait at most 30 seconds for that lock (`DCAT_LOCK_TIMEOUT_SECS`), the
+same as the hook timeout, so a slow hook makes them give up.
 
 The global config is read strictly whenever dcat writes, hook or not. If
 `~/.config/dogcat/config.toml` cannot be parsed, every write fails with an

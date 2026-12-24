@@ -18,10 +18,8 @@ _TRUTHY_VALUES = frozenset({"1", "true", "yes"})
 class FeatureFlag(str, Enum):
     """Registry of all feature flags — intentionally empty.
 
-    The emptiness is a decision, not an oversight: dogcat-15vs removed the
-    ``dcat guide`` copy that advertised flags and deliberately kept the enum
-    with no members. So :func:`feature_enabled` is currently unreachable and
-    ``dcat features`` always takes its empty branch.
+    The emptiness is a decision, not an oversight. :func:`feature_enabled` is
+    currently unreachable and ``dcat features`` always takes its empty branch.
 
     Add a member here to register a flag. Its value is the suffix in the env
     var name: ``DCAT_FEATURE_<VALUE>``.

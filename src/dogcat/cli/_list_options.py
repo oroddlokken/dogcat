@@ -138,7 +138,7 @@ TableOpt = Annotated[
 # -- Global ----------------------------------------------------------------
 # Declared here rather than retyped per command: the literals below were
 # repeated at 56 and 55 call sites, and both omitted the fact that made
-# them worth reading. (dogcat-1fr8)
+# them worth reading.
 DogcatsDirOpt = Annotated[
     str,
     typer.Option(
@@ -158,7 +158,7 @@ JsonOpt = Annotated[
     ),
 ]
 # Every --by site falls back to get_default_operator() when unset, but only
-# one of the nine hand-written help strings said so. (dogcat-29k0)
+# one of the nine hand-written help strings said so.
 ByOpt = Annotated[
     str | None,
     typer.Option(

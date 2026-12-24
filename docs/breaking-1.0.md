@@ -3,7 +3,7 @@
 Names that programs or other repositories read, and that say something wrong or unclear: `--json`
 keys, flags, subcommands, config keys, environment variables and stored fields. The last
 column has the decision for each entry, and where it differs from the proposed name, the decision applies.
-None has changed yet. Add an entry with an empty decision when a review finds another name.
+None of the renames has been made yet. Already done: the `--type` values in the High table are rejected for new records, and `dcat prime --inbox` does nothing. Add an entry with an empty decision when a review finds another name.
 
 The work is in the issues under epic dogcat-2m1p.
 

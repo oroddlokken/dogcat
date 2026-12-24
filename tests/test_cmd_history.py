@@ -139,7 +139,7 @@ class TestHistory:
 
 
 class TestHistoryStorageLoad:
-    """Tests for when ``history`` loads the issue store (dogcat-kvq3)."""
+    """Tests for when ``history`` loads the issue store."""
 
     def test_titled_events_never_load_the_store(
         self,

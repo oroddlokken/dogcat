@@ -496,7 +496,7 @@ class TestDependencyInputs:
 
     @pytest.mark.asyncio
     async def test_deps_inputs_become_editable_after_edit(self) -> None:
-        """Depends-on / blocks inputs become editable on enter_edit (dogcat-3nrb).
+        """Depends-on / blocks inputs become editable on enter_edit.
 
         The displayed value also switches from "blocked by: a, b" prefix-style
         to bare "a, b" so the user can type IDs directly.
@@ -544,8 +544,7 @@ class TestDependencyInputs:
         """Composing straight into edit mode renders bare ids, not the summaries.
 
         `dcat edit` builds the panel with view_mode=False, so ``enter_edit`` is never
-        called; prefixed text left in the fields parsed as ids and aborted every save
-        (dogcat-1iie).
+        called; prefixed text left in the fields parsed as ids and aborted every save.
         """
         from dogcat.models import Dependency, DependencyType
 
@@ -618,7 +617,7 @@ class TestDependencyInputs:
             panel = screen.query_one("#editor-panel", IssueDetailPanel)
             panel.query_one("#title-input", Input).value = "Renamed"
             panel.do_save()
-            # The save runs on a worker thread (dogcat-46i8).
+            # The save runs on a worker thread.
             await wait_for_workers(app)
             await pilot.pause()
 
@@ -698,7 +697,7 @@ class TestDependencyViewSections:
 
 
 class TestFormSafetyGuards:
-    """Pre-validate length, narrow exceptions, escape markup (dogcat-3sor)."""
+    """Pre-validate length, narrow exceptions, escape markup."""
 
     @pytest.mark.asyncio
     async def test_oversized_title_short_circuits_with_clear_error(self) -> None:
@@ -724,7 +723,7 @@ class TestFormSafetyGuards:
             panel = screen.query_one("#editor-panel", IssueDetailPanel)
             panel.query_one("#title-input", Input).value = "x" * (MAX_TITLE_LEN + 1)
             panel.do_save()
-            # The save runs on a worker thread (dogcat-46i8).
+            # The save runs on a worker thread.
             await wait_for_workers(app)
             await pilot.pause()
 
@@ -757,7 +756,7 @@ class TestFormSafetyGuards:
                 MAX_DESC_LEN + 1
             )
             panel.do_save()
-            # The save runs on a worker thread (dogcat-46i8).
+            # The save runs on a worker thread.
             await wait_for_workers(app)
             await pilot.pause()
 
@@ -792,7 +791,7 @@ class TestConfirmDeleteMarkupEscape:
 
 
 class TestDependencyEditingRoundTrip:
-    """Inline dep editing + atomic reconcile (dogcat-3nrb / dogcat-11n6).
+    """Inline dep editing + atomic reconcile.
 
     These run against real ``JSONLStorage`` because the validation path
     walks the dep graph through ``would_create_cycle``.
@@ -827,7 +826,7 @@ class TestDependencyEditingRoundTrip:
             panel = screen.query_one("#editor-panel", IssueDetailPanel)
             panel.query_one("#depends-on-input", Input).value = "dc-tgt"
             panel.do_save()
-            # The save runs on a worker thread (dogcat-46i8).
+            # The save runs on a worker thread.
             await wait_for_workers(app)
             await pilot.pause()
 
@@ -863,7 +862,7 @@ class TestDependencyEditingRoundTrip:
             panel.query_one("#title-input", Input).value = "Renamed"
             panel.query_one("#depends-on-input", Input).value = "dc-ghost"
             panel.do_save()
-            # The save runs on a worker thread (dogcat-46i8).
+            # The save runs on a worker thread.
             await wait_for_workers(app)
             await pilot.pause()
 
@@ -905,7 +904,7 @@ class TestDependencyEditingRoundTrip:
             panel = screen.query_one("#editor-panel", IssueDetailPanel)
             panel.query_one("#depends-on-input", Input).value = "dc-b"
             panel.do_save()
-            # The save runs on a worker thread (dogcat-46i8).
+            # The save runs on a worker thread.
             await wait_for_workers(app)
             await pilot.pause()
 
@@ -915,7 +914,7 @@ class TestDependencyEditingRoundTrip:
 
 
 class TestBrokenParentDetection:
-    """Detail panel flags a tombstoned parent on mount (dogcat-4g9i)."""
+    """Detail panel flags a tombstoned parent on mount."""
 
     @pytest.mark.asyncio
     async def test_tombstoned_parent_marks_button_broken(

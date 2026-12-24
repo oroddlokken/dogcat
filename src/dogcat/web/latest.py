@@ -34,7 +34,10 @@ _COUNTED = {"created", "started", "closed", "commented", "reopened"}
 
 @dataclass
 class LatestRow(ListRow):
-    """An issue at its last change. ``by`` is "" when the user made the change."""
+    """An issue at its last change.
+
+    ``by`` is "" when the user made the change, or when no name is recorded for it.
+    """
 
     at: datetime = datetime.min  # noqa: DTZ901 - always given
     what: str = ""
@@ -105,8 +108,7 @@ def ready_groups(
             parent = repo.issues.get(issue.parent or "")
             row.epic = parent.title if parent else ""
             if issue.issue_type.value == "epic":
-                below = repo.subtasks(issue.full_id)
-                row.subtasks = sum(child.status.value != "closed" for child in below)
+                row.subtasks = repo.count_open_subtasks(issue.full_id)
             rows.append(row)
     rows.sort(key=lambda x: (x.issue.priority, -x.issue.updated_at.timestamp()))
     rows = merge_pairs(rows, pairs or {})

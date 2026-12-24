@@ -31,6 +31,9 @@
 - **`dcat create` and `dcat new` use the namespace of the shared store that `.dogcatrc` names.** In a repo with a local `.dogcats/` that sets no namespace, a new issue got the name of the repo folder, and `dcat list` then hid it (closes dogcat-1puc).
 - **`dcat doctor` checks the store that `.dogcatrc` names, also when the repo has a local `.dogcats/`.** `--fix` no longer writes settings from `config.local.toml` to the shared `config.toml` (closes dogcat-4xyh).
 - **`dcat config set --local` no longer warns about `.gitignore` when the file it wrote is ignored.** With a shared store it checked the store's file instead (closes dogcat-5t3f).
+- **A merge keeps a dependency or link that one branch removed and added again.** It was lost when the other branch had removed it too (closes dogcat-2ooh).
+- **`dcat history` shows every change of an issue's metadata.** An update was left out when the metadata had an `event_type` of `removed` (closes dogcat-5ky7).
+- **"By epic" in `dcat web` counts the subtasks in progress and in review.** An epic could show fewer open subtasks there than on Ready (closes dogcat-1dnl).
 
 ### Development
 

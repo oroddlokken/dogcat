@@ -1,14 +1,13 @@
 """Direct tests for ``dogcat.cli._helpers``.
 
 ``apply_to_each`` runs the per-id loop of every multi-id CLI op (``dcat close A B C``,
-``dcat reopen``). The error-aggregation contract —
-*continue on error, return True iff any op raised, format messages as ``verb id: exc``*
-— is core behaviour that previously had no regression test. (dogcat-4uez)
+``dcat reopen``). The tests pin its error-aggregation contract:
+*continue on error, return True iff any op raised, format messages as ``verb id: exc``*.
 
 The remaining classes cover the cross-cutting helpers
 (``apply_common_filters``, ``with_ns_shim``, ``require_resolved_id``,
 ``_make_alias``, ``check_*``) that previously only ran end-to-end via
-``CliRunner``. (dogcat-2kw5)
+``CliRunner``.
 """
 
 from __future__ import annotations

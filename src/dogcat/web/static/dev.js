@@ -1,4 +1,4 @@
-// Served only with --reload: loads the page again when the code changes. A changed store does not,
+// Loaded only with --reload: loads the page again when the code changes. A changed store does not,
 // since live.js shows the change in the page.
 
 // The part of the version after the hyphen is about the code. "broken-" has a number there.

@@ -303,7 +303,6 @@ class TestMultiDevWorkflows:
         # Capture Alice's and Bob's branch states AFTER each independently
         # merged the other's branch — the eventual-consistency claim is
         # that these two record sets are equal regardless of merge order.
-        # (dogcat-2bt3)
         repo.switch_branch("alice-branch")
         alice_records = sorted(
             (i.full_id, i.title) for i in JSONLStorage(str(repo.storage_path)).list()

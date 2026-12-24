@@ -116,7 +116,7 @@ class TestRepairJsonl:
 
         It used to count as a malformed line: repair copied it to the ``.bad``
         sidecar and compacted it out of the store, which is a deletion the
-        user never asked for (dogcat-68ij).
+        user never asked for.
         """
         dogcats_dir = _init(tmp_path)
         issues_path = dogcats_dir / "issues.jsonl"

@@ -193,7 +193,7 @@ class TestPage:
         for number in range(5):
             farm.add(f"a{number}", "Barn & door", status=Status.CLOSED)
         html = _page(farm, q="barn &", inc="parked")
-        assert "No open issue contains all of “barn &amp;”." in html
+        assert "No issue contains all of “barn &amp;” with these choices." in html
         link = re.search(r'<a class="ref" href="(.*?)">Show 5 closed</a>', html)
         assert link
         client = create_app(_stores(farm)).test_client()

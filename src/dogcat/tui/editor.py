@@ -175,7 +175,7 @@ class IssueEditorScreen(Screen["Issue | None"]):
         """Conditionally enable bindings based on the panel mode."""
         if action == "go_back":
             # During an edit, escape and q go to the app's bindings instead, and
-            # the app asks before it discards the edit (dogcat-63l8).
+            # the app asks before it discards the edit.
             return not self.is_editing
         panel = self._panel
         if panel is None:

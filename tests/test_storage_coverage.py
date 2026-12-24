@@ -287,7 +287,7 @@ class TestCompaction:
     ) -> None:
         """Eligibility check + compaction must execute while the append lock is held.
 
-        Regression test for dogcat-h0tt: previously the check ran after
+        Regression test: previously the check ran after
         the lock was released, allowing two concurrent processes to both
         decide to compact based on stale counts.
 
@@ -295,7 +295,6 @@ class TestCompaction:
         a private method whose name and signature are implementation
         details. The probe now wraps _file_lock instead: when tested through a second
         file descriptor, the lock is held iff a non-blocking acquire fails.
-        (dogcat-308p)
         """
         import fcntl as _fcntl
 
@@ -335,7 +334,7 @@ class TestCompaction:
 
         assert observed["locked"], (
             "Compaction must run inside the append lock — otherwise the "
-            "check race from dogcat-h0tt is reintroduced."
+            "race in the compaction check is back."
         )
 
 

@@ -2,7 +2,7 @@
 
 Both cases here are the v0.14.2 failure: a release branch that exists on
 the remote but not in the clone, and a rejected branch push that had
-already published its RC tag (dogcat-43d6).
+already published its RC tag.
 """
 
 from __future__ import annotations

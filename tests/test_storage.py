@@ -83,7 +83,7 @@ class TestCRUDOperations:
 
         Inspecting the returned object only proves ``create`` constructs
         a record — to prove the record actually persisted, reload the
-        store from disk and look it up. (dogcat-4tud)
+        store from disk and look it up.
         """
         issue = Issue(id="issue-1", title="Test Issue")
         created = storage.create(issue)
@@ -449,7 +449,7 @@ class TestAtomicWrites:
 
 
 class TestEventLineFastPath:
-    """_load skips event lines via byte prefix without JSON parsing (dogcat-4mfq)."""
+    """_load skips event lines via byte prefix without JSON parsing."""
 
     @staticmethod
     def _event_line(**overrides: object) -> str:
@@ -651,7 +651,7 @@ class TestErrorHandling:
     ) -> None:
         """A JSON-valid record that would make dict_to_issue raise is rejected at load.
 
-        With lazy materialization (dogcat-4g8d), validation must stay eager: the
+        With lazy materialization, validation must stay eager: the
         malformed record is recorded in _bad_lines during _load, instead of raising an
         exception at some later access.
         """
@@ -746,7 +746,7 @@ class TestErrorHandling:
 class TestCompactionTolerantOfBadLines:
     """_save_locked must tolerate the same lines _load skipped.
 
-    Regression for dogcat-5tix: _load tolerated a malformed last line and
+    Regression: _load tolerated a malformed last line and
     set _needs_compaction=True, but the next mutation triggered _save →
     _save_locked, which re-parsed the file and crashed on the same line
     because the event-preservation block only caught (JSONDecodeError,
@@ -784,7 +784,7 @@ class TestCompactionTolerantOfBadLines:
 class TestUpdateTypeGuards:
     """update() must reject wrong-typed values for each known field.
 
-    Regression for dogcat-3o3b: setattr-with-anything would persist e.g.
+    Regression: setattr-with-anything would persist e.g.
     ``priority=True``, ``labels='bug'``, ``status=42`` without an error.
     """
 
@@ -829,7 +829,7 @@ class TestUpdateTypeGuards:
         """create() rejects bool priority — bool is an int subclass.
 
         Without this guard ``priority=True`` would pass ``validate_priority`` and
-        persist on disk. (dogcat-65fm)
+        persist on disk.
         """
         with pytest.raises(ValueError, match="Priority must be"):
             storage.create(Issue(id="x", title="X", priority=True))  # type: ignore[arg-type]
@@ -838,7 +838,7 @@ class TestUpdateTypeGuards:
 
 
 class TestBatchContextManager:
-    """Direct coverage for ``storage.batch()`` write coalescing. (dogcat-29nz)."""
+    """Direct coverage for ``storage.batch()`` write coalescing.."""
 
     def test_batch_writes_all_records_in_one_append(
         self,
@@ -852,7 +852,7 @@ class TestBatchContextManager:
         contract amortizes this. We count actual disk writes via
         ``append_jsonl_payload`` rather than ``_append`` because
         ``_append`` returns early when batching, so call counts on
-        ``_append`` don't reflect real I/O. (dogcat-29nz)
+        ``_append`` don't reflect real I/O.
         """
         from dogcat import _jsonl_io as io_mod
 
@@ -890,7 +890,7 @@ class TestBatchContextManager:
         """A nested ``with storage.batch():`` does not double-buffer.
 
         The inner enter/exit must not flush the outer batch — only the
-        outermost exit performs the locked write. (dogcat-29nz)
+        outermost exit performs the locked write.
         """
         from dogcat import _jsonl_io as io_mod
 
@@ -951,7 +951,7 @@ class TestBatchContextManager:
 class TestStatusFinalityGuards:
     """Tombstone status is final — close/update/delete must not undo the deletion.
 
-    Regression for dogcat-4g76: previously close() set status=closed on a
+    Regression: previously close() set status=closed on a
     tombstoned issue (leaving deleted_at populated alongside closed_at),
     update() permitted TOMBSTONE→OPEN with stale deleted_*, and a double
     delete() overwrote the original deleted_at/deleted_reason.
@@ -1029,7 +1029,7 @@ class TestInputCapEnforcement:
 
         Pins the boundary so a typo loosening the bound from ``>`` to
         ``>=`` is caught at the storage layer (the web layer already
-        has parity coverage). (dogcat-3d29)
+        has parity coverage).
         """
         from dogcat.constants import MAX_TITLE_LEN
 
@@ -1038,7 +1038,7 @@ class TestInputCapEnforcement:
         assert len(issue.title) == MAX_TITLE_LEN
 
     def test_description_at_exact_limit_accepted(self, storage: JSONLStorage) -> None:
-        """A description at exactly MAX_DESC_LEN must be accepted. (dogcat-3d29)."""
+        """A description at exactly MAX_DESC_LEN must be accepted.."""
         from dogcat.constants import MAX_DESC_LEN
 
         body = "x" * MAX_DESC_LEN
@@ -1087,7 +1087,7 @@ class TestInputCapEnforcement:
 
         ``_control_char_pattern`` covers ``\\x7f-\\x9f`` — pin that with a test, because
         a regex change that drops the upper range would re-open a prompt-injection
-        vector via ``\\x9b`` (CSI in C1) without an error. (dogcat-2rpd)
+        vector via ``\\x9b`` (CSI in C1) without an error.
         """
         # \x9b is CSI in the C1 control set; surrounded by safe text.
         issue = storage.create(
@@ -1105,7 +1105,7 @@ class TestInputCapEnforcement:
         because the render-side ``sanitize_for_terminal`` is the layer
         that handles display safety; storage records the raw text.
         Pinning this prevents an over-eager strip that would mangle
-        legitimate uses of bidi marks. (dogcat-2rpd)
+        legitimate uses of bidi marks.
         """
         storage.create(Issue(id="zw", title="hello\u200bworld‮marker"))
         # Both characters survive the storage round-trip.
@@ -1119,7 +1119,7 @@ class TestInputCapEnforcement:
 
         Most existing storage tests use ASCII titles; without a multi-byte test, a
         regression in the JSON encoding (e.g. ``ensure_ascii=True``) or in the byte-size
-        cap would not be detected. (dogcat-2rpd)
+        cap would not be detected.
         """
         title = "Issue 中文 — 日本語 — 한국어 — 🐱🐶"
         storage.create(Issue(id="utf", title=title))
@@ -1132,7 +1132,6 @@ class TestInputCapEnforcement:
 
         Most tests use ``namespace='test'``; test the accepted format with realistic
         alternatives so a regression to the namespace validator fails this test.
-        (dogcat-2rpd)
         """
         cases = ["my-cool-project", "Team42", "client_alpha", "a"]
         for i, ns in enumerate(cases):
@@ -1163,7 +1162,7 @@ class TestInputCapEnforcement:
 class TestAtomicRewritePreservesMode:
     """Compaction must not change the file mode from 0644 to 0600.
 
-    Regression for dogcat-1cfd: tempfile.NamedTemporaryFile defaults to
+    Regression: tempfile.NamedTemporaryFile defaults to
     0600, and Path.replace inherits the tmp's mode — so a shared
     issues.jsonl became unreadable to other users after the first
     compaction.
@@ -1204,7 +1203,7 @@ class TestAtomicRewritePreservesMode:
 class TestIsDefaultBranchLocale:
     """``_is_default_branch`` must work under non-English locales.
 
-    Regression for dogcat-4tl1: ``result.stderr.lower()`` substring checked for ``"not a
+    Regression: ``result.stderr.lower()`` substring checked for ``"not a
     git repository"``, but git emits localized strings under non-English LC_ALL, so the
     check failed and auto-compaction did not run.
     """
@@ -2131,7 +2130,7 @@ class TestRemoveArchived:
         Previously this test asserted on the private ``_base_lines`` /
         ``_appended_lines`` counters. The behaviour observable to
         callers is that archived issues no longer appear via ``list``
-        or ``get``; that is what we assert here. (dogcat-308p)
+        or ``get``; that is what we assert here.
         """
         storage.create(Issue(id="a", namespace="t", title="A"))
         storage.create(Issue(id="b", namespace="t", title="B"))
@@ -2252,7 +2251,7 @@ class TestCheckIdUniqueness:
 
 
 class TestSingleParsePerCommand:
-    """doctor and prune read the store once, not twice (dogcat-3jxo).
+    """doctor and prune read the store once, not twice.
 
     ``check_id_uniqueness`` and the orphan-event scan in ``prune_tombstones``
     each walked and orjson-parsed the whole file after ``_load`` had already
@@ -2396,7 +2395,6 @@ class TestFindDanglingDependencies:
         contains a dependency record but no matching issue record. This
         is exactly what merge collisions or hand-edits can produce, and
         is what the dangling-dep check has to detect on disk reload.
-        (dogcat-308p)
         """
         path = tmp_path / "issues.jsonl"
         path.write_text(
@@ -2421,7 +2419,7 @@ class TestFindDanglingDependencies:
         Mirrors :meth:`test_dangling_dep_issue_id_missing` for the
         opposite endpoint. Loading a file that names ``t-b`` only as a
         target, never as an issue, is the on-disk shape of an
-        out-of-order delete. (dogcat-308p)
+        out-of-order delete.
         """
         path = tmp_path / "issues.jsonl"
         path.write_text(
@@ -2617,7 +2615,6 @@ class TestFileLock:
         not actually contend for the lock, leaving the lock path untested.
         Asserts no errors and exact issue count so a regression that drops writes (e.g.
         lost wakeup, truncate-vs-rename ordering) fails this test instead of passing.
-        (dogcat-5l9g)
         """
         import multiprocessing
 
@@ -2874,7 +2871,7 @@ class TestGetNamespaces:
         self,
         temp_dogcats_dir: Path,
     ) -> None:
-        """Counting reads raw dicts; no Issue is constructed (dogcat-4qif)."""
+        """Counting reads raw dicts; no Issue is constructed."""
         from dogcat.storage import get_namespaces
 
         storage_path = temp_dogcats_dir / "issues.jsonl"
@@ -2917,7 +2914,7 @@ class TestGetNamespaces:
 
 
 class TestIsEmpty:
-    """``is_empty`` must agree with ``list()`` truthiness (dogcat-1ot9)."""
+    """``is_empty`` must agree with ``list()`` truthiness."""
 
     def test_true_for_a_fresh_store(self, temp_dogcats_dir: Path) -> None:
         """A store with no records is empty."""
@@ -3007,7 +3004,7 @@ class TestIsEmpty:
 class TestCreateIssueFactory:
     """Test ``JSONLStorage.create_issue`` factory.
 
-    Regression for dogcat-6a1g: the namespace-lookup → IDGenerator → build
+    Regression: the namespace-lookup → IDGenerator → build
     Issue → create() pattern was duplicated at four call sites; the factory
     centralizes it.
     """
@@ -3066,7 +3063,7 @@ class TestCreateIssueFactory:
     ) -> None:
         """``timestamp`` is stored in created_at and updated_at, unchanged after reload.
 
-        Regression for dogcat-2wng: it was passed only to the ID generator, so a
+        Regression: it was passed only to the ID generator, so a
         backdated import or test fixture was still stamped "now".
         """
         from datetime import datetime
@@ -3091,7 +3088,7 @@ class TestCreateIssueFactory:
 class TestIsDefaultBranch:
     """Test ``_is_default_branch`` git error handling.
 
-    Regression for dogcat-5l16: any non-zero git returncode used to fall through to
+    Regression: any non-zero git returncode used to fall through to
     "safe to compact", which disabled the feature-branch protection on permission errors
     / lock contention without a message. Now only FileNotFoundError and "not a git
     repository" return True.
@@ -3223,7 +3220,7 @@ class TestIsDefaultBranch:
 class TestDefaultBranchCheckOutsideLock:
     """The default-branch fork must not run while the write lock is held.
 
-    Regression for dogcat-681d: ``_append`` called ``_is_default_branch()``
+    Regression: ``_append`` called ``_is_default_branch()``
     inside the lock, so the first append per process held it across a
     ``git rev-parse`` fork (10s timeout, plus a second fork for
     ``init.defaultBranch``) while every waiter polled at 50ms.
@@ -3324,7 +3321,7 @@ class TestDefaultBranchCheckOutsideLock:
 class TestCompactionPreservesRelationFields:
     """Full-rewrite compaction must not drop dependency/link fields.
 
-    Regression guard for dogcat-e252: the ``_save_locked`` write closure now reuses
+    Regression guard: the ``_save_locked`` write closure now reuses
     ``_dep_record`` / ``_link_record`` instead of re-typing the record dicts inline, so
     a persisted field can't be dropped on rewrite without an error.
     """
@@ -3385,8 +3382,7 @@ def _unknown_lines(path: Path) -> list[bytes]:
 class TestPreservedUnknownRecords:
     """A record_type this dcat does not model survives every write path.
 
-    The merge driver stopped erasing these in dogcat-68ij, but the storage
-    layer still did: ``_load`` sent them to the issue parser, which raised on
+    Regression: ``_load`` sent them to the issue parser, which raised on
     the missing title, so they were recorded in ``_bad_lines``, set
     ``_needs_compaction``, and the next append rewrote the file without them.
     """

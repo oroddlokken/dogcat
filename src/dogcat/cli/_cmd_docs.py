@@ -89,9 +89,11 @@ _GIT_GUIDE_TEXT = """\
   • Issues: the record with the higher status rank is kept (draft < active < closed <
     tombstone); between statuses of the same rank, last-writer-wins by updated_at. An
     older close or tombstone is never reverted by a newer concurrent edit that left the
-    issue active. The entire record is kept: if branch A edits the title and branch B
-    edits the priority (with a later timestamp), B's entire record is kept and A's title
-    edit is lost.
+    issue active. If only one branch changed the issue, its record is kept, and a
+    reopen is kept over the close that it undid. The entire record is kept, except that
+    the comments of both branches are merged: if branch A edits the title and branch B
+    edits the priority (with a later timestamp), B's record is kept and A's title edit
+    is lost.
 
   • Dependencies & Links: Three-way merge with add/remove semantics.
 
@@ -118,12 +120,13 @@ _GIT_GUIDE_TEXT = """\
 
     $ git rebase --continue
 
-  One caveat, and it only affects dependencies and links. Distinguishing a record that
-  one branch deleted from a record that the other branch added needs the common
+  One caveat, for issues, dependencies and links. Distinguishing a record that
+  one branch removed from a record that the other branch added needs the common
   ancestor. The command reads it from index stage 1 while the rebase is conflicted, or
   from the ||||||| section if you run with merge.conflictStyle=diff3. Where neither
-  exists it merges both sides as a union — which puts a deleted dependency back — and
-  says so per file. Issues and events are unaffected.
+  exists it merges both sides as a union, which can restore a deleted dependency or an
+  archived issue and can close an issue that one branch reopened. It prints a warning
+  for each such file. Events are unaffected.
 
 ── Using .gitignore ────────────────────────────────────────────────────────
 
@@ -182,9 +185,8 @@ def _stage_records(
     every conflicted path in stage 1 of the index, ours in stage 2 and theirs in stage
     3. The markers in the file cannot replace them. Under git's default
     ``merge.conflictStyle`` there is no ``|||||||`` section, and without a base a merge
-    restores what one side deleted (dogcat-5cvm). And git applies a change that only one
-    side made outside the markers, where it looks like a line of both sides
-    (dogcat-64ar).
+    restores what one side deleted. And git applies a change that only one
+    side made outside the markers, where it looks like a line of both sides.
 
     Returns None when there is no such stage to read: no conflicted operation in
     progress, an add/add conflict where the path has no common ancestor,
@@ -254,14 +256,14 @@ def _install_gitattributes_entry(content: str) -> tuple[str, str]:
     A line dcat itself wrote before the pattern was widened is rewritten in
     place, and a duplicate of the current entry is dropped, so an upgraded
     checkout ends with exactly one dogcat entry instead of accumulating one
-    per upgrade (dogcat-12v8). Every other line is kept unchanged, including a
+    per upgrade. Every other line is kept unchanged, including a
     hand-written pattern equivalent to ours — in the worst case the file has a second,
     equivalent line, which is better than deleting a rule of the user's without saying
     so.
 
     The terminator of each kept line is not changed, so a CRLF file stays CRLF and a
     mixed-ending file keeps the same mix of endings. Rejoining on LF instead turned the
-    one-line rewrite into a whole-file diff on a CRLF checkout (dogcat-5xyt); picking
+    one-line rewrite into a whole-file diff on a CRLF checkout; picking
     one dominant ending would do the same to the minority lines of a mixed file.
     ``content`` must therefore be passed in with its line endings unconverted — read the
     file with ``newline=""``, since ``read_text()`` converts CRLF to LF before this
@@ -320,7 +322,7 @@ def _gitattributes_coverage(root: Path) -> str:
     Asks ``git check-attr`` rather than reading the file, because the text looks the
     same either way: the narrow entry still contains ``merge=dcat-jsonl``, so a
     substring test reports it as configured while the archive files merge with git's
-    default text driver (dogcat-3lnu). Going through git also accepts a pattern the user
+    default text driver. Going through git also accepts a pattern the user
     wrote by hand that has the same effect as :data:`GITATTRIBUTES_ENTRY`.
 
     Falls back to that substring test only when git cannot answer at all
@@ -587,12 +589,12 @@ def register(app: typer.Typer) -> None:
         conflicted operation is still in progress. With neither, it degrades
         to a union of the two sides, which restores a dependency or link one
         branch deleted. In that case the command prints a warning naming each affected
-        file (dogcat-5cvm).
+        file.
 
         Two branches that each move an issue under the other merge into a parent cycle.
         The command keeps both changes and, for each file, prints the cycle and the
         'dcat update' that breaks it. A cycle that was already on one side is not
-        printed again; dcat doctor reports those (dogcat-3v2f).
+        printed again; dcat doctor reports those.
         """
         from contextlib import ExitStack
 
@@ -622,8 +624,7 @@ def register(app: typer.Typer) -> None:
         # One lock around the whole scan, not one per file. Every resolve below replaces
         # its whole file, so a record another dcat process appends between two
         # iterations is lost, the same as one appended while a file is being resolved.
-        # JSONLStorage takes this same lock path, so holding it here covers its writes
-        # (dogcat-1n4x).
+        # JSONLStorage takes this same lock path, so holding it here covers its writes.
         with ExitStack() as stack:
             try:
                 stack.enter_context(advisory_file_lock(dogcats_dir / LOCK_FILENAME))
@@ -631,13 +632,13 @@ def register(app: typer.Typer) -> None:
                 # Only the acquisition is caught. A RuntimeError from the scan
                 # below is a real failure and belongs in the per-file errors.
                 # The lock's own message names the path and the remediation,
-                # so it is passed through rather than restated (dogcat-3qw3).
+                # so it is passed through rather than restated.
                 echo_error(str(exc))
                 raise typer.Exit(1) from exc
 
             # rglob, not glob: archive/*.jsonl is tracked, and in a clone where the
             # merge driver is not configured a merge or rebase can write conflict
-            # markers into those files. (dogcat-1xgi)
+            # markers into those files.
             for jsonl_path in sorted(dogcats_dir.rglob("*.jsonl")):
                 try:
                     raw = jsonl_path.read_bytes()
@@ -646,7 +647,7 @@ def register(app: typer.Typer) -> None:
                     # when we read it — in practice a compaction tempfile, never a file
                     # the user knows about. Print nothing and do not add it to `errors`:
                     # there is nothing to act on, and adding it would make the command
-                    # exit 1 in the middle of a rebase (dogcat-3qw3).
+                    # exit 1 in the middle of a rebase.
                     continue
                 except OSError as exc:
                     # Present but unreadable — permissions, I/O — is a real
@@ -754,7 +755,7 @@ def register(app: typer.Typer) -> None:
         and staging it discards every record from theirs.
 
         A parent cycle that the merge produced is a warning, not a failure: the merged
-        file is written and the exit code is still 0 (dogcat-3v2f).
+        file is written and the exit code is still 0.
         """
         import logging
 

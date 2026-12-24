@@ -440,7 +440,7 @@ class TestConfigLocal:
     def test_config_set_local_checks_the_file_it_wrote(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, ignored_in: str
     ) -> None:
-        """With a .dogcatrc, the repo's own file counts (dogcat-5t3f)."""
+        """With a .dogcatrc, the repo's own file counts."""
         import subprocess
 
         # app/ is a repo inside the one with the store, so that git can answer for
@@ -572,12 +572,12 @@ class TestConfigKeys:
         """Each declared bool default must match what an unset store resolves to.
 
         `dcat config keys` states the default for a user reading a
-        table; `dcat config get` now reports the same value for an unset key
-        (dogcat-1w21, dogcat-4uy5), so a wrong row here is wrong twice.
+        table; `dcat config get` now reports the same value for an unset key, so a wrong
+        row here is wrong twice.
 
         The two bool keys each resolve through their own idiom, and they
         do not agree: git_tracking treats unset as *enabled*. So this pins
-        them one at a time rather than assuming a shared rule. (dogcat-2l8k)
+        them one at a time rather than assuming a shared rule.
         """
         from dogcat.cli._cmd_config import _KNOWN_KEYS
 
@@ -618,7 +618,7 @@ class TestConfigKeys:
         when neither is present, without an error about the missing declaration, so a
         key added without either would report nothing and look broken rather than fail.
         `default` must not be reused for this: it is table prose ("auto-detected"),
-        which is the bug dogcat-4uy5 fixed.
+        which ``get`` must not print as a value.
         """
         from dogcat.cli._cmd_config import _KNOWN_KEYS, _UNSET_RESOLVERS
 
@@ -733,7 +733,7 @@ class TestConfigGlobalFlag:
         assert result.exit_code == 0
         # Exit 0, matching the repo path on a known-but-unset key. The key
         # is gone, which --json says with "set": false and the plain path
-        # says by printing no value at all. (dogcat-4uy5)
+        # says by printing no value at all.
         result = runner.invoke(app, ["config", "get", "--global", "default_storage"])
         assert result.exit_code == 0
         assert result.stdout == ""
@@ -868,9 +868,9 @@ class TestConfigUnsetLocalShared:
         assert result.exit_code == 0
 
         # A known-but-unset key now reports what it resolves to and says it
-        # is unset, rather than erroring like an unknown key (dogcat-1w21).
+        # is unset, rather than erroring like an unknown key.
         # stdout is the bare value so `$(...)` captures it; the annotation
-        # is on stderr (dogcat-4uy5).
+        # is on stderr.
         result = runner.invoke(app, ["config", "get", "git_tracking"])
         assert result.exit_code == 0
         assert result.stdout == "true\n"
@@ -900,12 +900,12 @@ class TestConfigGetUnsetKnownKey:
 
     It used to exit 1 with "not found in config", treating a documented
     key the same as a typo — which left `dcat config keys` as the only
-    surface stating a default. (dogcat-1w21)
+    surface stating a default.
 
     The first cut of that feature printed `_KNOWN_KEYS[key]["default"]`,
     which is prose for the `dcat config keys` table: `namespace` reported
     the literal "auto-detected". These pin the payload, not just the exit
-    code. (dogcat-4uy5)
+    code.
     """
 
     def test_unset_known_key_reports_default(
@@ -1024,7 +1024,7 @@ class TestConfigGetShapeSymmetry:
     The unset path used to emit `{key: null, "set": false, "default": "..."}`
     against the set path's `{key: value}`, and stringified bool defaults —
     so `.default` was a string where the set value was a JSON bool, and
-    reading `data["set"]` raised KeyError on the set path. (dogcat-4uy5)
+    reading `data["set"]` raised KeyError on the set path.
     """
 
     @staticmethod
@@ -1113,7 +1113,6 @@ class TestConfigGetGlobalKeys:
         `load_config` never opens the global file, so `key not in config` was always
         true and `dcat config get` printed "(unset)" for a global value that is used to
         find the store in every repo on the machine — the opposite of the truth.
-        (dogcat-4uy5)
         """
         monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "xdg"))
         shared = tmp_path / "shared" / ".dogcats"

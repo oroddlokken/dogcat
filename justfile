@@ -15,8 +15,9 @@ fmt:
     uv run ruff check --fix --unsafe-fixes src tests scripts/compare_pages.py dcat.py benchmark.py tabcomp.py
     just fmt-js
 
-# format the browser code of dcat web. Run `pnpm install --frozen-lockfile` once first.
-# oxlint --fix and oxfmt rewrite the same files, so they run one after the other
+# oxlint --fix and oxfmt rewrite the same files, so they run one after the other.
+# Run `pnpm install --frozen-lockfile` once first.
+# format the browser code of dcat web
 fmt-js:
     pnpm run --silent oxlint-fix
     pnpm run --silent oxfmt-fix
@@ -57,13 +58,13 @@ lint-all:
 vulture:
     uv run vulture src tests scripts/compare_pages.py dcat.py benchmark.py tabcomp.py vulture_whitelist.py --ignore-decorators "@app.command,@app.callback,@*_app.command,@pytest.fixture,@on,@app.get,@app.before_request,@app.after_request,@app.errorhandler" --ignore-names "on_modified,on_moved,on_any_event,RELATED,reload,pytestmark"
 
-# run the web UI from this checkout, and restart it when the code changes. For other
-# repos: just web -C ~/git --depth 2
+# For other repos: just web -C ~/git --depth 2
+# run the web UI from this checkout, and restart it when the code changes
 web *args:
     uv run python -m dogcat.web.reloader {{args}}
 
-# show design variants of a running `just web` in numbered panels, one per NAME.css or
-# NAME.js in FOLDER. docs/comparing-designs.md has the method
+# One panel per NAME.css or NAME.js in FOLDER. docs/comparing-designs.md has the method.
+# show design variants of a running `just web` in numbered panels
 [positional-arguments]
 web-compare folder *args:
     uv run python scripts/compare_pages.py "$@"
@@ -88,8 +89,8 @@ test-all:
 test-perf:
     DCAT_RUN_PERF_TESTS=1 uv run pytest --timeout 60 tests/test_merge_scale.py
 
-# measure load, list and compaction time. To measure a copy of a real store:
-# just benchmark --store .dogcats
+# To measure a copy of a real store: just benchmark --store .dogcats
+# measure load, list and compaction time
 benchmark *args:
     uv run python benchmark.py {{args}}
 

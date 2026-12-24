@@ -1,6 +1,6 @@
 """Shared test helpers for CLI test modules.
 
-Persistence-readback pattern (dogcat-4tud)
+Persistence-readback pattern
 -----------------------------------------
 After every CLI mutation, instantiate a fresh ``JSONLStorage`` and read the field back.
 Asserting only on ``result.stdout`` / ``result.exit_code`` lets a regression where the

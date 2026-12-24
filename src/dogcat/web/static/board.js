@@ -15,8 +15,6 @@ import { morphList, undisturbed } from "./morph.js";
 const columns = document.querySelector("#cards"); // or the graph
 const wide = () => innerWidth > 760;
 
-// ---------- Columns ----------
-
 /** @returns {Record<string, boolean>} Column to whether it is folded, as chosen here before. */
 function chosenFolds() {
   try {
@@ -95,8 +93,6 @@ function placeColumns() {
   );
 }
 
-// ---------- The order of the cards ----------
-
 let sorting = 0; // a newer choice makes the answer to an older one void
 
 /** @param {HTMLButtonElement} button */
@@ -119,8 +115,6 @@ document.addEventListener("click", ({ target }) => {
   const button = target instanceof Element ? target.closest(".sort button") : null;
   if (button instanceof HTMLButtonElement) void sortCards(button);
 });
-
-// ---------- The open issue ----------
 
 function closeIssue() {
   const read = document.querySelector(".board > .read");

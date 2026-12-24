@@ -386,7 +386,7 @@ class TestIDGeneratorIntegration:
 
 
 class TestNextCommentId:
-    """next_comment_id numbers from the highest suffix (dogcat-1nx3)."""
+    """next_comment_id numbers from the highest suffix."""
 
     def test_first_comment_is_c1(self) -> None:
         """An issue with no comments gets c1."""

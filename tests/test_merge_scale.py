@@ -16,7 +16,6 @@ from dogcat.merge_driver import merge_jsonl
 # tests compete for CPU; slow CI (esp. macOS arm64) regularly has 2-3x variance. Gate
 # the budget assertions behind ``DCAT_RUN_PERF_TESTS`` so they only run when explicitly
 # requested. The merge correctness (issue counts) still runs in every test run.
-# (dogcat-6c00)
 _PERF_BUDGET_ENABLED = os.environ.get("DCAT_RUN_PERF_TESTS") == "1"
 # Even when enabled, the budget is generous enough to absorb -n 8 jitter
 # while still flagging genuine 10x regressions.
@@ -27,7 +26,7 @@ def _check_perf_budget(merge_time: float) -> None:
     """Assert merge_time fits the perf budget when budgets are enabled.
 
     No-op when ``DCAT_RUN_PERF_TESTS`` is unset, so default test runs
-    don't flake under parallel/slow CI conditions. (dogcat-6c00)
+    don't flake under parallel/slow CI conditions.
     """
     if not _PERF_BUDGET_ENABLED:
         return

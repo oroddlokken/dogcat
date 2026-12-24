@@ -1,6 +1,6 @@
 """Tests for dogcat._queries — pure read queries over in-memory state.
 
-These extract the logic-bearing query reads from ``JSONLStorage`` (dogcat-5qii)
+These extract the logic-bearing query reads from ``JSONLStorage``
 so the filter ladder, child lookup, and dangling scan run against plain
 dicts/lists without a constructed store.
 """

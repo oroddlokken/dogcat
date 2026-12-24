@@ -99,7 +99,7 @@ class References:
             while (other := up.get(path[-1])) and other not in path:
                 path.append(other)
             shown = path[-1]
-            if other:  # a circle
+            if other:  # a cycle
                 circle = path[path.index(other) :]
                 shown = min(circle, key=lambda key: (self.issue(key).created_at, key))
             found[one] = found[shown] = shown

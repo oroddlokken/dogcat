@@ -43,7 +43,7 @@ def _inject_cycle_via_jsonl(
     pushed Dependency objects onto ``storage._dependencies`` and called
     ``_rebuild_indexes`` — both private. The on-disk equivalent is to append dependency
     JSONL lines and reopen the storage; the same state is loaded via the public load
-    path. (dogcat-308p)
+    path.
     """
     with storage.path.open("a") as f:
         for issue_id, depends_on_id in edges:
@@ -481,7 +481,7 @@ class TestIntegrationDeps:
 class TestDeepDependencyChain:
     """Cycle detection / reachability must handle deep chains.
 
-    Regression for dogcat-1r7h: the recursive DFS hit Python's default
+    Regression: the recursive DFS hit Python's default
     1000-frame limit on a 1001-deep chain and crashed every subsequent
     dcat invocation. The iterative form scales to ~10k+ depth.
     """
@@ -498,7 +498,7 @@ class TestDeepDependencyChain:
 
         Bypassing the public API here is what makes the setup usable:
         ``add_dependency`` pays an O(N) cycle check per call, so 10k of
-        them is O(N²) (dogcat-308p), and ``create()`` fsyncs every append,
+        them is O(N²), and ``create()`` fsyncs every append,
         costing ~40s for 10k issues. These tests target recursion depth in
         ``deps.py``, not ``create()`` throughput.
         """
@@ -556,7 +556,7 @@ _OLD_RECORDS = [
 def _append_old_record(
     storage: JSONLStorage, base: dict[str, str], **extra: str
 ) -> JSONLStorage:
-    """Append a record that only an older dcat could create, and load the store."""
+    """Append a record as an older dcat wrote it, and load the store."""
     record = {**base, **extra, "created_at": "2026-04-25T12:00:00+00:00"}
     with storage.path.open("a") as f:
         f.write(json.dumps(record) + "\n")
@@ -564,7 +564,7 @@ def _append_old_record(
 
 
 class TestDependencyTypes:
-    """Which dependency types can be created, and which ones block (dogcat-2924)."""
+    """Which dependency types can be created, and which ones block."""
 
     def test_new_blocks_dependency_blocks(
         self, storage_with_issues: JSONLStorage
@@ -618,7 +618,7 @@ class TestDependencyTypes:
 
 
 class TestLinkTypes:
-    """Which link types can be created; none of them blocks (dogcat-5xir)."""
+    """Which link types can be created; none of them blocks."""
 
     @pytest.mark.parametrize(
         ("link_type", "command"),

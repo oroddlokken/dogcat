@@ -71,7 +71,7 @@ class TestCLICreate:
         assert result.exit_code == 0
 
         # The persisted record must contain every flag's value — banner-only assertions
-        # would pass even if create() dropped flags without an error. (dogcat-4tud)
+        # would pass even if create() dropped flags without an error.
         storage = JSONLStorage(str(dogcats_dir / "issues.jsonl"))
         issues = [i for i in storage.list() if i.title == "Bug fix"]
         assert len(issues) == 1
@@ -1224,7 +1224,7 @@ class TestEditAlias:
             # instance type. The previous assertion compared the second
             # arg against ``mock_edit.call_args[0][1]`` (itself) — a
             # tautology that would pass even if the wrong storage type
-            # was forwarded. (dogcat-3ibu)
+            # was forwarded.
             from dogcat.storage import JSONLStorage
 
             mock_edit.assert_called_once()
@@ -1393,7 +1393,7 @@ class TestCreateStatusValidation:
 
 
 class TestCreateSharedStoreNamespace:
-    """The namespace of a new issue when .dogcatrc names a shared store (dogcat-1puc).
+    """The namespace of a new issue when .dogcatrc names a shared store.
 
     The repo also has a local .dogcats/ that contains only config.local.toml.
     """

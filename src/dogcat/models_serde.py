@@ -216,7 +216,7 @@ def _check_field_types(data: dict[str, Any]) -> None:
 
     ``dict_to_issue`` copies these fields into the dataclass unchecked, so
     without this a record with ``"priority": "high"`` loads and later crashes
-    whatever sorts, compares or renders the field (dogcat-6912). Rejecting
+    whatever sorts, compares or renders the field. Rejecting
     it here puts the record in ``_bad_lines`` with the other malformed
     records, where ``dcat doctor`` reports it and ``dcat repair-jsonl``
     preserves it, instead of letting a half-valid issue into the store.

@@ -2,20 +2,21 @@
 
 ``dcat stage`` writes this blob into the git index so ``git commit`` takes
 one issue's records and leaves every other issue's uncommitted writes in the
-working tree (dogcat-42xb).
+working tree.
 
 The base is the file as it stands in the index, not HEAD, so successive
 ``dcat stage`` calls accumulate the way ``git add`` does. The blob is the
-base's bytes plus appended records, with one exception noted below:
+base's bytes plus appended records, except where base lines move (the first case below)
+or a staged removal changes them (after the list):
 
 - When every base line is still in the working file, the store has only
   been appended to, and the appended lines naming a staged id are copied
   across verbatim, in file order. If the base already contains appended lines of its own
   (an earlier ``dcat stage``) and the working file has other issues' writes interleaved
   among them, the base's lines after the longest common prefix are re-emitted together
-  with the new lines in working-file order. That is the exception: those base lines
-  move, so the index equals the working file once every interleaved issue is staged
-  instead of containing the same records grouped by stage call (dogcat-3sf5).
+  with the new lines in working-file order. Those base lines move, so
+  the index equals the working file once every interleaved issue is staged instead of
+  containing the same records grouped by stage call.
 - When a base line is gone, the file was rewritten since (compaction,
   ``rename_namespace``, ``prune``, ...), so line identity no longer says
   what changed. Both sides are replayed to state instead, and each staged
@@ -27,7 +28,7 @@ working file, but its removal event is. Staging it first applies the removal to 
 base: the lines of an archived or pruned issue are dropped, and a moved issue gets its
 new ID everywhere in the base, also where another issue refers to it. The rest then
 works as above. The old and the new ID of a moved issue are always staged together,
-because the commit would otherwise contain both or neither (dogcat-36tz).
+because the commit would otherwise contain both or neither.
 
 A dependency or link is staged only when both issues are in the base or in this run's
 staged set; otherwise the commit would include a dependency on an id it does not

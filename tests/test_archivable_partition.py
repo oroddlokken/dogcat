@@ -1,8 +1,7 @@
 """Direct unit tests for ``JSONLStorage.archivable_partition``.
 
-The CLI ``dcat archive`` exercises these branches end-to-end, but the
-skip-reason branches were not covered at the API level. Each test
-below targets one branch and asserts the human-readable reason string.
+Each skip-reason test covers one branch and asserts the reason string.
+``dcat archive`` runs the same branches end-to-end.
 """
 
 from __future__ import annotations
@@ -47,7 +46,7 @@ class TestArchivablePartitionSkipReasons:
         assert "open child" in reason
 
     def test_archivable_when_the_parent_stays(self, storage: JSONLStorage) -> None:
-        """A closed child moves, and the parent that stays is counted."""
+        """Closed children are archivable; their open parent is listed with a count."""
         parent = _make(storage, "p2", status=Status.OPEN)
         children = [_make(storage, f"c{n}", parent=parent.full_id) for n in range(2)]
 
@@ -180,8 +179,8 @@ class TestArchivablePartitionSkipReasons:
 class TestPartitionArchivableInIsolation:
     """partition_archivable runs against a fake graph, no store or lock.
 
-    partition_archivable was extracted in dogcat-27nu: JSONLStorage.archivable_partition
-    only calls dogcat._archive.partition_archivable(candidates, self), which reads the
+    JSONLStorage.archivable_partition only calls
+    dogcat._archive.partition_archivable(candidates, self), which reads the
     graph through the ArchiveQueries protocol.
     """
 

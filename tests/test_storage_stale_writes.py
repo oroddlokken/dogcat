@@ -1,7 +1,7 @@
 """A long-lived JSONLStorage must not write back state other processes changed.
 
-The TUI uses one storage instance for as long as it runs. Before
-dogcat-8cg1 every mutation computed its record from the memory loaded at
+The TUI uses one storage instance for as long as it runs. Every
+mutation once computed its record from the memory loaded at
 start (or last refresh) and appended it, so a field another process had
 changed since was written back stale. Each test here opens two instances on
 one file: ``stale`` loads first and stands in for the TUI, ``other`` stands
@@ -173,7 +173,7 @@ class TestWriteDuringLoad:
         temp_dogcats_dir: Path,
         monkeypatch: pytest.MonkeyPatch,
     ) -> None:
-        """The fingerprint is of the file as it was before the read (dogcat-lwo8)."""
+        """The fingerprint is of the file as it was before the read."""
         _, other = pair
         real_precheck = storage_mod.precheck_issue_record
         closed: list[str] = []

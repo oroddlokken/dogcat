@@ -1,4 +1,4 @@
-"""Tests for ``--branch``: mutations committed onto another branch (dogcat-1fvb)."""
+"""Tests for ``--branch``: mutations committed onto another branch."""
 
 from __future__ import annotations
 

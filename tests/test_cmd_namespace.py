@@ -196,7 +196,7 @@ class TestRecentlyNamespaceFilter:
 class TestNamespacesGlobalFallback:
     """namespaces annotations honor global visibility in fallback mode.
 
-    (dogcat-mbk1) Mirrors get_namespace_filter: with no local lists,
+    Mirrors get_namespace_filter: with no local lists,
     global visible_namespaces (plus the derived primary) decides what
     `dcat list` shows, so the annotations must say the same.
     """

@@ -123,8 +123,8 @@ def register(app: typer.Typer) -> None:
 
                 matches: list[Comment] = []
 
-                # Before dogcat-1nx3, ``comment add`` could reuse a deleted number, so
-                # older stores may contain two comments with one id. Remove the oldest
+                # An older ``comment add`` could reuse a deleted number, so older
+                # stores may contain two comments with one id. Remove the oldest
                 # and print a warning, rather than picking one without a message or
                 # removing every comment that shares the id.
                 def _delete(current: Issue) -> dict[str, list[Comment]]:

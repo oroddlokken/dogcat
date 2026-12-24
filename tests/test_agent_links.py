@@ -164,8 +164,8 @@ class TestRemoving:
 
     @pytest.mark.parametrize(
         "command",
-        [["update", "--status", "in_review"], ["close"], ["delete"]],
-        ids=["update", "close", "delete"],
+        [["update", "--status", "in_review"], ["defer"], ["close"], ["delete"]],
+        ids=["update", "defer", "close", "delete"],
     )
     def test_another_status(self, store: Path, command: list[str]) -> None:
         """The links of other issues stay."""
@@ -173,6 +173,15 @@ class TestRemoving:
         other = create("--status", "in_progress")
         dcat(command[0], issue, *command[1:])
         assert linked(store) == [(SESSION, other)]
+
+    def test_reopen(self, store: Path) -> None:
+        """A link that a close in another program left is removed."""
+        issue = create("--status", "in_progress")
+        links = (store / AGENT_LINKS_FILENAME).read_text()
+        dcat("close", issue)
+        (store / AGENT_LINKS_FILENAME).write_text(links)
+        dcat("reopen", issue)
+        assert linked(store) == []
 
     def test_old_links_are_removed(self, store: Path) -> None:
         """A link is kept for 30 days."""
@@ -307,7 +316,7 @@ class TestFailures:
         saved = JSONLStorage(str(store / "issues.jsonl")).get(issue)
         assert saved is not None
         assert saved.status.value == "in_progress"
-        assert "was not recorded" in caplog.text
+        assert "were not updated" in caplog.text
         assert read_links(store) == []
         assert not list(store.glob(f"{AGENT_LINKS_FILENAME}.*"))
 

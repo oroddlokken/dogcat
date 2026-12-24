@@ -1,4 +1,4 @@
-"""Tests for the lazy issue map (dogcat-4g8d)."""
+"""Tests for the lazy issue map."""
 
 from __future__ import annotations
 

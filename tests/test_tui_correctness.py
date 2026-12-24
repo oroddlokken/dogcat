@@ -1,7 +1,6 @@
 """TUI correctness: crashes, which views a refresh updates, unsaved edits, list drift.
 
-Covers dogcat-6912, dogcat-4r6t, dogcat-28kk and the TUI half of
-dogcat-2ag1. Every test drives the real app over a real ``JSONLStorage`` in a temp
+Every test drives the real app over a real ``JSONLStorage`` in a temp
 store, because the bugs are in how the dashboard, the panel and the store interact.
 """
 
@@ -119,9 +118,6 @@ def _hold_store_lock(storage: JSONLStorage) -> Generator[None]:
     finally:
         fcntl.flock(lock_fd, fcntl.LOCK_UN)
         lock_fd.close()
-
-
-# ---------------------------------------------------------------- dogcat-6912
 
 
 class TestParentPickerStaysInPicker:
@@ -366,7 +362,7 @@ class TestMarkupIsEscaped:
 
 
 class TestMissingStore:
-    """dcat tui without a store exits with a clean error (dogcat-6912)."""
+    """dcat tui without a store exits with a clean error."""
 
     def test_tui_without_store_prints_clean_error(self, tmp_path: Path) -> None:
         """Tui without store prints clean error."""
@@ -379,11 +375,8 @@ class TestMissingStore:
         assert not isinstance(result.exception, ValueError)
 
 
-# ---------------------------------------------------------------- dogcat-4r6t
-
-
 class TestRefreshUpdatesScreen:
-    """Refresh updates whatever the user is looking at (dogcat-4r6t)."""
+    """Refresh updates whatever the user is looking at."""
 
     @pytest.mark.asyncio
     async def test_r_in_search_types_and_ctrl_r_refreshes(self, tmp_path: Path) -> None:
@@ -547,11 +540,8 @@ class TestRefreshUpdatesScreen:
             assert _panel(app).issue.full_id == "dc-ccc3"
 
 
-# ---------------------------------------------------------------- dogcat-28kk
-
-
 class TestUnsavedEditsAreGuarded:
-    """Open edits are not dropped or raced (dogcat-28kk)."""
+    """Open edits are not dropped or raced."""
 
     @pytest.mark.asyncio
     async def test_list_highlight_move_keeps_edit(self, tmp_path: Path) -> None:
@@ -795,11 +785,8 @@ def _options(app: DogcatTUI) -> list[Any]:
     return [option_list.get_option_at_index(i) for i in range(option_list.option_count)]
 
 
-# ---------------------------------------------------------------- dogcat-2ag1
-
-
 class TestListStateConsistency:
-    """List, search and selection stay in step (dogcat-2ag1)."""
+    """List, search and selection stay in step."""
 
     @pytest.mark.asyncio
     async def test_save_keeps_search_filter(self, tmp_path: Path) -> None:
@@ -915,7 +902,7 @@ class TestListStateConsistency:
 
 
 class TestKeysDuringRefresh:
-    """A bound refresh does not stall the app's key handling (dogcat-2ag1)."""
+    """A bound refresh does not stall the app's key handling."""
 
     @pytest.mark.asyncio
     async def test_keys_flow_while_reload_waits(self, tmp_path: Path) -> None:

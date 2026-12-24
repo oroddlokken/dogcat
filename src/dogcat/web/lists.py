@@ -250,15 +250,15 @@ def _by_priority(rows: list[ListRow]) -> list[Group]:
 
 
 def _by_epic(rows: list[ListRow]) -> list[ListRow]:
-    """Return the top rows, each with all its open subtasks folded below it."""
+    """Return the top rows, each with its subtasks among ``rows`` folded below it."""
     top: list[ListRow] = []
     for row in _indented(rows, urgency):
         if row.indent == 0:
+            row.subtasks = row.repo.count_open_subtasks(row.issue.full_id)
             top.append(row)
         else:
             row.indent = 1
             top[-1].below.append(row)
-            top[-1].subtasks += 1
     return sorted(top, key=_priority_first)
 
 

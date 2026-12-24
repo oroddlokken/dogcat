@@ -1,4 +1,4 @@
-"""Shared advisory lock used by the store and the event log."""
+"""Shared advisory lock for writes to the files of a store."""
 
 from __future__ import annotations
 

@@ -136,7 +136,7 @@ def test_the_page_in_the_address_is_escaped(folder: Path, several_repos: str) ->
 
 
 def test_a_stopped_dcat_web_is_named(folder: Path) -> None:
-    # The socket is bound and does not listen, so nothing answers and no server gets it.
+    # The socket is bound and does not listen: nothing answers, and the port is in use.
     with socket.socket() as unused:
         unused.bind(("127.0.0.1", 0))
         upstream = f"http://127.0.0.1:{unused.getsockname()[1]}"
@@ -193,7 +193,7 @@ def test_the_number_keys_switch_panels_and_keep_the_place(
         expect(page.locator("#note")).to_contain_text("Red titles")
         expect(panel[1].locator(".mid")).to_have_js_property("scrollTop", 300)
 
-        # The panel has the focus now, so the key reaches the index page through it.
+        # The panel has the focus now, so its script sends the key to the index page.
         page.keyboard.press("3")
         expect(shown).to_have_attribute("data-n", "3")
         page.goto("about:blank")

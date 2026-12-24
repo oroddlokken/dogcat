@@ -1,4 +1,4 @@
-"""Tests for the shared issue_queries visibility/reparenting rules (dogcat-1bxq)."""
+"""Tests for the shared issue_queries visibility/reparenting rules."""
 
 from __future__ import annotations
 

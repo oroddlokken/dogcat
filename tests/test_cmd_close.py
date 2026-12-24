@@ -168,7 +168,6 @@ class TestCLIClose:
         command, so a regression that bypassed the storage check (for example, a CLI
         helper that called a different API) would fail here instead of overwriting the
         tombstone's deletion record with closed_at/closed_by and exiting 0.
-        (dogcat-5o1m)
         """
         dogcats_dir = tmp_path / ".dogcats"
         runner.invoke(app, ["init", "--dogcats-dir", str(dogcats_dir)])
@@ -204,13 +203,11 @@ class TestCLIClose:
         assert issue.closed_at is None
 
     def test_close_already_closed_issue(self, tmp_path: Path) -> None:
-        """Closing an already-closed issue exits non-zero.
+        """Closing an already-closed issue exits 0.
 
-        Closing an already-closed issue exits 0. Documents the current contract:
+        Documents the current contract:
         storage.close returns a closed issue unchanged, so a second close does not set
         closed_at again. If a future change rejects a second close, flip this assertion.
-        (dogcat-5o1m) If a future change makes this idempotent, flip this assertion.
-        (dogcat-5o1m)
         """
         dogcats_dir = tmp_path / ".dogcats"
         runner.invoke(app, ["init", "--dogcats-dir", str(dogcats_dir)])

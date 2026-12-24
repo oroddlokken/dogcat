@@ -52,7 +52,7 @@ class TestCLIComments:
         assert "Added comment" in result.stdout
 
     def test_comment_add_with_short_id_uses_full_id(self, tmp_path: Path) -> None:
-        """A shortened issue ID gives the same comment ID prefix (dogcat-6dov)."""
+        """A shortened issue ID gives the same comment ID prefix."""
         dogcats_dir = tmp_path / ".dogcats"
         store_args = ["--dogcats-dir", str(dogcats_dir)]
         runner.invoke(app, ["init", *store_args])
@@ -75,7 +75,7 @@ class TestCLIComments:
 
         git/gh/hg all use -m for messages, so callers type it by reflex; before the
         alias, `-m` exited 2 with "No such option" and callers that did not check the
-        exit code lost the comment (dogcat-3qt2).
+        exit code lost the comment.
         """
         dogcats_dir = tmp_path / ".dogcats"
         runner.invoke(app, ["init", "--dogcats-dir", str(dogcats_dir)])
@@ -337,7 +337,7 @@ class TestCommentLifecycleFlow:
 
     A regression that wiped comments on a status transition or a
     namespace rename would only show up across this whole flow — each
-    step in isolation already had coverage. (dogcat-2mv7)
+    step in isolation already had coverage.
     """
 
     def test_comments_survive_full_lifecycle(self, tmp_path: Path) -> None:
@@ -483,7 +483,7 @@ def _delete_comment(dogcats_dir: Path, issue_id: str, comment_id: str) -> Result
 
 
 class TestCommentIdsAfterDelete:
-    """Deleting a comment must not free its number for reuse (dogcat-1nx3)."""
+    """Deleting a comment must not free its number for reuse."""
 
     def _issue(self, tmp_path: Path) -> tuple[Path, str]:
         """Init a store with one issue and return (dogcats_dir, issue_id)."""

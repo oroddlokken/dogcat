@@ -58,7 +58,7 @@ def resolve_partial_id(
 
     # Callers pass a whole store's key view (``LazyIssueMap``), and internal
     # references are almost always full ids, so copying every key into a set
-    # before the exact-match test made each resolve O(n). Sets and mappings answer
+    # before the exact-match test would make each resolve O(n). Sets and mappings answer
     # membership in O(1) and re-iterate for the fallback scan; anything else may be a
     # one-shot iterator, which the membership test would consume, so it still gets
     # copied.

@@ -1,8 +1,10 @@
-"""Merges where one branch removed an issue (dogcat-2z7e) or reopened it (dogcat-4pcs).
+"""Merges where one branch removed an issue or reopened it.
 
 The ``TestRealMerge`` tests run ``dcat`` commands on two branches and a real
-``git merge`` with the merge driver, in both directions. The other tests call
-``merge_jsonl`` with records, for the cases that commands do not easily produce.
+``git merge`` with the merge driver, most of them in both directions.
+``TestConflictedFileOrder`` parses conflict markers, and ``TestRemovalEvents`` runs
+commands without a merge. The other tests call ``merge_jsonl`` with records, for the
+cases that commands do not easily produce.
 """
 
 from __future__ import annotations
@@ -127,7 +129,7 @@ class TestRealMerge:
     def test_reference_that_the_archive_ignored_does_not_restore(
         self, repo: GitRepo, into: str
     ) -> None:
-        """``dcat archive`` takes an issue that an open duplicate refers to."""
+        """``dcat archive`` archives an issue that an open duplicate refers to."""
         _dcat(repo, "update", "t-a", "--duplicate-of", "t-done")
         repo.commit_all("Duplicate")
         _diverge(repo, main=[["archive", "--yes"]], feature=[])
@@ -485,7 +487,7 @@ class TestRemovedIssueRule:
             assert "t-x" in _merged(base, [{**_removal(), "changes": changes}], base)
 
     def test_kept_with_an_edit_that_is_only_in_an_event(self) -> None:
-        """The edit lost to a close in an earlier merge."""
+        """An earlier merge kept a close instead; the edit is only in an event."""
         base = [_closed(5), _event()]
         change = {"description": {"old": None, "new": "Important"}}
         edit = {**_event(day=3), "changes": change}
@@ -780,7 +782,7 @@ class TestConflictedFileOrder:
 
 
 class TestRemovalEvents:
-    """What the commands write, and what reads it."""
+    """Which commands write a removal event, and which output leaves it out."""
 
     @staticmethod
     def _removals(repo: GitRepo) -> dict[str, str]:

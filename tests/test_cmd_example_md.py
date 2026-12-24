@@ -48,11 +48,11 @@ class TestExampleMd:
 def test_template_permits_multiple_in_progress() -> None:
     """The template stays permissive about several `in_progress` issues.
 
-    dogcat-1zi3 tightened this to "only when a single change closes all of
+    An earlier version tightened this to "only when a single change closes all of
     them"; the maintainer reverted it deliberately, because this repo's own
     opinionated rule is not the right default to ship to every project that
     pastes the template. Pin the permissive sentence so the strict bound
-    cannot come back unnoticed. (dogcat-4yb5)
+    cannot come back unnoticed.
     """
     result = runner.invoke(app, ["example-md"])
     assert result.exit_code == 0

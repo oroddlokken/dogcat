@@ -68,7 +68,7 @@ class DogcatTUI(ConfirmQuitApp[None]):
         Binding("r", "start_refresh", "Refresh"),
         # The search Input inserts a bare r as text. ctrl+r is the refresh
         # key there, and check_action shows whichever of the two works for
-        # the focused widget (dogcat-4r6t).
+        # the focused widget.
         Binding("ctrl+r", "refresh_from_search", "Refresh", priority=True),
         Binding("n", "new_issue", "New"),
         Binding("e", "edit_issue", "Edit"),
@@ -139,7 +139,7 @@ class DogcatTUI(ConfirmQuitApp[None]):
         # and a second swap that starts mid-mount removes widgets whose Mount
         # message is still queued. Textual's Select handles Mount by querying
         # its own children, so it raises NoMatches into the app when that
-        # happens (dogcat-xur2).
+        # happens.
         self._panel_swap_lock = asyncio.Lock()
 
     def compose(self) -> ComposeResult:
@@ -178,7 +178,7 @@ class DogcatTUI(ConfirmQuitApp[None]):
         except NoMatches:
             # on_resize can assign _split_mode before compose() mounts the
             # pane. on_mount replays the current value, so returning defers
-            # the work rather than dropping it (dogcat-1mvy).
+            # the work rather than dropping it.
             return
         if split_active:
             main_pane.add_class("split-active")
@@ -255,7 +255,7 @@ class DogcatTUI(ConfirmQuitApp[None]):
         The rebuilt list honours the active search, highlights *keep_id* when
         it is still visible and otherwise the row at *fallback_index*
         (clamped). Ignoring the search here left the list showing every
-        issue under a box that still showed the query (dogcat-2ag1).
+        issue under a box that still showed the query.
         """
         from dogcat.config import get_namespace_filter
         from dogcat.deps import get_blocked_issues
@@ -326,7 +326,7 @@ class DogcatTUI(ConfirmQuitApp[None]):
         """Recursively build the flat issue list with tree indentation."""
         children = hierarchy.get(parent_id, [])
         # priority_sort_key: one record with a non-int priority used to raise TypeError
-        # here and make startup and refresh fail (dogcat-6912).
+        # here and make startup and refresh fail.
         children = sorted(
             children, key=lambda i: (priority_sort_key(i.priority), str(i.id))
         )
@@ -362,7 +362,7 @@ class DogcatTUI(ConfirmQuitApp[None]):
 
         The search box keeps its query: clearing it fired an async
         ``Input.Changed`` that rebuilt the list after the highlight below was
-        restored, and moved it (dogcat-2ag1). The list is rebuilt from memory now and
+        restored, and moved it. The list is rebuilt from memory now and
         from disk once the reload worker finishes, so an issue closed by another process
         while the editor was open drops out without r.
         """
@@ -400,7 +400,7 @@ class DogcatTUI(ConfirmQuitApp[None]):
 
         OptionList messages from pushed screens (the parent picker) bubble up
         to the app too. Acting on them swapped the split-pane panel out from under
-        an edit, or pushed a second editor for the picked issue (dogcat-6912).
+        an edit, or pushed a second editor for the picked issue.
         """
         return event.option_list.id == "issue-list"
 
@@ -427,7 +427,7 @@ class DogcatTUI(ConfirmQuitApp[None]):
         editing = self._editing_panel()
         if editing is not None:
             # Swapping the panel would drop the unsaved edit. Put the cursor
-            # back on the issue being edited instead (dogcat-28kk).
+            # back on the issue being edited instead.
             edited_id = editing.issue.full_id
             if full_id != edited_id:
                 self.notify(
@@ -480,7 +480,7 @@ class DogcatTUI(ConfirmQuitApp[None]):
         saved_issue = event.issue
         if getattr(event, "stale", False):
             # The write was committed after the panel had loaded another issue or
-            # been removed (dogcat-28kk). Report it and refresh the list, but
+            # been removed. Report it and refresh the list, but
             # leave the panel alone: it shows whatever the user moved to, possibly
             # mid-edit.
             self.notify(f"Saved {saved_issue.full_id}", markup=False)
@@ -507,7 +507,7 @@ class DogcatTUI(ConfirmQuitApp[None]):
         if full_id is None:
             # Nothing highlighted (e.g. the search filtered the row away): remount the
             # panel's own issue so it leaves edit mode instead of keeping the dashboard
-            # in "editing" (dogcat-4r6t).
+            # in "editing".
             panel_issue = getattr(event, "issue", None)
             with suppress(NoMatches):
                 from dogcat.tui.detail_panel import IssueDetailPanel
@@ -556,7 +556,7 @@ class DogcatTUI(ConfirmQuitApp[None]):
 
         Covers the split-pane panel and the single-pane mode editor screen. The app's
         queries only search the default screen, so checking the split-pane panel alone
-        let ctrl+q quit over unsaved edits in the full-screen editor (dogcat-28kk).
+        let ctrl+q quit over unsaved edits in the full-screen editor.
         """
         return self._editing_panel() is not None or super()._is_panel_editing()
 
@@ -573,8 +573,7 @@ class DogcatTUI(ConfirmQuitApp[None]):
         """Enable or disable actions by the pushed screen, open edits and focus."""
         if action in ("new_issue", "edit_issue", "delete_issue"):
             # An open inline edit blocks these too: d deleted the issue
-            # being edited, and e re-entered edit mode over the buffer
-            # (dogcat-28kk).
+            # being edited, and e re-entered edit mode over the buffer.
             return self.screen is self.screen_stack[0] and not self._is_panel_editing()
         if action == "start_refresh":
             # Hidden while the search box has focus, where r is typed.
@@ -593,7 +592,7 @@ class DogcatTUI(ConfirmQuitApp[None]):
     def action_escape(self) -> None:
         """Leave the search box, or quit from anywhere else.
 
-        Escape in the search box used to quit the whole app (dogcat-4r6t).
+        Escape in the search box used to quit the whole app.
         It now clears the query and moves focus back to the list.
         """
         if self._search_focused():
@@ -613,7 +612,7 @@ class DogcatTUI(ConfirmQuitApp[None]):
 
         An action handler runs on the app's message loop, so awaiting the reload inside
         it blocked every key until the read finished, despite the comment claiming
-        otherwise (dogcat-2ag1). The refresh runs as an async worker instead and keys
+        otherwise. The refresh runs as an async worker instead and keys
         keep being handled meanwhile.
         """
         self.run_worker(self.action_refresh(), group="dcat-refresh")
@@ -730,7 +729,7 @@ class DogcatTUI(ConfirmQuitApp[None]):
         self.notify(f"Deleted {event.issue_id}")
         # Rebuilt from the store rather than from the pre-delete list, so a write
         # committed while the worker ran is reflected too. The cursor stays at the
-        # deleted row's position instead of jumping to the top (dogcat-2ag1).
+        # deleted row's position instead of jumping to the top.
         option_list = self.query_one("#issue-list", OptionList)
         self._load_issues(fallback_index=option_list.highlighted or 0)
         option_list.focus()
@@ -826,7 +825,7 @@ class DogcatTUI(ConfirmQuitApp[None]):
         """Re-render a full-screen issue view from the reloaded store.
 
         In single-pane mode the issue opens on a pushed screen, and a refresh used
-        to reload only the dashboard hidden beneath it (dogcat-4r6t).
+        to reload only the dashboard hidden beneath it.
         """
         from dogcat.tui.editor import IssueEditorScreen
 

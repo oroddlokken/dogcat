@@ -24,8 +24,8 @@ PORT_VARIABLE = "DCAT_WEB_PORT"
 IDENTITY_PATH = "/identity"
 IDENTITY_APP = "dcat web"
 
-# Addresses that listen on every network interface, each with the address that
-# reaches such a server from this machine.
+# Addresses for listening on every network interface, each with the address to use for
+# such a server from this machine.
 _EVERY_INTERFACE = {"0.0.0.0": "127.0.0.1", "::": "::1"}  # noqa: S104
 
 
@@ -100,7 +100,10 @@ def exposure_warning(host: str) -> str | None:
     """Return the warning for a host that listens on every interface."""
     if host not in _EVERY_INTERFACE:
         return None
-    return f"{host} listens on every network interface, and there is no login."
+    return (
+        f"With {host} the server listens on every network interface, "
+        "and there is no login."
+    )
 
 
 def short_path(path: Path) -> str:

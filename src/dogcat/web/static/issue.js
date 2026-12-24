@@ -1,4 +1,4 @@
-// The open issue: copying its ID, and folding and turning the comments.
+// The open issue: copying its ID, and folding the comments and reversing their order.
 
 /** @type {number | undefined} */
 let hide;
@@ -30,7 +30,7 @@ async function copy(text) {
     await navigator.clipboard.writeText(text);
     return true;
   } catch {
-    // The clipboard needs https or localhost, so another address copies a selection.
+    // The clipboard needs https or localhost. On another address a selected field is copied.
     const field = document.createElement("textarea");
     field.value = text;
     field.className = "vh";

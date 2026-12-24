@@ -197,7 +197,7 @@ class ParentPickerScreen(ModalScreen[str | None]):
     # Every handler below stops its event. The picker is pushed on the app,
     # so an unstopped OptionList or Input message bubbles to the dashboard's
     # own handlers, which then swap the split-pane panel or push a second editor
-    # for the picked issue (dogcat-6912).
+    # for the picked issue.
 
     def on_input_changed(self, event: Input.Changed) -> None:
         """Filter options as the user types."""
@@ -259,7 +259,7 @@ class IssueDetailPanel(Widget, can_focus=True, can_focus_children=True):
 
         ``stale`` is True when the write was committed after the panel had loaded
         another issue (or was removed): the host should refresh its list and report the
-        save, but must not swap the panel back to the old issue (dogcat-28kk).
+        save, but must not swap the panel back to the old issue.
         """
 
         def __init__(self, issue: Issue, *, stale: bool = False) -> None:
@@ -471,7 +471,7 @@ class IssueDetailPanel(Widget, can_focus=True, can_focus_children=True):
         with Horizontal(classes="field-row"):
             # A value this reader does not model (a newer dcat's status, an
             # out-of-range priority) is shown as an extra raw option rather
-            # than raising InvalidSelectValueError (dogcat-6912).
+            # than raising InvalidSelectValueError.
             for select_id, base_options, current in (
                 ("type-input", TYPE_OPTIONS, self._issue.issue_type),
                 ("status-input", STATUS_OPTIONS, self._issue.status),
@@ -522,7 +522,7 @@ class IssueDetailPanel(Widget, can_focus=True, can_focus_children=True):
         View mode shows prefixed summaries ("blocked by: a, b"); edit mode shows
         the bare ids ``_parse_dep_ids`` reads back on save, so `dcat edit` — which
         composes straight into edit mode without passing through ``enter_edit`` —
-        gets the same widget state as the `e` keypress (dogcat-1iie).
+        gets the same widget state as the `e` keypress.
         """
         with Horizontal(classes="deps-row"):
             yield Button(
@@ -645,7 +645,7 @@ class IssueDetailPanel(Widget, can_focus=True, can_focus_children=True):
                 body = f"  [{comment.id}] {comment.author} ({ts})"
                 body += f"\n    {comment.text}\n"
                 # User text: markup=False so "[/x]" neither crashes the panel
-                # nor vanishes as a tag (dogcat-6912).
+                # nor vanishes as a tag.
                 yield Static(body, classes="detail-section-body", markup=False)
 
     def on_mount(self) -> None:
@@ -686,7 +686,7 @@ class IssueDetailPanel(Widget, can_focus=True, can_focus_children=True):
             # cancel_edit flips the panel back to view mode before posting.
             # Posting Cancelled alone left _view_mode False whenever the host
             # had nothing to remount, so the dashboard stayed in "editing"
-            # and refused r, q and escape (dogcat-4r6t).
+            # and refused r, q and escape.
             self.cancel_edit()
         elif event.button.id == "save-btn":
             self.do_save()
@@ -873,7 +873,7 @@ class IssueDetailPanel(Widget, can_focus=True, can_focus_children=True):
         errors: list[str] = []
         # Resolve every typed id before diffing. Comparing the raw input against stored
         # full ids read a retyped partial id ("ab12" for "dc-ab12") as a removal plus an
-        # add, and the removal was applied (dogcat-2ag1).
+        # add, and the removal was applied.
         wanted_deps = self._resolve_dep_inputs(new_depends_on, errors)
         wanted_blks = self._resolve_dep_inputs(new_blocks, errors)
 
@@ -1176,7 +1176,7 @@ class IssueDetailPanel(Widget, can_focus=True, can_focus_children=True):
         """
         try:
             # Serialise with the dashboard's delete and reload workers, which
-            # replace or rewrite the same in-memory store (dogcat-28kk).
+            # replace or rewrite the same in-memory store.
             with storage_write_lock(self._storage):
                 result = commit()
         except Exception as e:
@@ -1244,12 +1244,12 @@ class IssueDetailPanel(Widget, can_focus=True, can_focus_children=True):
         The field update is one write and each dependency change another, so
         a failure after the first write is a partial save. That is reported as a warning
         naming what was written, with the saved issue, rather than as "Save failed" over
-        changes that are on disk (dogcat-2ag1).
+        changes that are on disk.
         """
         try:
             if "metadata" in updates:
                 # The panel's copy of the metadata can be older than the store, so
-                # only the manual flag is taken from it (dogcat-4poi).
+                # only the manual flag is taken from it.
                 from dogcat.models import set_manual_flag
 
                 manual = is_manual_issue(updates["metadata"])
@@ -1298,7 +1298,7 @@ class IssueDetailPanel(Widget, can_focus=True, can_focus_children=True):
             # The panel loaded another issue while the write was running.
             # The write is committed either way: post a stale Saved so the
             # host refreshes its list and reports it, without swapping the
-            # newer issue off screen (dogcat-28kk).
+            # newer issue off screen.
             self.post_message(self.Saved(result.issue, stale=True))
             return
         self.post_message(self.Saved(result.issue))

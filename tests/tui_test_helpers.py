@@ -31,8 +31,7 @@ async def wait_for_app_size(pilot: Pilot[Any], size: Size, *, tries: int = 50) -
     ``Pilot.pause`` returns once the event loop goes idle, which does not mean
     a posted message has been processed, and ``App.size`` only changes when
     ``App._on_resize`` handles one. Reading the size after a single pause
-    passes on a fast machine and loses the race on a loaded CI runner
-    (dogcat-1mvy).
+    passes on a fast machine and loses the race on a loaded CI runner.
     """
     for _ in range(tries):
         await pilot.pause()
@@ -54,7 +53,7 @@ async def wait_until(
     A worker finishing does not mean the messages it posts have been handled: a save
     posts ``_SaveComplete`` and then ``Saved`` before the app's handler runs, and that
     handler awaits a re-render before changing split-pane mode. One pause after
-    ``wait_for_workers`` loses that race on a slow runner (dogcat-1nav).
+    ``wait_for_workers`` loses that race on a slow runner.
     """
     for _ in range(tries):
         await pilot.pause()

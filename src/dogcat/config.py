@@ -36,7 +36,7 @@ DOGCATS_DIR_NAME = ".dogcats"
 #
 # One `dcat list` calls get_rc_walkup_boundary and load_config 4-5 times each, and a Tab
 # press calls them as often again; the boundary forks git and each load re-parses 2-3
-# TOML files (dogcat-2s9r). The memos below are keyed on a stat signature rather than on
+# TOML files. The memos below are keyed on a stat signature rather than on
 # the path alone, so a config edit made by another process is returned by the next read
 # — that matters for `dcat tui`, which is still running after an edit.
 #
@@ -139,7 +139,7 @@ def get_rc_walkup_boundary(start: Path | None = None) -> Path | None:
 
     The result is memoized per process, keyed on the start directory and on
     ``$HOME`` (the fallback), because the rev-parse fork otherwise runs 4-5
-    times per command (dogcat-2s9r). Call :func:`clear_caches` if a
+    times per command. Call :func:`clear_caches` if a
     repository is created underneath a directory already queried.
     """
     import os
@@ -260,7 +260,7 @@ _LIST_OF_STR_CONFIG_KEYS = (
 # Keys whose value MUST be a string.
 _STR_CONFIG_KEYS = ("namespace", "issue_prefix")
 # Keys whose value MUST be a bool. A string here ("false" / "no" / "0") would be truthy
-# under ``bool(...)`` and turn on a security-sensitive toggle without an error.
+# under ``bool(...)`` and turn the setting on without an error.
 _BOOL_CONFIG_KEYS = ("git_tracking",)
 
 # Every config key the runtime reads, in a stable order. Drives the typed
@@ -644,8 +644,7 @@ def atomic_write_toml(path: Path, payload: dict[str, Any]) -> None:
         os.replace(tmp_name, path)  # noqa: PTH105
         # Drop the memo here rather than in save_config / save_local_config: this is the
         # one function every config write calls, and a rewrite made within one mtime
-        # tick would otherwise leave the caller reading its own pre-write value
-        # (dogcat-2s9r).
+        # tick would otherwise leave the caller reading its own pre-write value.
         _toml_cache.pop(str(path), None)
     except BaseException:
         with contextlib.suppress(OSError):
@@ -817,9 +816,9 @@ def _detect_namespace_from_issues(dogcats_dir: str) -> str | None:
 
     Runs on every ``get_namespace`` call for a store whose config sets no
     namespace, and reads every line of issues.jsonl to do it — a second full
-    parse on top of the one storage already did, 1-2 times per command
-    (dogcat-48ti). Memoized on the file's (mtime_ns, size, inode), so an
-    append re-detects and a repeated call inside one command does not.
+    parse on top of the one storage already did, 1-2 times per command.
+    Memoized on the file's (mtime_ns, size, inode), so an append
+    re-detects and a repeated call inside one command does not.
 
     Args:
         dogcats_dir: Path to .dogcats directory
@@ -924,7 +923,7 @@ def extract_namespace(issue_id: str) -> str | None:
 # above. These shims kept the old ``*_prefix`` names importable for out-of-tree
 # callers through v0.13.1, the one release they were promised. Remove them in
 # v0.14.0: nothing in-tree imports them except tests/test_config.py, so the
-# deletion is these four lines plus that test. (dogcat-1tzm)
+# deletion is these four lines plus that test.
 get_issue_prefix = get_namespace
 set_issue_prefix = set_namespace
 extract_prefix = extract_namespace

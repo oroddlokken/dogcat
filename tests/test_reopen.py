@@ -112,7 +112,6 @@ class TestStorageReopen:
         Parallels ``TestStatusFinalityGuards.test_close_refuses_tombstoned_issue``.
         Without this guard, a reopen would clear deleted_* fields and change status to
         OPEN — undoing the deletion without an error and losing its forensic record.
-        (dogcat-5o1m)
         """
         issue = _make_issue()
         storage.create(issue)
@@ -190,7 +189,7 @@ class TestReopenEmitsEvent:
 
 
 class TestCLIReopenTombstoneFinality:
-    """The reopen CLI must refuse tombstoned issues. (dogcat-5o1m)."""
+    """The reopen CLI must refuse tombstoned issues.."""
 
     def test_reopen_tombstoned_issue_fails_at_cli(self, tmp_path: Path) -> None:
         """``dcat reopen`` on a tombstone exits non-zero with state intact."""

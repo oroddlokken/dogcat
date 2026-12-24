@@ -1,6 +1,7 @@
 """The pages of the web UI.
 
-Every page is a list with an issue beside it, inside ``templates/frame.html``.
+The pages are rendered inside ``templates/frame.html``, most of them as a list, a board
+or a graph with the open issue beside it.
 """
 
 from __future__ import annotations
@@ -215,8 +216,8 @@ def add_pages(
     def view_of(shown: ListRow | None) -> IssueView | None:
         if not shown:
             return None
-        # Only the open issue needs events, so no other repo reads them. This can be a
-        # newer snapshot than the one of the list, which has no history then.
+        # Only the open issue needs events, so those of other repos are not read. This
+        # can be a newer snapshot than the one of the list, which has no history then.
         repo = stores.get(shown.repo.name, history=True)
         full_id = shown.issue.full_id
         issue = repo and (repo.issues.get(full_id) or repo.deleted.get(full_id))
@@ -423,17 +424,16 @@ def add_pages(
         include = read_include(chosen)
         batches = {"k": _batches(), "kt": _batches("kt")}
         found = search_issues(stores.repos(), query, include, batches, pairs())
-        some = "open " if found.matches else ""
         many = len(query.split()) > 1
-        start = (
-            f"No {some}issue contains all of" if many else f"No {some}issues contain"
-        )
+        start = "No issue contains all of" if many else "No issues contain"
+        # The checkboxes leave out the matches that there are.
+        end = " with these choices." if found.matches else "."
         return listing(
             "Search",
             "search",
             found.groups,
             template="search.html",
-            empty=f"{start} “{query}”." if query else "",
+            empty=f"{start} “{query}”{end}" if query else "",
             query=query,
             boxes=[
                 (name, text, found.counts[name], name in include)

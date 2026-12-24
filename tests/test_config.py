@@ -136,7 +136,7 @@ class TestLoadSaveConfig:
     def test_string_in_list_typed_key_is_dropped(self, tmp_path: Path) -> None:
         """A scalar string where a list-of-strings is required is dropped.
 
-        Regression for dogcat-4o1p: TOML scalar-where-list values used to be accepted
+        Regression: TOML scalar-where-list values used to be accepted
         without a warning and iterated per character by later code, breaking visibility
         filters and crashing rename-namespace.
         """
@@ -174,9 +174,7 @@ class TestLoadSaveConfig:
     def test_string_in_bool_typed_key_is_dropped(self, tmp_path: Path) -> None:
         """``git_tracking = "false"`` is dropped (must be bool).
 
-        Regression for dogcat-22t5: a string here was truthy under the
-        old ``bool(config.get(...))`` and set a security-
-        sensitive toggle to True without a warning.
+        A non-empty string is truthy, so ``"false"`` could enable the setting.
         """
         dogcats_dir = tmp_path / ".dogcats"
         dogcats_dir.mkdir()
@@ -201,7 +199,7 @@ class TestLoadSaveConfig:
     def test_save_config_is_atomic(self, tmp_path: Path) -> None:
         """A failed write does not truncate or corrupt the existing config.
 
-        Regression for dogcat-1s7e: ``save_config`` used to truncate the file then
+        Regression: ``save_config`` used to truncate the file then
         write, so a kill / ENOSPC / power-loss mid-write left an empty TOML — which
         ``_load_toml`` parsed as ``{}`` without a warning, dropping every previously-set
         value.
@@ -249,7 +247,7 @@ class TestLoadSaveConfig:
     ) -> None:
         """Loading invalid TOML returns empty dict and warns.
 
-        Regression for dogcat-5ctk: a typo in config.toml previously made load_config
+        Regression: a typo in config.toml previously made load_config
         return "all defaults" and log nothing — the user was not told that their
         settings were ignored. Now logs a warning at WARNING level so it is printed with
         LOGLEVEL=WARNING.
@@ -567,7 +565,7 @@ class TestDetectPrefixFromIssues:
         assert prefix == "valid"
 
     def test_detect_from_the_namespace_field(self, tmp_path: Path) -> None:
-        """Current records have the namespace in a field of its own (dogcat-3q2q)."""
+        """Current records have the namespace in a field of its own."""
         from dogcat.models import Issue
         from dogcat.storage import JSONLStorage
 
@@ -852,7 +850,7 @@ class TestParseDogcatrc:
     def test_unreadable_rc_raises_value_error(self, tmp_path: Path) -> None:
         """An unreadable .dogcatrc raises ValueError, not PermissionError.
 
-        Regression for dogcat-2o1f: ``read_text`` on a chmod-0 file
+        Regression: ``read_text`` on a chmod-0 file
         raises PermissionError (an OSError, not a ValueError), which
         the call site only caught as ValueError — so every dcat
         invocation crashed with a raw traceback.
@@ -1364,7 +1362,7 @@ class TestLocalConfig:
 
 
 class TestDogcatConfig:
-    """Tests for the typed DogcatConfig wrapper (dogcat-4qyv)."""
+    """Tests for the typed DogcatConfig wrapper."""
 
     def test_from_dict_routes_known_and_unknown_keys(self) -> None:
         """Known keys are stored as attributes; unknown keys are stored in extra."""
@@ -1389,7 +1387,7 @@ class TestDogcatConfig:
     def test_roundtrip_preserves_forward_compat_keys(self) -> None:
         """from_dict -> to_dict is value-preserving, including unknown keys.
 
-        This is the core dogcat-4qyv guarantee: a load -> mutate -> save cycle
+        This is the core guarantee: a load -> mutate -> save cycle
         must not drop keys a newer dcat version wrote.
         """
         raw = {
@@ -1446,7 +1444,7 @@ class TestDogcatConfig:
 
 
 class TestConfigCaching:
-    """Per-process memos in config.py (dogcat-2s9r, dogcat-48ti).
+    """Per-process memos in config.py.
 
     Each test relies on the autouse ``_clear_config_caches`` fixture in conftest, so a
     memo from one test is never read by the next.

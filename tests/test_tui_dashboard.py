@@ -41,7 +41,7 @@ def _make_storage(
     ``dogcats_dir`` is pointed at a real on-disk path (an empty
     ``.dogcats`` directory) when ``tmp_path`` is provided. Without this, the dashboard's
     namespace config falls back to defaults without a message because the path lookup
-    short-circuits on a missing dir. (dogcat-wgjf)
+    short-circuits on a missing dir.
     """
     from dogcat.storage import JSONLStorage
 
@@ -364,7 +364,7 @@ class TestDashboardDeleteAction:
 
         ``storage.delete`` writes ``Status.TOMBSTONE`` and ``reopen`` accepts only
         ``Status.CLOSED``, so the dialog's earlier "recoverable with dcat reopen" hint
-        named a command that raises. (dogcat-2k0k)
+        named a command that raises.
         """
         issue = _make_issue(id="abc1", title="Deletable issue")
         storage = _make_storage([issue])
@@ -399,7 +399,7 @@ class TestDashboardDeleteAction:
             delete_btn = confirm_screen.query_one("#confirm-delete", Button)
             delete_btn.press()
             await pilot.pause()
-            # The write runs on a worker thread (dogcat-46i8).
+            # The write runs on a worker thread.
             await wait_for_workers(app)
 
             storage.delete.assert_called_once_with("dc-abc1")
@@ -467,7 +467,7 @@ class TestDashboardDeleteAction:
 
             await pilot.press("y")
             await pilot.pause()
-            # The write runs on a worker thread (dogcat-46i8).
+            # The write runs on a worker thread.
             await wait_for_workers(app)
 
             storage.delete.assert_called_once_with("dc-abc1")
@@ -517,7 +517,7 @@ class TestTUIWithRealStorage:
     ) -> None:
         """OptionList stays within terminal bounds when issues exceed visible rows.
 
-        Regression for dogcat-1ygm: with default OptionList sizing
+        Regression: with default OptionList sizing
         (height: auto, max-height: 100%), many issues caused the list to render
         past the footer with no scrollbar. An explicit height: 1fr fixes it.
         """
@@ -573,7 +573,7 @@ class TestTUIWithRealStorage:
 
 
 class TestStaleDataRevalidation:
-    """Report issues that another process deleted (dogcat-4g9i).
+    """Report issues that another process deleted.
 
     Refresh and panel re-mount must not re-show stale data without a warning when the
     issue was tombstoned by another process.
@@ -672,7 +672,7 @@ class TestStaleDataRevalidation:
 
 
 class TestInlineEditDataLossGuards:
-    """Refresh and resize must not wipe an open inline edit (dogcat-3r9z)."""
+    """Refresh and resize must not wipe an open inline edit."""
 
     @pytest.mark.asyncio
     async def test_refresh_blocked_during_inline_edit(
@@ -782,7 +782,7 @@ class TestInlineEditDataLossGuards:
 
             # Save — the post-save reapply must now collapse split-pane mode
             panel.do_save()
-            # The save runs on a worker thread (dogcat-46i8).
+            # The save runs on a worker thread.
             await wait_for_workers(app)
             await wait_until(
                 pilot, lambda: not app._split_mode, "split mode to collapse"

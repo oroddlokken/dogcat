@@ -730,7 +730,7 @@ class TestBlockedStatusPrecedence:
         """In-progress issues keep their own symbol even with open dependencies.
 
         Work that is underway is not blocked, and ``dcat pr`` never showed it as blocked
-        — the symbol now matches there (dogcat-132j).
+        — the symbol now matches there.
         """
         issue = Issue(
             id="ip1",

@@ -94,8 +94,7 @@ class DependencyType(str, Enum):
     """Dependency type enumeration.
 
     Every type blocks the issue. ``add_dependency`` rejects ``PARENT_CHILD`` and
-    ``RELATED``; they are here so that records from an older dcat still load
-    (dogcat-2924).
+    ``RELATED``; they are here so that records from an older dcat still load.
     """
 
     BLOCKS = "blocks"
@@ -133,7 +132,7 @@ def _safe_enum(
     the original value is stored there under ``field_name`` so the serializer
     can write it back through :func:`enum_wire_value` — otherwise the first
     rewrite by an older dcat would replace a newer dcat's value with
-    ``"unknown"`` (dogcat-60zr).
+    ``"unknown"``.
     """
     value_map = _ENUM_VALUE_MAPS.get(enum_cls)
     if value_map is None:
@@ -185,8 +184,7 @@ class LinkType(str, Enum):
     to a string for serialization.
 
     A link of any type never blocks. ``add_link`` rejects ``BLOCKS`` and
-    ``DEPENDS_ON``; they are here so that records from an older dcat still load
-    (dogcat-5xir).
+    ``DEPENDS_ON``; they are here so that records from an older dcat still load.
     """
 
     RELATES_TO = "relates_to"

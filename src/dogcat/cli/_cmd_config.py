@@ -325,10 +325,8 @@ def register(app: typer.Typer) -> None:
 
         from dogcat.global_config import GLOBAL_CONFIG_KEYS, load_global_config_raw
 
-        # A known key that is merely unset is not an error: it resolves to
-        # something, and `dcat config keys` used to be the only surface
-        # saying what — which is how a wrong default
-        # went unnoticed. An unknown key still errors. (dogcat-1w21)
+        # A known key that is unset is not an error: print the value that dcat uses
+        # without it. An unknown key is an error.
         if global_:
             global_data = load_global_config_raw()
             if key in global_data:
@@ -338,7 +336,7 @@ def register(app: typer.Typer) -> None:
                 # Exit 0 here too, or `dcat config get git_tracking` and
                 # `dcat config get --global git_tracking` would disagree on
                 # the same known-but-unset key. No store is resolved on this
-                # path, so a computed key reports no value. (dogcat-4uy5)
+                # path, so a computed key reports no value.
                 _emit_get(key, _resolve_unset(key, None), is_set=False)
                 return
             echo_error(f"Key '{key}' not found in global config")

@@ -1,9 +1,9 @@
 """A store may still contain the files of the removed inbox feature.
 
 Releases up to 0.14 wrote proposals to ``inbox.jsonl`` and archived them to
-``archive/inbox-closed-*.jsonl``. dcat no longer reads either file, and no command may
-change or delete them. The records are written here as text, not through the old storage
-class, so the tests describe the files that other repositories have.
+``archive/inbox-closed-*.jsonl``. Only the merge driver and ``dcat git rebase`` still
+read and write them; no other command may change or delete them. The records are written
+here as text, in the form that other repositories have.
 """
 
 from __future__ import annotations
@@ -172,7 +172,7 @@ def test_inbox_remote_config_key_is_kept(store: Path) -> None:
 
 
 def test_allow_creating_namespaces_config_key_is_kept(store: Path) -> None:
-    """The web form's config key in ``config.toml`` survives a config write."""
+    """The config key of the removed web form survives a config write."""
     shared_config = store / "config.toml"
     shared_config.write_text(
         f'namespace = "{_NAMESPACE}"\nallow_creating_namespaces = true\n'

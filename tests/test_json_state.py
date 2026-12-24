@@ -3,7 +3,7 @@
 The module is a process-wide singleton: a missed reset between invocations leaves JSON
 mode on for the next test (or worse, for a real CLI run that didn't pass ``--json``).
 The stickiness rule (subcommand ``set_json(False)`` does NOT downgrade after a global
-``True``) is subtle and affects every command's --json behaviour. (dogcat-r58w)
+``True``) is subtle and affects every command's --json behaviour.
 """
 
 from __future__ import annotations

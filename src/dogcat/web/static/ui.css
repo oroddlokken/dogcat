@@ -177,7 +177,7 @@ html.mac .off-mac, html:not(.mac) .on-mac { display: none; }
 .iid { grid-area: 2 / 2; justify-self: end; margin-top: 3px; font: 12px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--mut); white-space: nowrap; }
 .rns { grid-area: 2 / 2; justify-self: end; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 3px 5px; margin-top: 3px; min-width: 0; }
 .rns .rn { margin: 0; }
-.rn > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; } /* a long repo name is cut, never the ID */
+.rn > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; } /* a long namespace or repo name is cut, never the ID */
 .rn > span:last-child { flex: none; }
 .cards .rns { order: 9; margin: 0 0 0 auto; }
 .ev { display: grid; grid-template-columns: 44px minmax(0, 1fr); gap: 0 8px; }

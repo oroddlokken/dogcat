@@ -224,7 +224,7 @@ def _last_record(path: Any, record_type: str) -> dict[str, Any]:
 class TestUnknownEnumRoundTrip:
     """An unrecognised enum value is read as UNKNOWN but written back verbatim.
 
-    dogcat-60zr: an older dcat must not replace a newer dcat's value with
+    An older dcat must not replace a newer dcat's value with
     ``"unknown"`` when it rewrites the record.
     """
 
@@ -660,7 +660,7 @@ class TestValidation:
 
     @pytest.mark.parametrize("priority", [True, False])
     def test_validate_priority_rejects_bool(self, priority: bool) -> None:
-        """Bool is an int subclass — must be rejected explicitly (dogcat-65fm)."""
+        """Bool is an int subclass — must be rejected explicitly."""
         with pytest.raises(ValueError, match="Priority must be"):
             validate_priority(priority)  # type: ignore[arg-type]
 
@@ -1160,7 +1160,7 @@ class TestClassifyRecord:
 class TestValidateIssueRecordConsistency:
     """precheck_issue_record must fail exactly when dict_to_issue fails.
 
-    The lazy issue map (dogcat-4g8d) relies on this: records that pass validation at
+    The lazy issue map relies on this: records that pass validation at
     load time must materialize without raising later, and records that would crash
     materialization must be rejected at load time (so they are recorded in
     ``_bad_lines``). Any drift between the two functions breaks one of those guarantees.

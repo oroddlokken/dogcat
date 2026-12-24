@@ -241,7 +241,7 @@ class TestStreamWatcher:
     ) -> None:
         """Retention is capped so a days-long stream cannot grow forever.
 
-        dogcat-44ry: the list had no reader and no trim, so every event
+        Regression: the list had no reader and no trim, so every event
         payload stayed on the heap for the process lifetime.
         """
         from datetime import datetime
@@ -377,7 +377,7 @@ class TestStreamEmitterIncrementalParsing:
         # Simulate compaction by rewriting the file in place with a
         # subset of records. Drives the shrink from real file input
         # rather than mutating storage._issues / _dependencies / _links
-        # directly. (dogcat-308p)
+        # directly.
         kept_lines = [
             line
             for line in storage_path.read_text().splitlines()
@@ -477,7 +477,7 @@ class TestStreamEmitterIncrementalParsing:
 
 
 class TestIncrementalDiffScope:
-    """dogcat-3h90: the incremental path diffs only the touched records.
+    """The incremental path diffs only the touched records.
 
     The appended bytes already name which issues changed, so comparing
     every field of every issue in the store made per-event cost grow with
@@ -585,7 +585,7 @@ class TestIncrementalDiffScope:
 
 
 class TestEmissionOrder:
-    """dogcat-3h90: emission order survives the narrowed diff.
+    """Emission order survives the narrowed diff.
 
     The pre-change diff ran over the whole merged state, so events came out
     in the state's first-insertion order with this batch's new records last.
@@ -719,7 +719,7 @@ class TestEmissionOrder:
 
 
 class TestFullReloadAfterCompaction:
-    """dogcat-3h90 guard: compaction still gets a whole-store diff.
+    """Compaction still gets a whole-store diff.
 
     Narrowing the incremental path to the touched IDs is only safe because
     a rewritten file goes through _full_reload instead. If that path ever
@@ -807,12 +807,11 @@ class TestFullReloadAfterCompaction:
 
 
 class TestStreamEmitterPathFiltering:
-    """Regression tests for dogcat-55zt: watchdog dispatch paths.
+    """Regression tests: watchdog dispatch paths.
 
-    StreamEmitter.on_modified and on_moved were never directly exercised — tests called
-    _handle_file_change instead, so the path-suffix check (e.g. a typo
-    like endswith('issue.jsonl') instead of 'issues.jsonl') would not
-    have been caught.
+    These tests call StreamEmitter.on_modified and on_moved. A test that calls
+    _handle_file_change skips the path-suffix check, and would miss a typo
+    like endswith('issue.jsonl') instead of 'issues.jsonl'.
     """
 
     def test_on_modified_triggers_handler_for_issues_jsonl(

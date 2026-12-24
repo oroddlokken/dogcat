@@ -44,9 +44,9 @@ packages = ["src/dogcat"]
 # An include-list, not an exclude-list, because hatchling reads the root
 # .gitignore alone: a nested one, like the .hypothesis/ cache writes for itself,
 # left 458 files in every published sdist. tests/ stays out because nothing
-# builds from the tarball — the Homebrew formulas install the wheel (dogcat-q8g6).
+# builds from the tarball — the Homebrew formulas install the wheel.
 # docs/ and CHANGELOG.md stay out too: dcat reads neither, and [project.urls]
-# links to them (dogcat-1mgw).
+# links to them.
 include = [
   "/src",
   "/README.md",
@@ -169,8 +169,8 @@ ignore = [
 # S603/S607: the suite runs real `git` with fixed argv to build repo fixtures;
 #   the src-side calls have per-line noqa instead (see dogcat/git.py).
 # S108: "/tmp/..." here is fixture *text* fed to path parsing, never opened.
-# PLE2502: test_storage.py pins the round-trip of bidi control characters
-#   (dogcat-2rpd), so the file must literally contain them.
+# PLE2502: test_storage.py pins the round-trip of bidi control characters,
+#   so the file must literally contain them.
 "tests/**" = [
   "D103",
   "INP001",
@@ -190,9 +190,9 @@ ignore = [
 # aliases from cli/_list_options. Under `from __future__ import annotations`
 # Typer still resolves those annotations at runtime (get_type_hints), so the
 # imports must stay at module scope — TC001 ("move into TYPE_CHECKING") would
-# reintroduce a NameError. (dogcat-5bhv)
+# reintroduce a NameError.
 # Now every command module, not just the list views: --dogcats-dir and
-# --json moved into the same shared aliases. (dogcat-1fr8)
+# --json moved into the same shared aliases.
 "src/dogcat/cli/_cmd_*.py" = ["TC001"]
 
 [tool.pyright]

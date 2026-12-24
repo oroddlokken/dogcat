@@ -618,7 +618,6 @@ def _render_list_text(
         # the filters emptied the view — and three of those filters
         # (closed, snoozed, namespace) are on by default, so the user
         # never typed them. Asking the store distinguishes the two.
-        # (dogcat-2kex)
         if not storage.is_empty():
             typer.echo(
                 "No issues match these filters. Closed and snoozed issues "

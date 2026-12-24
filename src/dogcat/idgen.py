@@ -196,7 +196,7 @@ def next_comment_id(issue_id: str, existing_comment_ids: Iterable[str]) -> str:
 
     ``n`` is one above the highest ``-cN`` suffix among the existing ids, not
     ``len(comments) + 1``: once an earlier comment is deleted the count drops and would
-    reuse a number still used by a later comment (dogcat-1nx3). Ids without a numeric
+    reuse a number still used by a later comment. Ids without a numeric
     suffix are ignored.
     """
     highest = 0
@@ -330,7 +330,6 @@ class IDGenerator:
         self.existing_ids.add(full_id)
         return candidate_hash
 
-    # Alias for domain-specific clarity
     generate_issue_id = generate_id
 
     def generate_dependency_id(

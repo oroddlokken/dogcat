@@ -355,7 +355,7 @@ class TestCLIBlocked:
         the issue's own status, while `get_ready_work` filters to
         OPEN/IN_PROGRESS. So an issue set to the `blocked` status with no dependencies
         is in neither list, and the old header "Blocked (N):" led the reader to compare
-        two counts that never described the same set. (dogcat-57vc)
+        two counts that never described the same set.
         """
         dogcats_dir = tmp_path / ".dogcats"
         runner.invoke(app, ["init", "--dogcats-dir", str(dogcats_dir)])

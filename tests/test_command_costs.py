@@ -45,7 +45,7 @@ def costs(git_repo: GitRepo, monkeypatch: pytest.MonkeyPatch) -> Costs:
     git_repo.commit_all("Seed")
     monkeypatch.chdir(git_repo.path)
 
-    # Cached for the process, so an earlier test would hide its git process.
+    # Cached for the process: after an earlier test, no git process would be counted.
     get_default_operator.cache_clear()
 
     counted = Costs()
@@ -94,7 +94,6 @@ def costs(git_repo: GitRepo, monkeypatch: pytest.MonkeyPatch) -> Costs:
     ],
 )
 def test_command_costs(costs: Costs, args: list[str], expected: Costs) -> None:
-    """Each command does only the work it needs."""
     result = CliRunner().invoke(app, args)
 
     assert "Traceback" not in result.output

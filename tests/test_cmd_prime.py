@@ -92,7 +92,7 @@ class TestPrimeWithGlobalConfig:
 class TestPrimeGlobalFallbackSection:
     """prime names the active store and namespace when the global default store is used.
 
-    (dogcat-mbk1) An agent primed in a directory where no local store is found must be
+    An agent primed in a directory where no local store is found must be
     told which store its issues are written to and how to opt out.
     """
 
@@ -142,7 +142,7 @@ class TestPrimeDocumentsRealFlags:
     An agent follows this output literally, so a flag listed here that no
     command defines turns into a "No such option" exit on the agent's next
     move. `--editor` sat in the create/update list with no such option
-    anywhere in ``src/``. (dogcat-51pg)
+    anywhere in ``src/``.
     """
 
     def test_create_update_flag_list_matches_the_commands(
@@ -194,7 +194,7 @@ class TestGuideStatesTheDeferredParentException:
     `get_ready_work` (deps.py) drops every issue with a deferred ancestor
     and `_collapse_deferred_subtrees` hides them from
     `dcat list` unless --expand. Defer an epic and its children are left out of both,
-    which "children are NOT blocked by their parent" denies. (dogcat-5epn)
+    which "children are NOT blocked by their parent" denies.
     """
 
     def test_guide_names_the_exception(
@@ -220,7 +220,6 @@ class TestGuideStatesTheDeferredParentException:
         `dcat ready` drops them all; `dcat list` still previews up to
         MAX_PREVIEW_CHILDREN (3) under the parent and counts the rest, which is why the
         caveat says "previewing up to 3" rather than claiming none are shown.
-        (dogcat-5epn)
         """
         from dogcat.constants import MAX_PREVIEW_CHILDREN
 
@@ -280,7 +279,7 @@ class TestEnumOptionHelpMatchesTheParsers:
     `--status` help on create and update omitted `closed`, which
     `storage.update` handles and tab-completion offers, so the help and
     the completion menu on one flag disagreed. The lists are now rendered
-    from constants.STATUS_OPTIONS / TYPE_OPTIONS. (dogcat-85m4)
+    from constants.STATUS_OPTIONS / TYPE_OPTIONS.
     """
 
     @staticmethod
@@ -342,7 +341,7 @@ class TestSharedOptionAliasesSurviveDecorators:
     `with_ns_shim` copied raw annotation strings, so Typer resolved the shared
     `_list_options` aliases against `_helpers`' globals — which do not import them — and
     regenerated a default option without raising an error. Every ns-shimmed command
-    exposed `--json-output` instead of `--json`, with no error anywhere. (dogcat-1fr8)
+    exposed `--json-output` instead of `--json`, with no error anywhere.
     """
 
     @staticmethod

@@ -151,7 +151,7 @@ class TestArchiveBasic:
             assert last_record["status"] == "closed"
 
     def test_archive_survives_malformed_parseable_record(self, tmp_path: Path) -> None:
-        """A parseable-but-malformed record must not crash archive (dogcat-4258).
+        """A parseable-but-malformed record must not crash archive.
 
         A ``record_type: link`` missing ``from_id`` classifies as a link but
         raises KeyError on the key access. Before the fix that KeyError was not caught
@@ -732,7 +732,7 @@ class TestArchiveLockingRace:
     def test_archive_holds_storage_lock_during_rewrite(self, tmp_path: Path) -> None:
         """Archive acquires storage._file_lock before reading and rewrite.
 
-        Regression for the data-loss race described in dogcat-3ogg: archive used to
+        Regression for the data-loss race: archive used to
         read+rewrite without holding the advisory lock, so a concurrent ``dcat new``
         append written between the read and the atomic-replace was overwritten. We
         verify the fix by tracking lock acquisitions and asserting the archive holds the
@@ -809,7 +809,6 @@ class TestArchiveReadback:
     written archive back. Format drift in the archive writer (re-ordering, missing event
     records, extra whitespace) would not fail any other test. Users will eventually want
     to inspect old archives, so the archive file's format must be covered by a test.
-    (dogcat-cxif)
     """
 
     def test_archived_file_loads_via_jsonlstorage(self, tmp_path: Path) -> None:
@@ -958,7 +957,7 @@ class TestArchivePreservesUnknownRecords:
     It used to fall through ``classify_archived_line``'s issue branch, so one with a
     namespace/id that matched an archived issue was moved into the archive file as if it
     belonged to that issue. Nothing was lost, but the record was removed from the store
-    a newer dcat would look for it in (dogcat-68ij).
+    a newer dcat would look for it in.
     """
 
     def test_unknown_record_stays_in_issues_jsonl(self, tmp_path: Path) -> None:
@@ -1022,7 +1021,7 @@ def freeze_archive_clock(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 class TestArchiveSameSecondCollision:
-    """Two archive runs in one second must not overwrite each other (dogcat-4vfu).
+    """Two archive runs in one second must not overwrite each other.
 
     The filename's timestamp had second resolution and the writer replaces the
     destination rather than appending, so the second run's rename dropped the first

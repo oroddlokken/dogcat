@@ -117,7 +117,7 @@ class TestCLIInitPrefix:
     ) -> None:
         """Non-ASCII dir names slug identically for init and both resolvers.
 
-        Regression for dogcat-2acd: init used an inline isalnum()/strip
+        Regression: init used an inline isalnum()/strip
         sanitizer that kept non-ASCII letters and skipped NFKD
         transliteration, so a directory like "Ærøprosjekt" resolved to a
         different namespace than the config / global-config fallback
@@ -467,7 +467,7 @@ class TestCLIInitNoGit:
 class TestInitShadowWarning:
     """init warns when a new local store hides the global default store.
 
-    (dogcat-mbk1) Without the warning, `dcat init` in a directory that
+    Without the warning, `dcat init` in a directory that
     resolves to the global default_storage makes every command there
     use the new local store, and nothing tells the user: `dcat list`
     shows an empty store while the issues stay in the shared store.

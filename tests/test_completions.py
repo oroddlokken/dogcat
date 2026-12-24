@@ -547,7 +547,7 @@ class TestCompleteNamespaces:
         assert "dc" in values
         # Verify help text shows issue counts
         helps = dict(result)
-        assert "item(s)" in helps["dc"]
+        assert "issue(s)" in helps["dc"]
 
     def test_filters_by_prefix(
         self,

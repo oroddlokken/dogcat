@@ -5,7 +5,7 @@ the interesting part: tempfile cleanup on writer error, RuntimeError
 wrapping on rename failure, the trailing-newline guard for ``append``,
 and the (currently non-atomic) two-step ``split_and_rewrite_jsonl``
 rewrite where a failure on the second leg can leave records in both
-files. (dogcat-g6it)
+files.
 """
 
 from __future__ import annotations
@@ -167,7 +167,7 @@ class TestAppendJsonlPayload:
 
         The single-handle probe reads the size from ``tell()``; a
         seek-back on an empty file would raise, so the guard has to skip
-        it. (dogcat-47qk)
+        it.
         """
         target = tmp_path / "log.jsonl"
         target.write_bytes(b"")
@@ -179,7 +179,7 @@ class TestAppendJsonlPayload:
 
         The second append is made to a newline-terminated file and must not add a blank
         line. This is the case a ``tell()``-based probe breaks if it leaves the read
-        position where the data is written. (dogcat-47qk)
+        position where the data is written.
         """
         target = tmp_path / "log.jsonl"
         target.write_bytes(b"truncated")
@@ -227,7 +227,7 @@ class TestAppendJsonlPayload:
         """One append opens the target once, not twice.
 
         Guards the regression back to a separate probe handle plus a
-        separate append handle. (dogcat-47qk)
+        separate append handle.
         """
         target = tmp_path / "log.jsonl"
         target.write_bytes(b"truncated")
@@ -254,7 +254,7 @@ class TestAppendJsonlPayload:
         """The fsync is a deliberate durability choice — keep it.
 
         Trimming syscalls around the append must not trim the fsync
-        itself. (dogcat-47qk)
+        itself.
         """
         import dogcat._jsonl_io as io_mod
 
@@ -352,7 +352,6 @@ class TestSplitAndRewriteJsonl:
         whole file, ``splitlines(keepends=True)``, partition into two
         lists. The fixture contains the cases where the two could diverge — an
         unterminated final line, a bare ``\r`` mid-file, and a ``\r\n`` pair.
-        (dogcat-2fxc)
         """
         fixture = b"keep:1\nARCHIVE:1\n\nkeep:2\r\nARCHIVE:2\rkeep:3\n   \nARCHIVE:3"
 
@@ -397,7 +396,7 @@ class TestSplitAndRewriteJsonl:
         r"""Any read-chunk size yields the same two files.
 
         A ``\r\n`` split across two chunks is the case that would
-        otherwise turn one line into two. (dogcat-2fxc)
+        otherwise turn one line into two.
         """
         import dogcat._jsonl_io as io_mod
 
@@ -423,7 +422,7 @@ class TestSplitAndRewriteJsonl:
         """Three streaming passes must not mean three classify calls.
 
         The verdicts from the first pass are reused by the write passes, so a classifier
-        that parses JSON parses each line once. (dogcat-2fxc)
+        that parses JSON parses each line once.
         """
         source = tmp_path / "src.jsonl"
         archive = tmp_path / "arc.jsonl"
@@ -447,7 +446,6 @@ class TestSplitAndRewriteJsonl:
 
         The old implementation kept ~3x the file in memory at once; for 4 MB of input
         under a 64 KiB chunk, peak allocation must now be well under the file size.
-        (dogcat-2fxc)
         """
         import tracemalloc
 

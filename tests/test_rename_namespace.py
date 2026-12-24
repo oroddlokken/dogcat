@@ -270,7 +270,7 @@ class TestRenameNamespaceCLI:
 class TestSaveReloadRace:
     """Mutating ops must reload under the lock so concurrent appends survive.
 
-    Regression for dogcat-zu0c: change_namespace / rename_namespace /
+    Regression: change_namespace / rename_namespace /
     prune_tombstones / remove_dependencies previously called
     ``_save(_reload=False)`` after mutating *stale* in-memory state. If a concurrent
     process appended between our last ``_load()`` and our ``_save_locked()``, the
@@ -326,7 +326,7 @@ class TestSaveReloadRace:
 
 
 class TestRenameNamespaceGlobalFallbackGuard:
-    """rename-namespace refuses to run on the global default store. (dogcat-mbk1).
+    """rename-namespace refuses to run on the global default store..
 
     The "current" namespace in fallback mode is derived from the project
     root, not the store's config: renaming would rewrite the shared

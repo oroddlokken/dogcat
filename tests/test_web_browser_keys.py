@@ -35,7 +35,7 @@ class TestLetters:
     """The keys j, k, / and d."""
 
     def test_next_and_previous(self, page: Page, several_repos: str) -> None:
-        """Rows in a folded group are skipped, and the ends stop."""
+        """Rows in a folded group are skipped, and j and k stop at the ends."""
         page.goto(several_repos + _ORCHARD)
         _heading(page, "Repair the ladder")
         page.keyboard.press("k")
@@ -111,7 +111,7 @@ class TestEscape:
     """One step at a time."""
 
     def test_menu_field_and_issue(self, page: Page, several_repos: str) -> None:
-        """On the board, with all three open."""
+        """On the board: first the menu, then the search field, then the issue."""
         page.goto(f"{several_repos}/board?repo=orchard&open=orchard/orchard-pres")
         field = page.locator(".top input[type=search]")
         menu = page.locator("details.topview")
@@ -267,7 +267,7 @@ class TestWidth:
     def test_a_wide_list_in_a_narrower_window(
         self, page: Page, several_repos: str
     ) -> None:
-        """The issue keeps its room."""
+        """The issue stays at least 380 pixels wide."""
         page.goto(several_repos + _ORCHARD)
         page.locator(".grip").focus()
         for _ in range(25):

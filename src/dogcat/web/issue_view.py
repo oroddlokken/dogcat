@@ -28,7 +28,7 @@ _MANY_CLOSED = 5
 
 
 class Linked(NamedTuple):
-    """Another issue in the same repo, or only its ID when no store has it."""
+    """Another issue in the same repo, or only its ID when the repo does not have it."""
 
     full_id: str
     issue: Issue | None = None

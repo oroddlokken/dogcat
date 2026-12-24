@@ -31,7 +31,7 @@ HOUR = 3600.0
 
 # Persona thresholds. The hour and weekday ones are shares of all activity: an even
 # spread has 7/24 = 29% in the night hours, 4/24 = 17% in the morning ones and
-# 2/7 = 29% on a weekend. The others are shares of the closed issues.
+# 2/7 = 29% on a weekend. The other shares are of the closed issues.
 NIGHT_HOURS = frozenset({22, 23, 0, 1, 2, 3, 4})
 MORNING_HOURS = frozenset({5, 6, 7, 8})
 NIGHT_SHARE = 0.35
@@ -110,7 +110,7 @@ class OpenToClose:
 
 @dataclass(frozen=True)
 class Persona:
-    """A name for the pattern in the numbers, and the number behind it."""
+    """A name for the pattern in the numbers, and a sentence with the reason."""
 
     name: str
     reason: str
@@ -449,7 +449,7 @@ def persona(stats: Stats) -> Persona | None:
     return _from_rhythm(stats) or _from_issues(stats) or _STEADY
 
 
-_STEADY = Persona("The Steady Closer", "No habit stood out. The issues kept closing.")
+_STEADY = Persona("The Steady Closer", "No habit stood out.")
 
 
 def _from_rhythm(stats: Stats) -> Persona | None:

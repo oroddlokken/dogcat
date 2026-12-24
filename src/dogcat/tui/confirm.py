@@ -19,7 +19,7 @@ class ConfirmScreen(Screen[bool]):
         Binding("y", "confirm", "Confirm", show=False),
         Binding("n", "cancel", "Cancel", show=False),
         # Without this, q fell through to the app's quit binding and closed
-        # the whole TUI from a "Cancel"-focused dialog (dogcat-2ag1).
+        # the whole TUI from a "Cancel"-focused dialog.
         Binding("q", "cancel", "Cancel", show=False),
     ]
 
@@ -98,7 +98,7 @@ class ConfirmDiscardScreen(ConfirmScreen):
 
 
 class ConfirmQuitApp(App[ReturnType]):
-    """App that asks before it quits during an edit (dogcat-63l8, dogcat-ob2m)."""
+    """App that asks before it quits during an edit."""
 
     def _is_panel_editing(self) -> bool:
         """Check whether an editor screen has an open edit."""
@@ -132,7 +132,8 @@ class ConfirmQuitApp(App[ReturnType]):
             self.exit()
             return
         if self._is_save_running():
-            # A started write cannot be recalled, so there is nothing to discard.
+            # A write that has started cannot be cancelled, so there is nothing to
+            # discard.
             self.notify("Save in progress", severity="warning")
             return
         self.push_screen(ConfirmDiscardScreen(), callback=self._on_discard_answered)

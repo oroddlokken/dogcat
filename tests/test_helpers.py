@@ -155,7 +155,7 @@ class TestFindDogcatsDirWorktreeFallback:
 class TestRcWalkupBoundary:
     """Walk-up must not trust ancestors above git toplevel / $HOME.
 
-    Regression for dogcat-4107: a planted ``/tmp/.dogcatrc`` could redirect every dcat
+    Regression: a planted ``/tmp/.dogcatrc`` could redirect every dcat
     command running in a child workspace to another store without a message.
     """
 
@@ -206,7 +206,7 @@ class TestRcWalkupBoundary:
 
         The documented shared-store setup commits a .dogcatrc pointing at a
         sibling .dogcats/, so an out-of-tree target is the happy path, not a
-        warning-worthy event (dogcat-4w2b). The walk-up boundary and the
+        warning-worthy event. The walk-up boundary and the
         cross-user refusal remain the real guards.
         """
         from dogcat.config import refuse_if_rc_target_cross_user
@@ -238,9 +238,9 @@ class TestRcWalkupBoundary:
         """A differing owner uid between rc and target raises ValueError.
 
         This is the security boundary that stops a .dogcatrc planted by another user
-        from redirecting all reads/writes to a foreign store without a message
-        (dogcat-6b5l). Path.resolve() uses os.lstat, not Path.stat, so patching
-        Path.stat only affects the two uid reads.
+        from redirecting all reads/writes to a foreign store without a message.
+        Path.resolve() uses os.lstat, not Path.stat, so patching Path.stat only affects
+        the two uid reads.
         """
         from dogcat.config import refuse_if_rc_target_cross_user
 

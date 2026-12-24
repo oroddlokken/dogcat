@@ -134,10 +134,6 @@ class TestCLIGit:
         assert "setup" in result.stdout
 
 
-class TestCLIPrime:
-    """Test prime command."""
-
-
 class TestCLIGuide:
     """Test guide command."""
 
@@ -158,7 +154,7 @@ class TestCLIGuide:
     def test_guide_status_section_examples_parse(self) -> None:
         """Every example in 'Working on Issues' parses against the real CLI.
 
-        Regression for dogcat-2wdg: the guide listed ``dcat ip <id>`` and
+        Regression: the guide listed ``dcat ip <id>`` and
         ``dcat ir <id>`` as status setters, but ``ip``/``ir`` are list
         aliases whose positional argument is an integer limit.
         """
@@ -264,7 +260,7 @@ class TestCLICommandAliases:
         Annotated aliases in cli/_list_options; the ``typer.Option`` metadata (flags,
         help, completion) is in the annotation, so the alias cloner must resolve
         annotations (eval_str) or the ``-t`` short flag is lost and Typer regenerates a
-        plain ``--issue-type``. (dogcat-5bhv)
+        plain ``--issue-type``.
         """
         dogcats_dir = tmp_path / ".dogcats"
         runner.invoke(app, ["init", "--dogcats-dir", str(dogcats_dir)])
@@ -437,10 +433,6 @@ class TestCLICommandAliases:
         )
         assert result.exit_code == 0
         assert "Deferred task" in result.stdout
-
-
-class TestCLIInfo:
-    """Test info command."""
 
 
 class TestFormatIssueBriefMetadataColors:

@@ -68,7 +68,7 @@ is the only check of the exact files uploaded to PyPI.
 
 `scripts/homebrew-formula.rb.in` is the source of both formulas in the `oroddlokken/homebrew-tap`
 repo. Edit the template, never `Formula/dogcat.rb` or `Formula/dogcatwindowbed.rb`: each release
-writes the whole file again. A template change reaches brew users with the next release.
+writes the whole file again. Homebrew users get a template change with the next release.
 
 Both workflows run the same two scripts:
 
@@ -81,8 +81,8 @@ Both workflows run the same two scripts:
 
 `release.yml` updates the edge formula, `dogcatwindowbed`, and `publish.yml` updates both.
 
-Homebrew users get the dependency versions in `uv.lock`, so a security fix in a dependency reaches them
-only through a dogcat release. pip installs wheels only: before you update `uv.lock`, check that each
+Homebrew users get the dependency versions in `uv.lock`, and a security fix in one of them
+only with a dogcat release. pip installs wheels only: before you update `uv.lock`, check that each
 runtime dependency has wheels for the formula's Python version on macOS and Linux.
 
 No workflow installs a formula. After you change the template, install it from a local tap on macOS

@@ -9,8 +9,9 @@ from typing import TYPE_CHECKING
 import pytest
 from web_test_helpers import StoreFile, make_stores
 
-from dogcat.models import Status
+from dogcat.models import IssueType, Status
 from dogcat.web.app import create_app
+from dogcat.web.latest import ready_groups
 from dogcat.web.lists import CLOSED_BATCH, GROUPINGS, Group, group_issues
 from dogcat.web.stores import Stores
 
@@ -117,11 +118,28 @@ class TestGroupings:
         ]
 
     def test_epic_has_its_subtasks_below_it(self, orchard: Repo) -> None:
-        """At every level, and it counts them."""
+        """At every level. Its count has the one in progress too."""
         rows = group_issues(orchard, "epics")[1].rows
         epic = next(row for row in rows if row.issue.id == "epic")
         assert [row.issue.id for row in epic.below] == ["pick", "sort"]
-        assert epic.subtasks == 2
+        assert epic.subtasks == 3
+
+    def test_an_epic_counts_its_started_subtasks_too(self, tmp_path: Path) -> None:
+        """The count is the one on Ready, and the rows below are the others."""
+        store = StoreFile(tmp_path, "shop")
+        epic = store.add("epic", "Epic", issue_type=IssueType.EPIC)
+        store.add("wait", "Waiting", parent=epic)
+        store.add("work", "Started", parent=epic, status=Status.IN_PROGRESS)
+        store.add("view", "In review", parent=epic, status=Status.IN_REVIEW)
+        store.add("done", "Closed", parent=epic, status=Status.CLOSED)
+        repo = Stores([("shop", store.save())]).get("shop")
+        assert repo
+        row = group_issues(repo, "epics")[1].rows[0]
+        assert [x.issue.id for x in row.below] == ["wait"]
+        ready = next(
+            r for g in ready_groups([repo]) for r in g.rows if r.issue.id == "epic"
+        )
+        assert row.subtasks == ready.subtasks == 3
 
     def test_nested_subtasks_and_a_cycle(self, tmp_path: Path) -> None:
         """No issue is missing, also when two are the parent of each other."""
@@ -149,7 +167,7 @@ class TestRow:
             ("pres", "state", "P0, bug, 1d ago3 comments"),
             ("mark", "state", "P2, manual, 1d ago"),
             ("snoz", "state", "snoozed, P2, 1d ago"),
-            ("epic", "epics", "P1, epic, 1d ago, 2 open subtasks"),
+            ("epic", "epics", "P1, epic, 1d ago, 3 open subtasks"),
             ("row0", "state", "P2, 1d ago"),
         ],
     )

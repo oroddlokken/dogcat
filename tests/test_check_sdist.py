@@ -2,7 +2,7 @@
 
 The script checks what is published to PyPI, so the cases here are the two ways a
 release goes wrong: a cache directory included in the tarball and a tarball larger than
-its ceiling (dogcat-sin0). Building a real sdist would cost seconds per case and pin the
+its ceiling. Building a real sdist would cost seconds per case and pin the
 test to hatchling's behaviour rather than the script's, so each tarball is assembled by
 hand instead.
 """
@@ -107,7 +107,7 @@ class TestRejects:
 
     @pytest.mark.parametrize("member", ["docs/releasing.md", "CHANGELOG.md"])
     def test_docs_and_changelog_fail(self, tmp_path: Path, member: str) -> None:
-        """Neither is read by dcat, so neither is published (dogcat-1mgw)."""
+        """Neither is read by dcat, so neither is published."""
         path = _make_tarball(
             tmp_path / "dogcat-1.2.3.tar.gz",
             (*CLEAN_MEMBERS, member),

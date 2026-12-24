@@ -41,7 +41,7 @@ def _isolate_cwd(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     checkout root redirects every walk-up, failing tests in bulk and — via
     the repo's local config — making tests WRITE to the real
     .dogcats/config.local.toml. Tests that need a specific cwd chdir
-    themselves. (dogcat-mbk1)
+    themselves.
     """
     monkeypatch.chdir(tmp_path)
 

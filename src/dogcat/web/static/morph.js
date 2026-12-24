@@ -1,7 +1,7 @@
 // Makes a part of the page like a newer one, and changes only what differs. Focus, folds, selected
 // text and scroll positions are lost with the element they belong to, so elements are kept.
 
-/** Classes that the scripts set, which the server does not know about. */
+/** Classes that the scripts set, which are not in the server's HTML. */
 const OWN_CLASSES = ["all", "on", "slow", "fresh"];
 /** Attributes that belong to the person or to a script once the element is there. */
 const OWN_ATTRIBUTES = ["class", "open", "aria-expanded", "data-fresh"];
@@ -84,7 +84,7 @@ function morphAttributes(old, next, folds) {
   if (old.matches(".cm > .md:not(.cut)") && next.matches(".cut")) kept.push("all");
   const classes = [...new Set([...next.classList, ...kept])].join(" ");
   if (classes !== [...old.classList].join(" ")) old.setAttribute("class", classes);
-  // Copies, since both lists change while they are read.
+  // A copy, since the list changes while it is read.
   for (const { name } of Array.from(old.attributes)) {
     if (!next.hasAttribute(name) && !OWN_ATTRIBUTES.includes(name)) old.removeAttribute(name);
   }
@@ -183,7 +183,7 @@ function rememberFocus() {
 
 /**
  * Changes parts of the page without disturbing the person who reads it. The event "dcat:replaced"
- * then lets other scripts set again what the server does not know, before anything is drawn.
+ * then lets other scripts set again what is not in the server's HTML, before anything is drawn.
  * @param {() => void} change
  */
 export function undisturbed(change) {

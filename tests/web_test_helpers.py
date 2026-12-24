@@ -1,4 +1,4 @@
-"""Stores and a server for the tests of ``dcat web`` in a browser.
+"""Stores for the tests of ``dcat web``, and a server for those in a browser.
 
 Every name and text here is invented. dogcat is public, so never copy an issue from a
 real store into this file.
@@ -31,7 +31,7 @@ _LONG_TEXT = "The lamp has to turn at the same speed all night. " * 20
 
 
 class StoreFile:
-    """Writes the records of one store. The records are written by :meth:`save`."""
+    """The records of one store. :meth:`save` writes them to its issues.jsonl."""
 
     def __init__(self, folder: Path, namespace: str) -> None:
         self.folder = folder
@@ -84,9 +84,9 @@ class StoreFile:
 
 
 def make_stores(base: Path) -> list[tuple[str, Path]]:
-    """Write the stores that the browser tests share, and return their names and paths.
+    """Write the stores that several tests use, and return their names and paths.
 
-    ``orchard`` has every state, ``lighthouse`` refers to it, ``teapot`` has no open
+    ``orchard`` has most states, ``lighthouse`` refers to it, ``teapot`` has no open
     issues and ``cellar`` has lines that cannot be read.
     """
     return [

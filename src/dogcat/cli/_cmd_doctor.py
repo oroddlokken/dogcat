@@ -83,8 +83,7 @@ def register(app: typer.Typer) -> None:
         validation_details: list[ValidationError] = []
 
         # Find the store as get_storage() does. A local .dogcats/ is not always the
-        # store: next to a .dogcatrc it may contain only config.local.toml
-        # (dogcat-4xyh).
+        # store: next to a .dogcatrc it may contain only config.local.toml.
         if dogcats_dir == ".dogcats":
             dogcats_dir = find_dogcats_dir()
 
@@ -767,7 +766,7 @@ def _render_doctor_text(
         )
 
 
-# Issues listed under each heading of the post-merge report; --json has all of them.
+# Entries listed under each heading of the post-merge report; --json has all of them.
 _MAX_LISTED_REMOVALS = 10
 
 

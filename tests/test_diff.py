@@ -2,7 +2,7 @@
 
 The functions in :mod:`dogcat._diff` are the canonical rule used by
 storage, validate, and the diff CLI. Regressions to the diff semantics could pass
-every end-to-end test while writing wrong events to the event log. (dogcat-4skc)
+every end-to-end test while writing wrong events to the event log.
 """
 
 from __future__ import annotations

@@ -118,7 +118,7 @@ def record_status(storage: JSONLStorage, issue_id: str, status: str) -> None:
         elif (folder / AGENT_LINKS_FILENAME).exists():
             _rewrite(folder, lambda links: [x for x in links if x.issue_id != issue_id])
     except (OSError, RuntimeError, ValueError) as exc:
-        _logger.warning("The agent session of %s was not recorded: %s", issue_id, exc)
+        _logger.warning("The agent links of %s were not updated: %s", issue_id, exc)
 
 
 def _record(folder: Path, issue_id: str) -> None:
@@ -219,7 +219,9 @@ def _rewrite(
 
 
 def _make_ignored(folder: Path) -> bool:
-    """Return whether git ignores the file, after telling it to when it does not.
+    """Return whether the file stays out of git, after excluding it if necessary.
+
+    Also true outside a git repo.
 
     Repos made before this file existed do not have it in .gitignore. The pattern is
     written to .git/info/exclude, which is not committed, so no tracked file changes.

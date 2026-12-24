@@ -169,7 +169,7 @@ def test_cycles(shop: StoreFile) -> None:
     cards = _cards(graph)
     assert set(cards) == {"aaaa", "bbbb", "cccc", "evee", "adam"}
     assert len(graph.arrows) == 2
-    # The arrow that is left out is said in words.
+    # The issue whose arrow is left out has its blocker as text.
     assert sorted(cards[x].arrows for x in ("aaaa", "bbbb", "cccc")) == [
         False,
         True,

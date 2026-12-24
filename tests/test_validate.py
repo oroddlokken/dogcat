@@ -318,7 +318,7 @@ class TestValidateReferences:
         """A stale parent in a superseded record is not an error.
 
         The last record for an id is kept: only the resolved record's references matter
-        — the superseded one goes away at the next compaction (dogcat-5hcu).
+        — the superseded one goes away at the next compaction.
         """
         records = [
             _issue(issue_id="child", parent="test-gone"),
@@ -538,7 +538,6 @@ class TestDetectConcurrentEdits:
         The previous behaviour was to treat a failed load identically to
         ``no issues at this ref``, which made detect_concurrent_edits
         report a clean merge while real concurrent edits went unflagged.
-        (dogcat-9wj2)
         """
         repo = git_repo
         _install_merge_driver(repo)
@@ -661,7 +660,7 @@ class TestDoctorPostMerge:
     ) -> None:
         """Doctor --post-merge prints the field names of concurrent edits.
 
-        Stresses the user-facing case from dogcat-46xd: branches edit DIFFERENT fields,
+        Stresses the user-facing case: branches edit DIFFERENT fields,
         so LWW drops one without a message — doctor's CLI output must name both affected
         fields so the user can recover.
         """
@@ -717,7 +716,7 @@ class TestDoctorPostMerge:
         git_repo: GitRepo,
         monkeypatch: pytest.MonkeyPatch,
     ) -> None:
-        """What an archive on one branch did in the merge is printed (dogcat-4uf7)."""
+        """What an archive on one branch did in the merge is printed."""
         repo = git_repo
         monkeypatch.chdir(repo.path)
         _install_merge_driver(repo)

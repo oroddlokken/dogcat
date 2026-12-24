@@ -176,7 +176,7 @@ def complete_namespaces(
         ns_counts = get_namespaces(storage)
 
         return [
-            (ns, f"{count} item(s)")
+            (ns, f"{count} issue(s)")
             for ns, count in sorted(ns_counts.items())
             if ns.startswith(incomplete)
         ]
@@ -239,7 +239,7 @@ def complete_durations(incomplete: str) -> list[tuple[str, str]]:
 
 
 def complete_dates(incomplete: str) -> list[tuple[str, str]]:
-    """Complete recent date values for --closed-after / --closed-before."""
+    """Complete recent dates for the options that take a date."""
     from datetime import datetime, timedelta
 
     now = datetime.now(UTC)

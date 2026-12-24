@@ -591,7 +591,7 @@ class TestDiff:
 
 
 class TestDiffRecordsUnit:
-    """Unit tests for _diff_records / _classify_event_type (dogcat-4r3c)."""
+    """Unit tests for _diff_records / _classify_event_type."""
 
     def test_classify_event_type_new_vs_updated(self) -> None:
         """The status ladder maps closed/tombstone first, then new-vs-update."""

@@ -233,7 +233,7 @@ class TestGitCheck:
 
         The narrow pattern still contains 'merge=dcat-jsonl', so the old substring test
         reported it as configured while every .dogcats/archive/*.jsonl merged with git's
-        default text driver. (dogcat-3lnu)
+        default text driver.
         """
         repo = git_repo
         monkeypatch.chdir(repo.path)
@@ -258,7 +258,7 @@ class TestGitCheck:
 
         The check asks `git check-attr` what the rules resolve to rather
         than matching dcat's exact spelling, so a broader hand-written
-        pattern is not reported as a misconfiguration. (dogcat-3lnu)
+        pattern is not reported as a misconfiguration.
         """
         repo = git_repo
         monkeypatch.chdir(repo.path)
@@ -343,7 +343,7 @@ class TestGitSetup:
         so with the old `.dogcats/*.jsonl` the tracked archive files were merged by
         git's default text merge, which can write conflict markers into them. `git
         check-attr` is the only thing that proves the pattern, since the file contents
-        look plausible either way. (dogcat-1xgi)
+        look plausible either way.
         """
         repo = git_repo
         monkeypatch.chdir(repo.path)
@@ -385,7 +385,7 @@ class TestGitSetup:
         `dcat git guide` says *most* conflicts and that a rebase does not
         invoke the driver at all, so a reader who trusted the setup line
         would skip `dcat git rebase` and hand-resolve the JSONL — the edit
-        that corrupts the event log. (dogcat-1trf)
+        that corrupts the event log.
         """
         monkeypatch.chdir(git_repo.path)
 
@@ -441,7 +441,7 @@ class TestGitSetup:
 
         The guard tested the NEW string for membership, so a file containing the old
         narrow line never matched and setup appended beside it, accumulating a stale
-        line per upgrade. (dogcat-12v8)
+        line per upgrade.
         """
         repo = git_repo
         monkeypatch.chdir(repo.path)
@@ -466,7 +466,7 @@ class TestGitSetup:
         """A .gitattributes that already contains both lines contains one after setup.
 
         This is the state the append bug left behind, so setup has to repair it and not
-        just avoid adding another line. (dogcat-12v8)
+        just avoid adding another line.
         """
         repo = git_repo
         monkeypatch.chdir(repo.path)
@@ -489,7 +489,7 @@ class TestGitSetup:
 
         Setup adds its entry beside a broader hand-written rule rather than replacing it
         — an extra visible line is better than deleting a rule the user may be relying
-        on for other paths. (dogcat-12v8)
+        on for other paths.
         """
         repo = git_repo
         monkeypatch.chdir(repo.path)
@@ -531,7 +531,7 @@ class TestGitSetup:
 
         The rewrite went through `splitlines()` and rejoined on LF, so every
         line of a CRLF file changed and the user reviewed a whole-file diff
-        for a one-line upgrade. (dogcat-5xyt)
+        for a one-line upgrade.
         """
         repo = git_repo
         monkeypatch.chdir(repo.path)
@@ -578,7 +578,6 @@ class TestGitSetup:
 
         Rejoining on one dominant ending would rewrite the minority lines —
         the same whole-file diff the fix exists to avoid, just narrower.
-        (dogcat-5xyt)
         """
         repo = git_repo
         monkeypatch.chdir(repo.path)
@@ -603,7 +602,7 @@ class TestGitSetup:
         """The added path emitted its separator newline unconditionally.
 
         A file already ending in a newline therefore gained an empty line
-        along with the entry. (dogcat-5xyt)
+        along with the entry.
         """
         repo = git_repo
         monkeypatch.chdir(repo.path)
@@ -623,7 +622,7 @@ class TestGitSetup:
         git_repo: GitRepo,
         monkeypatch: pytest.MonkeyPatch,
     ) -> None:
-        """A missing final newline is supplied, not doubled (dogcat-5xyt)."""
+        """A missing final newline is supplied, not doubled."""
         repo = git_repo
         monkeypatch.chdir(repo.path)
 
@@ -815,7 +814,7 @@ def _archive_issue_line(issue_id: str) -> bytes:
 
 
 class TestArchiveFileMerging:
-    """End-to-end coverage for .dogcats/archive/*.jsonl (dogcat-5tc1).
+    """End-to-end coverage for .dogcats/archive/*.jsonl.
 
     The widened .gitattributes pattern and `dcat git rebase`'s switch to rglob both
     exist so that conflicts in tracked archive files are resolved by dogcat's merge

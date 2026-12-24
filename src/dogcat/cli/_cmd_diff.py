@@ -96,8 +96,7 @@ if TYPE_CHECKING:
 def _classify_event_type(status_new: str | None, *, is_new: bool) -> str:
     """Map a record's (new) status value to a diff event type.
 
-    Single source for the closed / tombstone / created-or-updated ladder
-    that the new and updated paths each repeated inline.
+    Single source for the closed / tombstone / created-or-updated ladder.
     """
     if status_new == "closed":
         return "closed"
@@ -206,7 +205,7 @@ def register(app: typer.Typer) -> None:
         """Show issue changes in the git working tree.
 
         Compares the current .dogcats/issues.jsonl against the last committed
-        version (HEAD), showing created, updated, and closed issues with
+        version (HEAD), showing created, updated, closed and deleted issues with
         field-level changes.
 
         Use --staged to compare the index (staged) against HEAD.

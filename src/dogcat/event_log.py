@@ -45,7 +45,7 @@ class FieldChange:
 class EventRecord:
     """A single event recording a change to an issue."""
 
-    event_type: str  # "created", "updated", "closed", "reopened", "deleted"
+    event_type: str  # "created", "updated", "closed", "reopened", "deleted", "removed"
     issue_id: str  # full_id, e.g. "dc-4kzj"
     timestamp: str  # ISO-8601
     by: str | None = None
@@ -73,11 +73,11 @@ _EVENT_RECORD_MARKERS = (b'"record_type":"event"', b'"record_type": "event"')
 
 # Written when an issue ID is taken out of issues.jsonl by an archive, a prune or a
 # namespace change. The merge driver needs it: a missing issue alone does not show
-# whether it was removed or lost (dogcat-2z7e). It is not part of the issue's history,
+# whether it was removed or lost. It is not part of the issue's history,
 # so :meth:`EventLog.read` skips it, and no rewrite of the file drops or renames it.
 REMOVED_EVENT_TYPE = "removed"
-# The bytes of that type as orjson writes them. They cannot be part of a title or a
-# change value, where the quotes would be escaped.
+# The bytes of that type as orjson writes them. A nested change value, such as metadata,
+# can contain them too, so a line with them is parsed before it is skipped.
 _REMOVED_EVENT_MARKER = b'"event_type":"removed"'
 
 
@@ -143,6 +143,14 @@ def build_removal_record(
 def is_removal_record(data: dict[str, Any]) -> bool:
     """Report whether an event record is one from :func:`build_removal_record`."""
     return data.get("event_type") == REMOVED_EVENT_TYPE
+
+
+def _is_removal_line(line: bytes) -> bool:
+    try:
+        data = orjson.loads(line)
+    except ValueError:
+        return False  # the caller parses it again and logs the malformed line
+    return isinstance(data, dict) and is_removal_record(cast("dict[str, Any]", data))
 
 
 def _serialize(event: EventRecord) -> dict[str, Any]:
@@ -292,7 +300,7 @@ class EventLog:
                 line = raw_line.strip()
                 if not line:
                     continue
-                if _REMOVED_EVENT_MARKER in line:
+                if _REMOVED_EVENT_MARKER in line and _is_removal_line(line):
                     continue
                 if line.startswith(EVENT_LINE_PREFIX):
                     # Canonical event line: filter on raw bytes. One missing

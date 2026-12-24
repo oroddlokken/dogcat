@@ -21,7 +21,7 @@ def _init_and_create(
 
     IDs are extracted from ``dcat create --json`` rather than parsed
     from stdout, so a UX rename or symbol change in the human output
-    cannot break the helper. (dogcat-3nfa)
+    cannot break the helper.
     """
     dogcats_dir = tmp_path / ".dogcats"
     runner.invoke(app, ["init", "--dogcats-dir", str(dogcats_dir)])
@@ -163,7 +163,7 @@ class TestRecentlyClosed:
 class TestLimitBoundaryHandling:
     """--limit 0 must truncate to empty; --limit -1 must be rejected.
 
-    Regression for dogcat-26a4: ``if limit:`` falsy-checks skipped truncation with no
+    Regression: ``if limit:`` falsy-checks skipped truncation with no
     error when ``--limit 0`` was passed, and ``-1`` was used as ``issues[:-1]``, which
     drops the last item.
     """
@@ -3442,7 +3442,7 @@ class TestRemoveCommand:
 
 
 class TestStatusByType:
-    """Test 'By type' breakdown in status command (dogcat-12zo)."""
+    """Test 'By type' breakdown in status command."""
 
     def test_status_shows_by_type(self, tmp_path: Path) -> None:
         """Test status shows issue counts by type."""
@@ -3516,7 +3516,7 @@ class TestStatusByType:
 
 
 class TestWorkflowTreeView:
-    """Test tree view in in-progress, in-review, and pr commands (dogcat-1403)."""
+    """Test tree view in in-progress, in-review, and pr commands."""
 
     def test_in_progress_tree_with_parent_child(self, tmp_path: Path) -> None:
         """Test in-progress shows tree when parent-child relationships exist."""
@@ -3782,7 +3782,7 @@ class TestWorkflowTreeView:
 
 
 class TestSearchContextSnippets:
-    """Test search context snippets (dogcat-5u7x)."""
+    """Test search context snippets."""
 
     def test_search_shows_description_snippet(self, tmp_path: Path) -> None:
         """Test search shows context snippet from description."""
@@ -3897,7 +3897,7 @@ class TestSearchContextSnippets:
 class TestCommandModuleLoadIsolation:
     """A broken _cmd_* import must not stop the other commands from being registered.
 
-    Regression for dogcat-1ge7: previously every module was eagerly
+    Regression: previously every module was eagerly
     imported and registered at the top of ``dogcat.cli``; one broken
     transitive (rich/textual ABI mismatch, etc.) crashed every dcat
     invocation — including the diagnostic ``dcat doctor`` command.

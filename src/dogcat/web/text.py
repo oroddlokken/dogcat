@@ -15,7 +15,7 @@ from markupsafe import Markup, escape
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping
 
-    # Returns the link for an issue ID, or None when no store has it.
+    # Returns the link for an issue ID, or None when the ID gets no link.
     IdLink = Callable[[str], Markup | None]
 
 # HTML in the text is shown as text, and markdown-it does not make links of

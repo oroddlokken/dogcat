@@ -357,7 +357,7 @@ def register(app: typer.Typer) -> None:
 
             # Use explicit --namespace if provided, otherwise fall back to config. The
             # path is the store's: next to a .dogcatrc, a local .dogcats/ may contain
-            # only config.local.toml (dogcat-1puc).
+            # only config.local.toml.
             namespace = (
                 namespace_opt
                 if namespace_opt is not None

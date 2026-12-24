@@ -23,7 +23,7 @@ hidden folders, symlinked folders, `node_modules`, `venv` and build output (`SKI
 `src/dogcat/find_stores.py`). A folder with a `.dogcatrc` shows the store that the file names.
 
 The browser remembers the choices under Display, the side of the left column, the order of the cards and of comments, the folded columns of the
-board and the width of the list. These are cookies and local storage whose names start with `dcat_`.
+board, the width of the list and the checkboxes of the search. These are cookies and local storage whose names start with `dcat_`.
 
 ## Developing
 
@@ -39,10 +39,10 @@ Linux.
   read again without a restart. Open pages load again by themselves.
 - Code that cannot start gives a page with the traceback until it is fixed. An error in one request
   gives a traceback on that page only. Without `--reload` the browser never gets a traceback.
-- The parent process (`src/dogcat/web/reloader.py`) has the port and starts the server as a child. It
-  imports only the standard library, watchdog, `address.py` and `config.py`. After a change to
-  `reloader.py`, `address.py` or `config.py`, or to host or port in dogcatweb.toml, stop it and start
-  it again.
+- The parent process (`src/dogcat/web/reloader.py`) has the port and starts the server as a child. At
+  module scope it imports only the standard library, `address.py` and `config.py`, so that an error in
+  other code does not stop it. After a change to `reloader.py`, `address.py` or `config.py`, or to
+  host or port in dogcatweb.toml, stop it and start it again.
 - It reads the real store, so the web UI must never write to one.
 
 ### HTML and scripts
@@ -136,7 +136,7 @@ email = "me@work.example"
 - `path` is a repo, or a folder that contains repos. A relative path starts from the file's folder.
 - `depth` is how many levels below `path` to search, 2 when left out and 0 for only `path` itself.
 - `exclude` has patterns for the path relative to `path`, so `archive` is only the folder directly
-  below it and `*/archive` is one further down. An excluded folder is not searched.
+  below it and `*/archive` is one at any deeper level. An excluded folder is not searched.
   `--exclude` has the same patterns, relative to the current folder. It is an error without `--depth`.
 - `name` is for a `path` that is a repo. Two repos with the same `name` give a warning, and each also
   gets the end of its path, for example `billing (work/api)`.
@@ -174,18 +174,18 @@ email = "me@work.example"
 
 ### Pages
 
-- Tabs: Board, Ready, Latest, Closed. The board is the start page, also for a single repo. Latest lists each issue once, at its last change, with the time and only that change ("closed"). The heading of a day counts the rows below it, and has the year when it is not this year. A name is shown only when someone else made the change.
+- Tabs: Board, Ready, Latest, Closed. The board is the start page, also for a single repo. Latest lists each issue once, at its last change, with the time and only that change ("closed"). The heading of a day counts its issues by kind, also those that are not loaded yet, and has the year when it is not this year. A name is shown only when someone else made the change.
 - Closed: by day, like Latest, with the time each issue was closed on the left. The heading of a day counts every issue closed that day, also those that are not loaded yet.
 - Latest and Closed have the same filter field as Ready. It finds issues that are not loaded yet, and the headings then count only the matches. Its text is kept between Board, Ready, Latest and Closed. The type, priority and label filters do not apply to these two.
-- Ready: the issues whose state is ready, so not those in progress, which `dcat ready` includes. It has a heading with a count for each priority, and the same filter field as the board. The newest is first in each priority. Epics are among the others and have their number of open subtasks. Subtasks name their epic.
+- Ready: the issues whose state is ready, so not those in progress, which `dcat ready` includes. It has a heading with a count for each priority, and the same filter field as the board. The most recently updated is first in each priority. Epics are among the others and have their number of open subtasks. Subtasks name their epic.
 - Every row and card has the issue's ID in the lower right corner. In lists that mix repos it is a badge in the colour of the repo, which replaces the repo's name; a pair has both IDs.
-- Repo page: grouped by state by default. Display has six groupings, the same choice for all repos: by state, by state folded, by state with epic name, by epic folded, by epic unfolded, by priority. In progress is always on top, and closed issues are folded. A filter field takes title, ID, label or type (its text says "Title, ID or label"), and finds closed issues that are not loaded yet. While it is used, the numbers in the headings are only the matches, "Ready (2)".
+- Repo page: grouped by state by default. Display has six groupings, the same choice for all repos: by state, by state folded, by state with epic name, by epic folded, by epic unfolded, by priority. In progress is always on top, and closed issues are folded. A filter field matches title, ID, type, priority, labels, state and "manual" (its text says "Title, ID or label"), and finds closed issues that are not loaded yet. While it is used, the numbers in the headings are only the matches, "Ready (2)".
 - Rows show the full title, or one line (key d, or Display), where the facts and the ID stay on the line and the title is cut. From 761 to 1080 pixels a repo's one-line rows have the facts and the ID on a second line. In lists that mix repos, one-line titles have the facts and the repo on a second line. So do Latest and Closed, also for a single repo.
 - Issue page: what blocks the issue is above the text. Parent, subtasks, dependencies and folded history are in a column on the right.
 - Issue IDs in text are links that show the ID. Long comments are folded, except the newest one, and "Show all" opens all of them. Comments are oldest first, with a switch, as in Jira.
 - Board: one column per state, in this order: deferred (with snoozed and draft), blocked, ready, in progress, in review, closed. An issue with an unknown status, written by a newer dcat, is in the first column. Deferred is folded to a strip, and so is every column without issues; a column widens when an issue arrives. When no other column except closed has issues, deferred is open each time the board opens, and folding it there is not remembered. The phone has the same strips, and shows the edge of the next column. It starts on in progress when something is there, otherwise on ready; Back and Reload return to the column you left. Clicking a heading folds or opens a column, and that is remembered. Cards are read-only and cannot be dragged.
 - Board: a menu beside the filter field sorts the cards by Priority (the most recently updated first in each), Updated (newest first) or Created (oldest first). Priority is the default. Choosing the order in use again reverses it, and an arrow shows the direction: down for highest or newest first. One choice applies to every column, except that closed is always newest first. By Created, a card has the time since it was created. For a single repo on a phone the button has only the arrow.
-- Board tab: all repos, with the ID badge on the card. A repo's page has a List / Board / Graph switch, and its board names the epic on the card. The repo column stays on the board when another repo is chosen. Its first row is "All open", which stays at the top and is chosen on the pages for all repos; on a repo's pages the repo is chosen there, and no tab at the top is.
+- Board tab: all repos, with the ID badge on the card. A repo's page has a List / Board / Graph switch, and its board names the epic on the card. On a board or a graph, the links in the repo column open the same view of the other repos. Its first row is "All open", which stays at the top and is chosen on the pages for all repos; on a repo's pages the repo is chosen there, and no tab at the top is.
 - Board: an issue opens beside the columns, and the address keeps it. Esc, Close or a click between the cards closes it. Another click on its card does so only with "Second click hides the issue" under Display, which is off by default. The columns keep their places meanwhile, and scroll sideways. A card that an agent moves goes to its new column and is yellow for a few seconds.
 - Graph: one repo at a time, never several together. It shows both what to start next and how the project fits together. A blocker is to the left of the issues it blocks. An epic is a box around its subtasks, with "3 of 8 closed" and a bar, so an arrow only ever means "blocks". Issues that are ready have a green edge and tint.
 - Graph: a dependency on a deferred issue is a dashed arrow, since dcat does not count it as blocking. "blocks 5" counts the open issues that wait for this one, directly or not. Closed issues are not drawn.
@@ -207,9 +207,9 @@ email = "me@work.example"
 - Single repo: tabs Board, Issues, Graph, Latest, Closed, the repo's name at the top left, and filters with counts in the left column. On a phone and below 1081 pixels they are in a Filters menu beside the filter field; its button names the filter in use.
 - Several repos: a switch at the top of the left column, "Repos" and "Filters", changes only what the column shows, and the browser remembers it. Filters has the type, priority and label filters of a single repo, and the name of the one in use is on the switch. It is disabled on pages without these filters, such as Latest and Closed, and the column has the repos there. Below 1081 pixels the filters are the same menu as for a single repo.
 - The last filter under Label is "No label", for one repo and for several. It is there only when an open issue has no label.
-- Several repos: the counts of the filters are of the page: all repos on the board, the ready issues on Ready, one repo on its List and Board. The same work in two repos counts once, for the type, priority and labels of both. "All open" above the repos counts it once too. Board and Ready keep the filter between them, and so do a repo's List and Board. Choosing another repo removes it, since labels differ between repos.
+- Several repos: the counts of the filters are of the page: all repos on the board, the ready issues on Ready, one repo on its List, Board and Graph. The same work in two repos counts once, for the type, priority and labels of both. "All open" above the repos counts it once too. Board and Ready keep the filter between them, and so do a repo's List, Board and Graph. Choosing another repo removes it, since labels differ between repos.
 - Changes made by agents appear at once and are yellow for a few seconds, in the list and in the open issue. They are not announced to screen readers.
-- Switching between Board and Issues, or a repo's List and Board, keeps the filter field's text and, for a single repo, the chosen type, priority or label.
+- Switching between Board, Issues and Graph, or a repo's List, Board and Graph, keeps the filter field's text and the chosen type, priority or label.
 - Display is in the top bar. On a phone it is on the Repos tab and beside the filter.
 - Keyboard: Cmd+K or Ctrl+K opens one field for pages, repos and issues. j, k, / and d stay. While a row is selected, Space, Shift+Space, PageDown and PageUp scroll the issue. Esc leaves a text field before it closes anything.
 - Linked issues (parent, subtasks, blockers, related, duplicates) have the ID before the title, and the state.
@@ -228,7 +228,7 @@ email = "me@work.example"
 ### Damaged files and names
 
 - A line below the top bar on every page names each damaged repo with a link, and says how many lines, or that the file, cannot be read. The repo has a warning triangle in the repo column, and on a phone the Repos tab has it.
-- The repo's own list and board say which lines and why, for example "Lines 811, 813 and 815: merge conflict markers". A file that cannot be read gives the reason and path in place of the list, and the repo is in its own group, "Cannot be read", at the top of the repo column.
+- The repo's own list, board and graph say which lines and why, for example "Lines 811, 813 and 815: merge conflict markers". A file that cannot be read gives the reason and path in place of the list, and the repo is in its own group, "Cannot be read", at the top of the repo column.
 - An empty file shows "No issues.", the same as a new repo.
 - Two repos with the same folder name get the shortest path that differs (`git/api`, `work/api`), unless dogcatweb.toml gives them a `name`.
 
@@ -246,7 +246,7 @@ email = "me@work.example"
 
 ### Words
 
-- "Open" means not closed. An open issue that can be started is "ready"; others are "snoozed" or "parent deferred".
+- "Open" means not closed. An issue with the status open is "ready" when it can be started, and otherwise "blocked", "snoozed" or "parent deferred".
 
 ### Stack
 

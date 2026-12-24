@@ -2,7 +2,7 @@
 
 :class:`Stores` has one :class:`Repo` per store: an immutable snapshot, replaced when
 the store's file changes. What depends on the clock is computed by
-:meth:`Repo.states`, which a page calls once per request.
+:meth:`Repo.states`, at each call.
 
 Nothing here calls a method that writes, locks or compacts.
 """
@@ -42,7 +42,7 @@ if TYPE_CHECKING:
     from dogcat.web.config import Identity
 
 _CONFLICT_MARKERS = (b"<<<<<<<", b"|||||||", b"=======", b">>>>>>>")
-# How often to read a store again when it changes while its events are read.
+# How many times to read the events, at most, when the store changes meanwhile.
 _EVENT_READS = 3
 
 
@@ -178,8 +178,9 @@ class Repo:
         """Return the state each issue is shown with, by full ID, as of now.
 
         The state is the status, except that an open issue is "blocked", "ready",
-        "snoozed" or "parent_deferred", and a deleted issue is "deleted". Call this
-        once per request: the answer depends on the clock and walks the whole store.
+        "snoozed" or "parent_deferred", and a deleted issue is "deleted". The
+        answer depends on the clock, and each call reads every issue, so call it as few
+        times as possible.
         """
         if self._store is None:
             return {}
@@ -218,6 +219,10 @@ class Repo:
             found.append(self.issues[child])
             stack.extend(reversed(children.get(child, ())))
         return found
+
+    def count_open_subtasks(self, issue_id: str) -> int:
+        """Return how many subtasks at every level are not closed."""
+        return sum(x.status.value != "closed" for x in self.subtasks(issue_id))
 
     def depends_on(self, issue_id: str) -> list[Issue]:
         """Return the issues that this one depends on, closed ones included."""

@@ -139,7 +139,7 @@ STATUS_OPTIONS = [
 # lists above rather than retyped per command. The hand-written copies had
 # already drifted: two --status helps omitted `closed`, which the parser
 # accepts and tab-completion offers, and --type was spelled five ways
-# including one truncated to "etc.". (dogcat-85m4)
+# including one truncated to "etc.".
 STATUS_VALUES_HELP = ", ".join(value for _label, value in STATUS_OPTIONS)
 TYPE_VALUES_HELP = ", ".join(value for _label, value in TYPE_OPTIONS)
 PRIORITY_VALUES_HELP = "0-4, p0-p4, or " + "/".join(PRIORITY_NAMES)
@@ -157,7 +157,7 @@ def parse_status_value(value: str) -> str:
     status without the ``deleted_*`` fields and without the confirmation ``dcat delete``
     asks for, leaving an issue no command can move again; ``unknown`` is the
     forward-compat sentinel for a status a newer dcat wrote, so writing it is never
-    meaningful. (dogcat-vsp8)
+    meaningful.
     """
     if value not in SELECTABLE_STATUSES:
         msg = f"Invalid status '{value}'. Valid values: {STATUS_VALUES_HELP}."
@@ -195,11 +195,11 @@ MERGE_DRIVER_ATTR = "dcat-jsonl"
 # directory separator, so ".dogcats/*.jsonl" left the tracked
 # .dogcats/archive/*.jsonl files on git's default text merge, free to
 # take conflict markers. ``**/`` matches zero or more directories, so
-# this one pattern covers both issues.jsonl and archive/. (dogcat-1xgi)
+# this one pattern covers both issues.jsonl and archive/.
 GITATTRIBUTES_ENTRY = ".dogcats/**/*.jsonl merge=dcat-jsonl"
 # Entries dcat itself wrote before that widening. `dcat git setup` rewrites one
 # of these in place instead of appending beside it, so upgrading leaves exactly
-# one dogcat entry rather than one per upgrade (dogcat-12v8). Only dcat's own
+# one dogcat entry rather than one per upgrade. Only dcat's own
 # spellings belong here — a hand-written pattern is the user's, and setup
 # leaves it alone.
 GITATTRIBUTES_LEGACY_ENTRIES = (".dogcats/*.jsonl merge=dcat-jsonl",)
@@ -207,7 +207,7 @@ GITATTRIBUTES_LEGACY_ENTRIES = (".dogcats/*.jsonl merge=dcat-jsonl",)
 # check-attr applies the pattern rules to any name. The archive probe is the whole point
 # of the pair: it is what a narrow pre-widening entry misses, and asking git is
 # preferred over reading the file because it also accepts an equivalent pattern the user
-# wrote by hand (dogcat-3lnu).
+# wrote by hand.
 GITATTRIBUTES_PROBE_PATHS = (
     ".dogcats/issues.jsonl",
     ".dogcats/archive/closed.jsonl",
@@ -288,9 +288,9 @@ DEFAULT_BRANCH_NAMES: frozenset[str] = frozenset({"main", "master"})
 # Validation limits + namespace rule
 # These are the only namespace shape rules in the codebase.
 # All three magnitudes were chosen by feel, not measured — no benchmark or
-# incident set them, so they are movable. What is not movable is their reach:
-# validate_issue and the TUI save path both enforce them, so raising one widens
-# what every surface accepts at once.
+# incident set them, so they are movable. Raising one applies to the CLI
+# and the TUI at once: validate_issue enforces all three, and the TUI save path also
+# checks the title and the description.
 #
 # What each bounds: a title is a one-line summary that has to stay legible in
 # `dcat list`; a description is free-form prose that ends up on a single JSONL
@@ -305,8 +305,6 @@ def is_valid_namespace(value: str) -> bool:
     """Return True if ``value`` is a well-formed namespace identifier.
 
     Allowed: ASCII letters, digits, underscore, hyphen, 1-64 chars.
-    This function does not NFKC-normalize ``value``; a caller that accepts user
-    input should do that first.
     """
     return (
         bool(value)

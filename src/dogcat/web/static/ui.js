@@ -1,4 +1,5 @@
-// What the pages do in the browser. Without it every tab and row still works as a link.
+// The menus, the colours, the left column and Esc. Without scripts every tab and row still works as
+// a link.
 
 const root = document.documentElement;
 /** @type {(selector: string) => HTMLElement | null} */

@@ -14,6 +14,7 @@ import sys
 from typing import TYPE_CHECKING, Any
 
 import meteorjson as orjson
+import pytest
 
 from dogcat.constants import MERGE_DRIVER_CMD
 from dogcat.merge_driver import (
@@ -29,9 +30,9 @@ from dogcat.models import DependencyType, Issue
 from dogcat.storage import JSONLStorage
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
     from pathlib import Path
 
-    import pytest
     from conftest import GitRepo
 
 
@@ -149,7 +150,7 @@ class TestMergeJSONL:
     def test_unknown_enum_values_survive_merge(self) -> None:
         """Enum values this dcat does not recognize are merged as raw strings.
 
-        dogcat-60zr: the driver works on dicts, so a status, issue type or
+        The driver works on dicts, so a status, issue type or
         dependency type written by a newer dcat must come out of the merge unchanged
         rather than as ``"unknown"``.
         """
@@ -252,7 +253,7 @@ class TestMergeJSONL:
     def test_issue_tombstone_is_kept_over_later_open_edit(self) -> None:
         """Tombstone is not overwritten by a later open-status edit.
 
-        Regression for dogcat-mro6: branch A deletes the issue, branch B
+        Regression: branch A deletes the issue, branch B
         edits it (later updated_at) without having merged the delete; the
         merge used to keep the open record and drop the tombstone without a
         warning.
@@ -325,7 +326,6 @@ class TestMergeJSONL:
         ours. Two collaborators merging the same pair of branches in
         opposite directions ended up with different content, which is
         exactly what the "convergent across argument order" claim denies.
-        (dogcat-1xgi)
         """
         ts = "2026-01-02T00:00:00+00:00"
         base = [_issue_record(id="tie", title="Original")]
@@ -354,7 +354,6 @@ class TestMergeJSONL:
         _ISSUE_STATUS_RANK (merge_driver.py) puts draft at 0 and the active
         statuses at 1, but `draft` appeared in no merge test.
         The draft record has the later timestamp, so only the rank can decide it.
-        (dogcat-1xgi)
         """
         for active in ("open", "in_progress", "in_review", "blocked", "deferred"):
             base = [_issue_record(id="d1", status="draft")]
@@ -390,7 +389,7 @@ class TestMergeJSONL:
         `test_issue_same_status_falls_back_to_updated_at` uses the *same*
         status on both sides, so equivalence across the five was never
         checked — a rank typo promoting one of them would not have failed
-        a test. (dogcat-1xgi)
+        a test.
         """
         from itertools import permutations
 
@@ -445,7 +444,7 @@ class TestMergeJSONL:
     def test_issue_cross_timezone_picks_absolute_later(self) -> None:
         """Updated_at is compared as absolute time, not lexicographically.
 
-        Regression for dogcat-623e: '+05:00' compares lex-greater than
+        Regression: '+05:00' compares lex-greater than
         '+00:00' even though the +05:00 record may be earlier in absolute
         time. Verify we pick the record that's truly later.
         """
@@ -501,7 +500,7 @@ class TestMergeJSONL:
         assert len(issues) == 1
         # The point of the test is that neither format reads as *later* than
         # the other, so this is a tie. The tie-break decides which side is kept, and
-        # that must not depend on argument order (dogcat-1xgi) — so assert the two
+        # that must not depend on argument order — so assert the two
         # orders agree rather than naming the side that is kept.
         swapped = [
             r for r in merge_jsonl(base, theirs, ours) if r["record_type"] == "issue"
@@ -779,7 +778,7 @@ class TestMergeDriverCLI:
 
         The driver replaces the ours file via a tempfile rename, and a tempfile is
         created 0600 — so unless the original mode is copied to it, a merge leaves the
-        store readable only by whoever merged. (dogcat-64nd)
+        store readable only by whoever merged.
         """
         from typer.testing import CliRunner
 
@@ -819,7 +818,7 @@ def _install_merge_driver(repo: GitRepo) -> None:
     upgraded from an older dcat still has until they re-run `dcat git setup`. Do not
     "fix" them to GITATTRIBUTES_ENTRY — the widened pattern is exercised where it
     matters, by tests/test_git_commands.py::TestArchiveFileMerging, which is the only
-    place a file below `.dogcats/` is in play. (dogcat-5tc1)
+    place a file below `.dogcats/` is in play.
     """
     repo.git("config", "merge.dcat-jsonl.driver", MERGE_DRIVER_CMD)
     attrs = repo.path / ".gitattributes"
@@ -1194,8 +1193,7 @@ class TestUnknownRecordKinds:
 
     The merger used to assemble its result from the four known record types only,
     and both callers overwrite the target file with that result — so a
-    record written by a newer dcat was erased, not merely unmerged
-    (dogcat-68ij).
+    record written by a newer dcat was erased, not merely unmerged.
     """
 
     def test_unknown_record_from_theirs_survives(self) -> None:
@@ -1374,7 +1372,7 @@ class TestUnknownRecordKinds:
         Surviving the merge is not enough. The next local write used to
         delete the record — the load routed it to the issue parser, flagged
         the store for compaction, and ``_append`` opened with a full rewrite
-        that emitted only the record types this dcat models (dogcat-68ij).
+        that emitted only the record types this dcat models.
         """
         repo = git_repo
         _install_merge_driver(repo)
@@ -1434,7 +1432,7 @@ def _kind(records: list[dict[str, Any]], record_type: str) -> list[dict[str, Any
 
 # Runs in a fresh interpreter so PYTHONHASHSEED actually takes effect: string
 # hashing is randomized per process, so an in-process loop would reuse one seed
-# and see a stable order even from the unsorted key union (dogcat-4ol3).
+# and see a stable order even from the unsorted key union.
 _ORDER_PROBE = """
 import meteorjson as orjson, sys
 from dogcat.merge_driver import merge_jsonl
@@ -1459,8 +1457,8 @@ sys.stdout.buffer.write(orjson.dumps(merged))
 class TestDependencyLinkConvergence:
     """Deps and links merge to the same bytes regardless of side or process.
 
-    Both halves were false until dogcat-4ol3: the key union was an unsorted
-    ``set`` union, and a key present on both sides resolved to ``theirs``.
+    An unsorted ``set`` union of the keys, or a key present on both sides that
+    resolves to ``theirs``, would break this.
     """
 
     def test_dep_output_order_is_stable_across_processes(self) -> None:
@@ -1569,8 +1567,34 @@ class TestDependencyLinkConvergence:
         assert [d["issue_id"] for d in forward] == ["test-kept"]
         assert forward == backward
 
+    @pytest.mark.parametrize("make", [_dep_record, _link_record], ids=["dep", "link"])
+    def test_a_record_added_again_is_kept_over_a_delete(
+        self, make: Callable[..., dict[str, Any]]
+    ) -> None:
+        """One side removes a record from base, the other removes and adds it again."""
+        old = make(created_at="2026-01-01T00:00:00+00:00")
+        new = make(created_at="2026-01-02T00:00:00+00:00")
+        removed = [old, {**old, "op": "remove"}]
+        again = [*removed, new]
+
+        assert merge_jsonl([old], removed, again) == [new]
+        assert merge_jsonl([old], again, removed) == [new]
+
+    @pytest.mark.parametrize("make", [_dep_record, _link_record], ids=["dep", "link"])
+    def test_the_same_time_in_another_form_is_not_a_new_record(
+        self, make: Callable[..., dict[str, Any]]
+    ) -> None:
+        """A rewrite of the file by another dcat does not undo the delete."""
+        base = [make(created_at="2026-01-01T00:00:00Z")]
+        rewritten = [
+            {**make(created_at="2026-01-01T00:00:00+00:00"), "dcat_version": "9.9.9"}
+        ]
+
+        assert merge_jsonl(base, [], rewritten) == []
+        assert merge_jsonl(base, rewritten, []) == []
+
     def test_unknown_records_still_survive_a_dep_merge(self) -> None:
-        """The dogcat-68ij guarantee is untouched by the dep/link changes."""
+        """Unknown records are kept when dependencies are merged too."""
         base = [_dep_record()]
         ours = [_dep_record(), _unknown_record(id="u1")]
         theirs = [_dep_record(), _unknown_record(id="u2")]
@@ -1587,7 +1611,7 @@ class TestTieBreakMemo:
     into three sets of distinct dicts, while ``git_rebase`` and the storage tests pass
     the same list object as more than one argument, so one dict can be in ours *and*
     theirs. An identity-keyed cache is only correct if those two shapes resolve the same
-    way (dogcat-1sbd).
+    way.
     """
 
     def test_aliased_records_merge_like_equal_copies(self) -> None:
@@ -1661,7 +1685,7 @@ class TestParentCycleFromMerge:
     """Two valid parent changes merge into a cycle, and the callers report it.
 
     The merger keeps both changes; picking one would drop an edit nobody
-    asked to lose. (dogcat-3v2f)
+    asked to lose.
     """
 
     def test_two_valid_branches_merge_into_a_cycle(self) -> None:

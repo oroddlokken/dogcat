@@ -1,9 +1,9 @@
 """Read-only access to the issues that ``dcat archive`` moved out of the store.
 
-``dcat show --archived`` and ``dcat search --archived`` use this module. Nothing
-here writes, and :class:`~dogcat.storage.JSONLStorage` never reads the archive
-files, so commands without the option do not pay for them, and a write command does
-not find an archived issue.
+``dcat show --archived``, ``dcat search --archived`` and ``dcat wrapped`` use this
+module. Nothing here writes, and :class:`~dogcat.storage.JSONLStorage` never reads the
+archive files, so a command that uses only the store does not read them, and a write
+command does not find an archived issue.
 """
 
 from __future__ import annotations

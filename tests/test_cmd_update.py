@@ -1166,7 +1166,7 @@ class TestUpdateStatusValidation:
 
         ``--status tombstone`` used to set the absorbing status with no
         ``deleted_at``/``deleted_by``/``deleted_reason``, after which update,
-        close and reopen all refused the issue. (dogcat-vsp8)
+        close and reopen all refused the issue.
         """
         from dogcat.storage import JSONLStorage
 

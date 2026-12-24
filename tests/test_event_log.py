@@ -4,16 +4,19 @@ from __future__ import annotations
 
 import json
 import logging
+from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
 import meteorjson as orjson
 import pytest
 
 from dogcat.event_log import (
+    REMOVED_EVENT_TYPE,
     EventLog,
     EventRecord,
     _deserialize,
     _serialize,
+    build_removal_record,
     diff_metadata,
 )
 
@@ -141,7 +144,7 @@ class TestEventLogAppendAndRead:
         without a trailing newline. ``append`` routes through
         ``append_jsonl_payload`` so the new event starts on its own line
         instead of concatenating onto the malformed last line as one malformed
-        line. (dogcat-61rd)
+        line.
         """
         # Simulate a truncated prior write: no trailing newline.
         corrupt_tail = b'{"record_type": "event", "truncat'
@@ -240,12 +243,38 @@ class TestEventLogAppendAndRead:
     def test_read_limit_negative_rejected(self, event_log: EventLog) -> None:
         """Negative limits are rejected with ``ValueError``.
 
-        Prior to dogcat-3r0s the API accepted ``limit=-1`` without an error and sliced
+        Regression: the API accepted ``limit=-1`` without an error and sliced
         off the last event (``events[:-1]``), an off-by-one bug observable to any caller
         passing through user input.
         """
         with pytest.raises(ValueError, match="limit must be"):
             event_log.read(limit=-1)
+
+    def test_a_change_value_can_look_like_a_removal_event(
+        self, event_log: EventLog
+    ) -> None:
+        """Only an event of the type "removed" is left out, and the limit skips it."""
+        value = {"event_type": REMOVED_EVENT_TYPE}
+        event_log.append(
+            EventRecord(
+                event_type="updated",
+                issue_id="dc-aaaa",
+                timestamp="2026-02-10T14:00:00+01:00",
+                changes={"metadata": {"old": {}, "new": value}},
+            )
+        )
+        removal = build_removal_record(
+            "dc-aaaa", datetime(2026, 2, 10, tzinfo=UTC), [], "archived"
+        )
+        with event_log.path.open("ab") as file:
+            file.write(orjson.dumps(removal) + b"\n")
+
+        for events in (
+            event_log.read(),
+            event_log.read(limit=1),
+            event_log.read(issue_id="dc-aaaa", limit=1),
+        ):
+            assert [event.event_type for event in events] == ["updated"]
 
     def test_read_limit_giant_returns_all(self, event_log: EventLog) -> None:
         """A limit larger than the total event count returns every event."""
@@ -296,7 +325,7 @@ class TestEventLogAppendAndRead:
     def test_read_skips_invalid_json_line(self, event_log: EventLog) -> None:
         """An invalid-JSON line in the middle is logged and skipped, not raised.
 
-        Regression for dogcat-4s8b: read() used to let JSONDecodeError propagate to
+        Regression: read() used to let JSONDecodeError propagate to
         ``dcat history`` etc.
         """
         valid_record = EventRecord(
@@ -355,7 +384,7 @@ class TestEventLogAppendAndRead:
 
 
 class TestReadScan:
-    """Tests for the raw-line scan behind ``read`` (dogcat-kvq3).
+    """Tests for the raw-line scan behind ``read``.
 
     ``read`` rejects most lines on a byte match and parses only the tail
     window a ``limit`` can reach, so these pin the cases where the raw

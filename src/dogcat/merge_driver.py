@@ -16,7 +16,8 @@ the guarantees are informal: formal model-checking is out of scope, so
 the invariants below are what callers can rely on, backed by the test
 suite (``tests/test_merge.py``, ``tests/test_merge_driver.py``).
 
-**Issues** (higher status rank, then last-writer-wins (LWW) by ``updated_at``)
+**Issues** (the only change, then a reopen, then the higher status rank, then
+last-writer-wins (LWW) by ``updated_at``)
 
 - Each side counts with the last record it has for an issue, as when the store loads.
   An earlier line, such as a close that was followed by a reopen, is not read. A
@@ -25,15 +26,15 @@ suite (``tests/test_merge.py``, ``tests/test_merge_driver.py``).
   or deleted comments (which are merged separately), the record of the other side is
   kept, whatever its status and ``updated_at``. A side with a record
   from before base has not changed anything (``_is_newer_than_base``).
-- *A reopen is kept* over the close that it undid (dogcat-4pcs). That is known when the
+- *A reopen is kept* over the close that it undid. That is known when the
   other side still has the close from base (same ``closed_at``), or when the events of
   the reopening side include that very close and a later change from closed. The second
   test works when base is older than the close, as after a squash merge.
 - A merged record that is not the version with the latest ``updated_at`` gets a time one
   microsecond after it, if the events do not show that it is newer. A later merge then
   does not take the result for an old record.
-- A tombstone is preferred over both of these. The rules below apply to every other
-  pair.
+- A tombstone is preferred over the only change and over a reopen. The rules below apply
+  to every other pair.
 - Status order: ``draft < open/in_progress/in_review/blocked/deferred <
   closed < tombstone``. The record with the higher status rank is kept whatever its
   ``updated_at``, so a concurrent edit that left the issue active on one branch cannot
@@ -46,7 +47,7 @@ suite (``tests/test_merge.py``, ``tests/test_merge_driver.py``).
   ``merge(base, ours, theirs)`` and ``merge(base, theirs, ours)`` agree. The rule used
   to be ``new_ts >= old_ts``, which resolved ties by arrival order and meant two
   collaborators merging the same pair of branches in opposite directions could end up
-  with different content (dogcat-1xgi).
+  with different content.
 - *Monotonic within a rank*: among edits at the same status rank a later
   edit can only ever be replaced by an even later edit; older versions
   never resurrect. Across ranks the record with the higher status rank is always kept,
@@ -57,7 +58,7 @@ suite (``tests/test_merge.py``, ``tests/test_merge_driver.py``).
 ``dcat archive``, ``dcat prune`` and a namespace change take an issue ID out of the
 file. They write a removal event for it, which stays in the file. An issue that is
 missing on one side is dropped from the merge, along with its other events, only when
-all of these are true (dogcat-2z7e):
+all of these are true:
 
 - the side where it is missing has a removal event for it that neither base nor the
   other side has;
@@ -75,16 +76,16 @@ all of these are true (dogcat-2z7e):
 
 Otherwise the issue is kept, because without the event a removed issue looks the same as
 one that was lost, for example when a conflict was committed with one side only. If the
-issue itself was in such a conflict and is archived afterwards, an edit that this commit
-left out is not seen, and is only in git history. Issues removed by dcat 0.16 or older
-have no event, so an old branch restores them.
+issue itself was in such a conflict and is archived afterwards, the merge does not
+detect an edit that this commit left out. That edit is only in git history. Issues
+removed by dcat 0.16 or older have no event, so an old branch restores them.
 
 **Moved issues**
 
 The removal event of a namespace change has the new ID. If one side moved an issue, the
 old ID is replaced with the new one in base and on the other side, in every issue,
 dependency, link and event, before anything else is merged. An edit on the other side is
-then merged with the moved issue instead of leaving a second copy (dogcat-5mob). If both
+then merged with the moved issue instead of leaving a second copy. If both
 sides moved it to different namespaces, both copies are kept.
 
 **Dependencies and Links** (proper three-way merge)
@@ -97,18 +98,20 @@ order. For each key (identity tuple) in the union of base, ours, and theirs:
   serialization ranks higher. Both sides agree on identity, so the only
   fields in play are ``created_at``/``created_by``; picking by content
   rather than by side label is what makes the choice survive a merge
-  run in the opposite direction (dogcat-4ol3).
+  run in the opposite direction.
 - Present in ours, **not** in theirs:
-    - If also in base → theirs deleted it; honor the deletion.
+    - If also in base → theirs deleted it; honor the deletion, unless ours added it
+      again.
     - If not in base → ours added it; keep it.
 - Present in theirs, **not** in ours:
-    - If also in base → ours deleted it; honor the deletion.
+    - If also in base → ours deleted it; honor the deletion, unless theirs added it
+      again.
     - If not in base → theirs added it; keep it.
 - *A delete on either side is kept when the other side did not change the record*. A
-  re-add by the other side is kept over a delete (because the re-add is observed as
-  "present in that side, not in base"). This matches a 2P-Set-like semantic but without
-  explicit tombstones — the base set is the boundary between "present, then removed" and
-  "added by one side".
+  re-add by the other side is kept over a delete: its record has a later ``created_at``
+  than the one in base, or base has no record. This matches a 2P-Set-like
+  semantic but without explicit tombstones — the base set is the boundary between
+  "present, then removed" and "added by one side".
 - *Deterministic and order-independent*: the key union is iterated in
   sorted order and both-sides conflicts resolve on content, so the records
   come out identical — same content, same lines — no matter which side
@@ -137,7 +140,7 @@ depend on argument order.
   deletion the way it is for deps and links. An older tool cannot tell
   an edit of a record type it does not understand from a delete of it, and
   keeping a stale copy is recoverable where dropping the only copy is
-  not (dogcat-68ij).
+  not.
 - The ``proposal`` records of a leftover ``inbox.jsonl`` merge by this rule too:
   releases up to 0.14 wrote them, and git still runs this driver on the file.
   ``classify_record`` logs no warning for them.
@@ -148,13 +151,15 @@ depend on argument order.
 **Invariants that hold across all record types**
 
 - *No data loss for additive edits*: any ``add``/``create`` present on
-  exactly one side and not in base survives the merge.
-- *A delete is kept when the other side did not change the record*: a delete (issue
-  tombstone, ``op=remove`` for deps/links) is preserved even if the other side has no
-  record of a change.
-- *The order of lines matters only within base*: for deps/links, the last record for a
-  key is used only among records *both* sides observed; truly concurrent adds and
-  deletes resolve via the three-way comparison above, not by timestamp.
+  exactly one side and not in base survives the merge, unless the other side has a
+  removal event for that version (see *Removed issues*).
+- *A delete is kept when the other side did not change the record*: this applies to an
+  issue tombstone and to ``op=remove`` for deps/links. A tombstone is kept over a change
+  too.
+- *The order of lines matters only within one version of the file*: the last record
+  for an issue, dependency or link in base, ours or theirs is the one that counts.
+  Between the versions the rules above decide. Concurrent adds and deletes of
+  deps/links resolve via the three-way comparison, not by timestamp.
 
 **Scope notes**
 
@@ -176,7 +181,7 @@ depend on argument order.
   neither it passes an empty base, every record reads as "added by one side", and a
   dependency or link deleted on one branch comes back. So can an issue that was changed
   just before it was archived. That command reports the case per file rather than
-  resolving it without a message (dogcat-5cvm).
+  resolving it without a message.
 - *A merge can create a parent cycle.* The parent link is a field of the
   issue record, and issue records merge one id at a time. Two branches
   that each make a valid change — A under B on one, B under A on the
@@ -189,7 +194,7 @@ depend on argument order.
   with the ``dcat update <id> --parent ""`` that breaks it
   (``find_new_parent_cycles``). A cycle that was already on one side is not
   reported at every merge: readers stop on a cycle, and ``dcat doctor``
-  reports every one of them (dogcat-3v2f).
+  reports every one of them.
 - *Octopus merges are not supported.* Git's octopus strategy
   (``git merge a b c``) bypasses per-file merge drivers when any
   branch produces a content conflict and aborts with "Should not be
@@ -202,14 +207,11 @@ depend on argument order.
   but which of the two ``created_at``/``created_by`` pairs survives is
   decided by content, not by side, so both collaborators keep the same
   one.
-- *This module and the storage layer break an exact tie differently.*
-  Here, two records for one id with equal ``updated_at`` resolve on canonical
-  serialization; ``JSONLStorage._load`` resolves two lines for one issue id by file
-  position, so the last line is kept whatever it contains. With a store that contains
-  such a pair, ``dcat show`` and this merger would each keep a different record. Nothing
-  observed produces one — ``datetime.now().astimezone()`` is microsecond resolution and
-  the paths that share a single ``now`` compact rather than append — so the two rules
-  are documented rather than unified (dogcat-4ol3).
+- *An exact tie is decided by content only between the two sides.* Two records for one
+  id with equal ``updated_at``, one on each side, resolve on canonical serialization.
+  Two such lines in one file resolve by file position, here
+  (``_last_issue_records``) as in ``JSONLStorage._load``, except that a
+  tombstone is kept over a later line here.
 """
 
 from __future__ import annotations
@@ -321,8 +323,8 @@ def parse_conflicted_jsonl(
 
     if not had_conflicts:
         return [], [], []
-    # Without lines in a base section the shared lines alone are not the base: the
-    # caller has to know that it must look for the base elsewhere.
+    # Without lines in a base section the shared lines alone are not the base. An empty
+    # list makes the caller look for the base elsewhere.
     return (base_records if had_base_lines else []), ours_records, theirs_records
 
 
@@ -482,8 +484,8 @@ def _bucket_by_kind(records: list[dict[str, Any]]) -> dict[str, list[dict[str, A
 
     Each merger below consumes its own bucket, so a record is classified
     once per merge instead of once per merger. Input order is preserved
-    within a bucket, which is what keeps issue LWW resolving
-    the same way it did when every merger rescanned the full list.
+    within a bucket, because the last record for an issue, dependency or link is the one
+    that counts.
 
     A record type outside :data:`_MERGE_KINDS` gets a bucket nothing reads, so a record
     type added to ``_KNOWN_RECORD_TYPES`` without a merger here is dropped from the
@@ -526,9 +528,9 @@ def _tie_break_key(record: dict[str, Any]) -> bytes:
     Which record this ranks higher is arbitrary — only that it ranks them
     the same way every time matters, since that is what makes
     ``merge(base, ours, theirs)`` and ``merge(base, theirs, ours)`` agree.
-    See the module docstring for the ``new_ts >= old_ts`` bug this replaced
-    (dogcat-1xgi). ``full_id`` cannot be the key: on an exact tie it is equal on both
-    sides by construction.
+    See the module docstring for the ``new_ts >= old_ts`` bug this replaced.
+    ``full_id`` cannot be the key: on an exact tie it is equal on both sides by
+    construction.
     """
     return orjson.dumps(record, option=orjson.OPT_SORT_KEYS)
 
@@ -562,9 +564,9 @@ def _last_issue_records(
     """Return the record each issue has in one file, keyed by full id.
 
     The last record for an id is used, as when the store loads: an earlier one is
-    history, and a close that was followed by a reopen must not count as a close
-    (dogcat-4pcs). A tombstone is the exception. No command undoes a delete, so a later
-    line for that id can only come from a merge made without this driver.
+    history, and a close that was followed by a reopen must not count as a close.
+    A tombstone is the exception. No command undoes a delete, so a later line for that
+    id can only come from a merge made without this driver.
     """
     issues: dict[str, dict[str, Any]] = {}
     for record in records:
@@ -584,8 +586,7 @@ def _issue_rank(record: dict[str, Any]) -> int:
     """Return the status rank of an issue record.
 
     An unrecognised status — a Status.UNKNOWN sentinel from a newer dcat — has the rank
-    of an active one, so it never overrides a close or tombstone and is never replaced
-    by a draft.
+    of an active one: lower than a close or a tombstone, higher than a draft.
     """
     status = record.get("status", "open")
     if not isinstance(status, str):
@@ -783,7 +784,7 @@ def _merge_comments(
     deleted: set[bytes] = set()
     if base is not None:
         for side, comments in ((ours, in_ours), (theirs, in_theirs)):
-            # A merge can take a deletion over without changing ``updated_at``.
+            # A merge can apply a deletion from the other side and keep ``updated_at``.
             same_version = (
                 side.updated_at == base.updated_at
                 and base.events.keys() <= side.events.keys()
@@ -915,7 +916,7 @@ def _follow_moves(
     """Give an issue that one side moved to another namespace its new ID everywhere.
 
     The change that the other side made under the old ID is then merged with the moved
-    issue (dogcat-5mob). If both sides moved an issue, each keeps its own new ID.
+    issue. If both sides moved an issue, each keeps its own new ID.
     """
     our_moves, their_moves = _moves_of(ours, base), _moves_of(theirs, base)
     if not our_moves and not their_moves:
@@ -1291,7 +1292,7 @@ def _merge_unknown(
     Identity is the canonical serialization: an unknown record type has no identity
     fields this module can key on, so byte-equal records are one record and everything
     else is two. That over-keeps and never over-deletes, which is the whole point — see
-    the module docstring for why ``base_records`` is not a parameter (dogcat-68ij).
+    the module docstring for why ``base_records`` is not a parameter.
 
     Returns:
         The records sorted by canonical serialization, so the output is
@@ -1314,8 +1315,8 @@ def _merge_three_way(
     """Three-way merge for add/remove records (deps, links).
 
     Replays each side to its effective state, then for each key in the union:
-    a deletion by one side is kept when the other side did not change the
-    record; an add not in base is kept; an add by both sides collapses to the
+    a deletion by one side is kept unless the other side added the record
+    again after base; an add not in base is kept; an add by both sides collapses to the
     record that ranks higher under :func:`_tie_break_key`, so the surviving
     audit metadata does not depend on which side was labeled theirs.
 
@@ -1325,7 +1326,7 @@ def _merge_three_way(
         three ``set``s of string tuples iterates in an order that Python's
         per-process hash randomization changes from run to run, so two
         collaborators merging the same branches produced the same records
-        on different lines (dogcat-4ol3).
+        on different lines.
     """
     base = _replay_with_ops(base_records, key_fn=key_fn)
     ours = _replay_with_ops(ours_records, key_fn=key_fn)
@@ -1339,12 +1340,20 @@ def _merge_three_way(
 
         if in_ours and in_theirs:
             merged[key] = max(ours[key], theirs[key], key=tie_break)
-        elif in_ours and not in_theirs:
-            if not in_base:
-                merged[key] = ours[key]
-        elif in_theirs and not in_ours and not in_base:
-            merged[key] = theirs[key]
+        elif in_ours or in_theirs:
+            record = ours[key] if in_ours else theirs[key]
+            if not in_base or _is_added_again(record, base[key]):
+                merged[key] = record
     return merged
+
+
+def _is_added_again(record: dict[str, Any], base: dict[str, Any]) -> bool:
+    """Return whether a dependency or link was removed and added since base.
+
+    Only the time tells: a rewrite of the file can change other fields of the record.
+    """
+    created, before = record.get("created_at"), base.get("created_at")
+    return _parse_iso_ts(created) > _parse_iso_ts(before)
 
 
 def find_parent_cycles_in_records(records: Iterable[dict[str, Any]]) -> list[list[str]]:
@@ -1427,9 +1436,10 @@ def merge_jsonl(
 
     Index of what each record type does; the module docstring is the merge algebra.
 
-    - Issues: union by full_id; a reopen of the close in base, then the higher status
-      rank, then the later ``updated_at``, is kept. An issue that one side has a
-      removal event for is dropped if the other side did not change it.
+    - Issues: union by full_id; a tombstone, then the only change since base, then a
+      reopen, then the higher status rank, then the later ``updated_at``, is kept. An
+      issue that one side has a removal event for is dropped if the other side did not
+      change it.
     - Events: union (deduplicated by identity tuple), without those of dropped issues.
     - Dependencies & Links: proper three-way merge using base records.
       A deletion by either side (present in base, absent from that side)
@@ -1449,7 +1459,7 @@ def merge_jsonl(
         ``record_type`` written by a newer dcat — survives verbatim
         rather than being dropped. Because the callers overwrite the
         file, dropping it here would erase it from the store rather than
-        merely leave it unmerged (dogcat-68ij). Unknown records go last
+        merely leave it unmerged. Unknown records go last
         so the known record types keep the byte-for-byte layout compaction
         produces.
     """

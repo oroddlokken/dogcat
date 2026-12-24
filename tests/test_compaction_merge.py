@@ -154,7 +154,7 @@ class TestConcurrentCompaction:
 
         # Branch A also touched issue1 (priority=0) only on its side. The
         # merge must preserve A's lone edit so we know the merge driver
-        # didn't drop one branch's work entirely. (dogcat-2bt3)
+        # didn't drop one branch's work entirely.
         issue1 = storage.get("test-issue1")
         assert issue1 is not None
         assert issue1.priority == 0

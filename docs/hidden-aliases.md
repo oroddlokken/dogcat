@@ -60,6 +60,7 @@ of those aliases exists yet: add a row here in the change that adds the alias.
 | `dcat git merge-driver` | git, through the merge driver that `dcat git setup` configures |
 | `dcat prime --replay` | the PreCompact hook that `dcat doctor --fix` installs; repeats the flags of the last `dcat prime` |
 | `dcat prime --tokens` | dcat's developers, to measure the length of the guide |
+| `dcat web --reload` | dcat's developers, through `just web`; restarts the server when the code changes |
 | `-A`, `--all-namespaces` and `--namespace` on commands that take an issue ID | tab completion; see [cli-conventions.md](cli-conventions.md) |
 
 ## Adding a compatibility alias

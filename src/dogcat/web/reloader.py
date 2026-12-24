@@ -166,9 +166,10 @@ def run_parent(
     watch: Path,
     hosts: Sequence[str] | None = None,
 ) -> int:
-    """Run ``command`` again after each change below ``watch``, until Ctrl+C.
+    """Run ``command`` again after each change to a Python file below ``watch``.
 
-    Returns the exit code for the parent process.
+    Returns the exit code for the parent process: 0 after Ctrl+C, or that of the first
+    child when it exits with an error of the command itself.
     """
     # An item is None for a changed file, or the child that exited.
     events: queue.Queue[subprocess.Popen[str] | None] = queue.Queue()

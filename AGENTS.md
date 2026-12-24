@@ -10,7 +10,7 @@ commands (`list`, `show`, `prime`) stay safe.
 ## Store safety
 
 `.dogcats/` is tracked in git — `issues.jsonl`, `config.toml` and `archive/*.jsonl`
-are all committed, and only `config.local.toml` and the lock file are ignored. Uncommitted issue
+are all committed, and only `config.local.toml`, `.agent_links*` and the lock file are ignored. Uncommitted issue
 records exist in exactly one place, so a git command that discards working-tree changes destroys
 them. Run `git status .dogcats/` before `git reset --hard`, `git checkout -- .`, `git clean`, or
 `git stash`, and confirm with the user if it reports changes.
@@ -54,7 +54,7 @@ it by name, and preview with `--dry-run` first: `dcat prune` (erases every tombs
 prompts for nothing), `dcat repair-jsonl`, `dcat backfill-history`, `dcat archive`.
 
 These commands block until a human quits them and will hang the session: `dcat tui`, `dcat new`,
-`dcat edit`, `dcat stream`, `dcat web`, `just web`. Verify that behavior with a test instead
+`dcat edit`, `dcat stream`, `dcat web`, `just web`, `just web-compare` without `--check`. Verify that behavior with a test instead
 (see `docs/testing.md`), or ask the user to run the command when a visual check is needed.
 
 ## Issue workflow

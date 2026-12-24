@@ -3,7 +3,7 @@
 ``with_branch`` adds ``--branch <name>`` to a command. When given, the command body runs
 inside :func:`dogcat.branch_store.branch_store`, so ``get_storage`` returns a scratch
 copy of the target branch's issues, and whatever it writes is committed onto that branch
-afterwards (dogcat-1fvb).
+afterwards.
 """
 
 from __future__ import annotations

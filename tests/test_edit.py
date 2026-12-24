@@ -45,7 +45,6 @@ def _make_storage() -> MagicMock:
     test references a method that the real class does not have. Without
     the spec, a refactor that renames or removes a method would let the
     editor tests continue to pass against the now-fictional API.
-    (dogcat-wgjf)
 
     ``create_issue`` mirrors the real factory shape: it builds an Issue
     from the keyword arguments (with a synthetic id) and records the
@@ -148,7 +147,7 @@ class TestCollapsibleFields:
 
             # Trigger save
             await pilot.press("ctrl+s")
-            # The save runs on a worker thread (dogcat-46i8).
+            # The save runs on a worker thread.
             await wait_for_workers(app)
 
         storage.update.assert_called_once()
@@ -173,7 +172,7 @@ class TestCollapsibleFields:
             title_input.value = "Changed title"
 
             await pilot.press("ctrl+s")
-            # The save runs on a worker thread (dogcat-46i8).
+            # The save runs on a worker thread.
             await wait_for_workers(app)
 
         storage.update.assert_called_once()
@@ -230,7 +229,7 @@ class TestExternalRefField:
             ref_input = app.query_one("#external-ref-input", Input)
             ref_input.value = "https://example.com"
             await pilot.press("ctrl+s")
-            # The save runs on a worker thread (dogcat-46i8).
+            # The save runs on a worker thread.
             await wait_for_workers(app)
 
         storage.update.assert_called_once()
@@ -249,7 +248,7 @@ class TestExternalRefField:
             title_input = app.query_one("#title-input", Input)
             title_input.value = "New title"
             await pilot.press("ctrl+s")
-            # The save runs on a worker thread (dogcat-46i8).
+            # The save runs on a worker thread.
             await wait_for_workers(app)
 
         storage.update.assert_called_once()
@@ -281,7 +280,7 @@ class TestCreateMode:
         async with app.run_test() as pilot:
             app.query_one("#title-input", Input).value = "My new issue"
             await pilot.press("ctrl+s")
-            # The save runs on a worker thread (dogcat-46i8).
+            # The save runs on a worker thread.
             await wait_for_workers(app)
 
         storage.create.assert_called_once()
@@ -299,7 +298,7 @@ class TestCreateMode:
         async with app.run_test() as pilot:
             # Leave title empty, try to save
             await pilot.press("ctrl+s")
-            # The save runs on a worker thread (dogcat-46i8).
+            # The save runs on a worker thread.
             await wait_for_workers(app)
 
         storage.create.assert_not_called()
@@ -334,7 +333,7 @@ class TestCreateMode:
             app.query_one("#acceptance-input", TextArea).load_text("Criteria here")
             app.query_one("#design-input", TextArea).load_text("Design doc")
             await pilot.press("ctrl+s")
-            # The save runs on a worker thread (dogcat-46i8).
+            # The save runs on a worker thread.
             await wait_for_workers(app)
 
         created = storage.create.call_args[0][0]
@@ -357,7 +356,7 @@ class TestCreateMode:
         async with app.run_test() as pilot:
             app.query_one("#title-input", Input).value = "Default test"
             await pilot.press("ctrl+s")
-            # The save runs on a worker thread (dogcat-46i8).
+            # The save runs on a worker thread.
             await wait_for_workers(app)
 
         created = storage.create.call_args[0][0]
@@ -376,7 +375,7 @@ class TestCreateMode:
         async with app.run_test() as pilot:
             app.query_one("#title-input", Input).value = "Namespace test"
             await pilot.press("ctrl+s")
-            # The save runs on a worker thread (dogcat-46i8).
+            # The save runs on a worker thread.
             await wait_for_workers(app)
 
         created = storage.create.call_args[0][0]
@@ -393,7 +392,7 @@ class TestCreateMode:
         async with app.run_test() as pilot:
             app.query_one("#title-input", Input).value = "No update"
             await pilot.press("ctrl+s")
-            # The save runs on a worker thread (dogcat-46i8).
+            # The save runs on a worker thread.
             await wait_for_workers(app)
 
         storage.update.assert_not_called()
@@ -455,7 +454,7 @@ class TestCreateModeShorthands:
 
         async with app.run_test() as pilot:
             await pilot.press("ctrl+s")
-            # The save runs on a worker thread (dogcat-46i8).
+            # The save runs on a worker thread.
             await wait_for_workers(app)
 
         storage.create.assert_called_once()
@@ -504,7 +503,7 @@ class TestParentPicker:
         parent_issue = _make_issue(id="par1", title="Parent issue")
         storage.list.return_value = [parent_issue]
         # The detail panel calls storage.get(parent) on mount to detect a
-        # tombstoned/missing parent (dogcat-4g9i). Make it find the parent.
+        # tombstoned/missing parent. Make it find the parent.
         storage.get.return_value = parent_issue
         storage.get_children.return_value = []
         app = IssueEditorApp(issue, storage)
@@ -569,7 +568,7 @@ class TestParentPicker:
             panel = app.query_one("#editor-panel", IssueDetailPanel)
             panel._on_parent_picked("dc-par1")
             await pilot.press("ctrl+s")
-            # The save runs on a worker thread (dogcat-46i8).
+            # The save runs on a worker thread.
             await wait_for_workers(app)
 
         storage.update.assert_called_once()
@@ -591,7 +590,7 @@ class TestParentPicker:
             panel = app.query_one("#editor-panel", IssueDetailPanel)
             panel._on_parent_picked("")
             await pilot.press("ctrl+s")
-            # The save runs on a worker thread (dogcat-46i8).
+            # The save runs on a worker thread.
             await wait_for_workers(app)
 
         storage.update.assert_called_once()
@@ -654,7 +653,7 @@ class TestParentPicker:
         async with app.run_test() as pilot:
             app.query_one("#title-input", Input).value = "New title"
             await pilot.press("ctrl+s")
-            # The save runs on a worker thread (dogcat-46i8).
+            # The save runs on a worker thread.
             await wait_for_workers(app)
 
         storage.update.assert_called_once()
@@ -822,7 +821,7 @@ class TestManualCheckboxToggle:
             checkbox = app.query_one("#manual-input", Checkbox)
             checkbox.value = True
             await pilot.press("ctrl+s")
-            # The save runs on a worker thread (dogcat-46i8).
+            # The save runs on a worker thread.
             await wait_for_workers(app)
 
         storage.update_with.assert_called_once()
@@ -844,7 +843,7 @@ class TestManualCheckboxToggle:
             checkbox = app.query_one("#manual-input", Checkbox)
             checkbox.value = False
             await pilot.press("ctrl+s")
-            # The save runs on a worker thread (dogcat-46i8).
+            # The save runs on a worker thread.
             await wait_for_workers(app)
 
         storage.update_with.assert_called_once()
@@ -868,7 +867,7 @@ class TestNoChangesToSave:
         async with app.run_test() as pilot:
             # Don't change anything, just save
             await pilot.press("ctrl+s")
-            # The save runs on a worker thread (dogcat-46i8).
+            # The save runs on a worker thread.
             await wait_for_workers(app)
 
         storage.update.assert_not_called()
@@ -890,7 +889,7 @@ class TestCreateModeStorageException:
         async with app.run_test() as pilot:
             app.query_one("#title-input", Input).value = "Will fail"
             await pilot.press("ctrl+s")
-            # The save runs on a worker thread (dogcat-46i8).
+            # The save runs on a worker thread.
             await wait_for_workers(app)
 
         # create was called but raised
@@ -915,7 +914,7 @@ class TestUpdateModeStorageException:
         async with app.run_test() as pilot:
             app.query_one("#title-input", Input).value = "Changed title"
             await pilot.press("ctrl+s")
-            # The save runs on a worker thread (dogcat-46i8).
+            # The save runs on a worker thread.
             await wait_for_workers(app)
 
         storage.update.assert_called_once()
@@ -923,7 +922,7 @@ class TestUpdateModeStorageException:
 
 
 class TestQuitDuringEdit:
-    """``dcat edit`` and ``dcat new`` ask before they discard an edit (dogcat-ob2m)."""
+    """``dcat edit`` and ``dcat new`` ask before they discard an edit."""
 
     @pytest.mark.asyncio
     @pytest.mark.parametrize("create_mode", [False, True])

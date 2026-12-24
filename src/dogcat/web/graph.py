@@ -1,4 +1,4 @@
-"""The graph of one repo: its open issues with an arrow for each dependency.
+"""The graph of one repo: its open issues, with arrows for their dependencies.
 
 A blocker is to the left of the issues it blocks. An epic is a box around its subtasks,
 so an arrow only ever means "blocks". The browser draws the cards in lines and columns
@@ -217,7 +217,8 @@ class _Builder:
     def _columns(self) -> dict[str, int]:
         """Return the column of each issue: one more than the last of its blockers.
 
-        In a cycle of dependencies, the first issue that is found in it is on the left.
+        In a cycle of dependencies, the first issue that is found in it is to the right
+        of its blockers.
         """
         columns: dict[str, int] = {}
         started: set[str] = set()

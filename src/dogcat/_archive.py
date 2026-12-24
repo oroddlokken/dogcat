@@ -24,8 +24,8 @@ if TYPE_CHECKING:
 class ArchivePartition:
     """Result of partitioning candidates into archivable + skipped sets.
 
-    ``kept_parents`` pairs each parent that stays in the store with the number of
-    its children in ``archivable``.
+    ``kept_parents`` pairs each parent that stays in the store, except a deleted
+    one, with the number of its children in ``archivable``.
     """
 
     archivable: list[Issue]

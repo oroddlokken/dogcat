@@ -80,7 +80,7 @@ def test_arrows_end_at_the_cards(
     ends = page.evaluate(_ENDS)
     assert len(ends) == 5
     assert ends == [[0, 0, 7, 0]] * 5
-    # A card with a long title is as high as the others.
+    # Every card has the same height, so the text of a long title must fit in it.
     spills = "(all) => all.filter((x) => x.scrollHeight > x.clientHeight + 1).length"
     assert page.locator(".graph .it").evaluate_all(spills) == 0
 

@@ -170,7 +170,7 @@ It runs until Ctrl+C. There are three ways to choose the repos:
 
 Choose another address with `--host` and `--port`, with `DCAT_WEB_HOST` and `DCAT_WEB_PORT`, or with `host` and `port` at the top of the file. A port in use is an error.
 
-There is no login. With the default address, only programs on your own machine can read the issues. With another `--host`, everybody who can connect to that address can read them. The server refuses requests for a host name that it does not know, so add the name you use in the browser: `dcat web --host 192.0.2.10 --allow-host laptop.example`.
+There is no login. With the default address, only programs on your own machine can read the issues. With another `--host`, everybody who can connect to that address can read them. Unless `--host` is `0.0.0.0` or `::`, the server refuses requests for a host name other than `localhost` and the `--host` address, so add the name you use in the browser: `dcat web --host 192.0.2.10 --allow-host laptop.example`.
 
 See [docs/web-ui.md](docs/web-ui.md#using-it) for every option and every key in the file.
 
@@ -178,7 +178,7 @@ See [docs/web-ui.md](docs/web-ui.md#using-it) for every option and every key in 
 
 dcat has a custom merge driver (`dcat git setup` installs it) that resolves most JSONL conflicts automatically. The driver merges the file record by record, with one rule for each record type:
 
-- **Issues**: the record with the higher status rank is kept; between statuses of the same rank, last-writer-wins (LWW) by `updated_at`. Status rank is `draft` < the active statuses (`open`, `in_progress`, `in_review`, `blocked`, `deferred`) < `closed` < `tombstone`; the record with the higher rank is kept regardless of timestamp, so a close or delete on one branch is never reverted by a later edit that left the issue open elsewhere. Within one rank the **entire** record with the later `updated_at` is kept — concurrent edits to different fields on the same issue may result in data loss. For example, if branch A edits the title and branch B edits the priority (with a later timestamp) and both leave the issue open, B's entire record is kept and A's title edit is lost.
+- **Issues**: the record with the higher status rank is kept; between statuses of the same rank, last-writer-wins (LWW) by `updated_at`. Status rank is `draft` < the active statuses (`open`, `in_progress`, `in_review`, `blocked`, `deferred`) < `closed` < `tombstone`; the record with the higher rank is kept regardless of timestamp, so a close or delete on one branch is never reverted by a later edit that left the issue open elsewhere. If only one branch changed the issue, its record is kept, and a reopen is kept over the close that it undid. Within one rank the **entire** record with the later `updated_at` is kept, except that the comments of both branches are merged — concurrent edits to different fields on the same issue may result in data loss. For example, if branch A edits the title and branch B edits the priority (with a later timestamp) and both leave the issue open, B's entire record is kept and A's title edit is lost.
 
 - **Dependencies & Links**: Three-way merge with add/remove semantics. A dependency or link deleted on one side stays deleted when the other side did not change it.
 

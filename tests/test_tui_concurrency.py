@@ -1,4 +1,4 @@
-"""TUI storage mutations run off the Textual event loop (dogcat-46i8).
+"""TUI storage mutations run off the Textual event loop.
 
 The write path takes an advisory flock that a concurrent ``dcat`` process can
 hold for up to the lock timeout. These tests hold that lock from the test
@@ -136,7 +136,7 @@ class TestContendedSave:
     async def test_manual_checkbox_keeps_metadata_written_meanwhile(
         self, tmp_path: Path
     ) -> None:
-        """Only the manual flag is taken from the panel's metadata (dogcat-4poi)."""
+        """Only the manual flag is taken from the panel's metadata."""
         storage = _make_store(tmp_path)
         issue = storage.create(Issue(id="meta1", title="Original"))
 
@@ -249,7 +249,7 @@ class TestLateResultHandling:
             assert panel.query_one("#title-input", Input).value == "Other issue"
 
         # Only a stale Saved for the issue that is no longer on screen, so the
-        # host refreshes its list without swapping the panel (dogcat-28kk) ...
+        # host refreshes its list without swapping the panel ...
         assert [i.full_id for i in app.saved] == [edited.full_id]
         assert app.saved_stale == [True]
         # ... and the write itself committed.

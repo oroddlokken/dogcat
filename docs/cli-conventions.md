@@ -67,7 +67,7 @@ Every CLI option whose values come from a fixed set — status, type, priority, 
 labels, config keys, export formats, dep and link types — registers an `autocompletion=` callback via
 Typer. Shared completers are in `src/dogcat/cli/_completions.py` and return `list[tuple[str, str]]`
 (value, description) pairs. A completer used by exactly one command may stay in that command's module
-(`_complete_by_values` in `_cmd_chart.py` is the current example); move it to `_completions.py` the
+(for example `_complete_by_values` in `_cmd_chart.py`); move it to `_completions.py` the
 moment a second command needs it.
 
 `--branch` completes local branch names through `complete_branches`.

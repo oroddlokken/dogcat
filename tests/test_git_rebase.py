@@ -294,7 +294,7 @@ class TestGitRebase:
 
         The resolve replaces the file via a tempfile rename, and a tempfile is created
         0600 — so unless the original mode is copied to it, a store shared with the rest
-        of the team is afterwards readable only by whoever rebased. (dogcat-64nd)
+        of the team is afterwards readable only by whoever rebased.
         """
         repo = git_repo
 
@@ -331,9 +331,9 @@ class TestGitRebaseSafety:
 
     All of it is about `dcat git rebase` not making a bad situation worse: it overwrites
     whole files, so it has to exclude concurrent writers, and it must never exit 0 when
-    a file still contains markers (dogcat-1n4x). The failure path has to stay legible
+    a file still contains markers. The failure path has to stay legible
     too — the user is mid-rebase, so a traceback or a name they cannot act on is its own
-    cost (dogcat-3qw3).
+    cost.
     """
 
     def test_waits_for_the_store_lock(
@@ -370,7 +370,7 @@ class TestGitRebaseSafety:
         This fires mid-rebase, and the likely cause is a lock file left by a
         process that is already gone — something the user can clear once
         they are told where it is. A traceback tells them nothing and looks
-        like dcat crashed on their conflicted store. (dogcat-3qw3)
+        like dcat crashed on their conflicted store.
         """
         from dogcat.constants import LOCK_FILENAME
 
@@ -401,7 +401,6 @@ class TestGitRebaseSafety:
         renamed away before the loop reaches it. That name was never the
         user's business, so reporting it mid-rebase — and failing the
         command over it — gave them something they could not act on.
-        (dogcat-3qw3)
         """
         repo = git_repo
 
@@ -442,7 +441,7 @@ class TestGitRebaseSafety:
 
         The vanished-file skip keys on FileNotFoundError alone. A permissions or I/O
         failure names a file that still exists and possibly still contains conflict
-        markers, so the command has to report it and exit 1. (dogcat-3qw3)
+        markers, so the command has to report it and exit 1.
         """
         repo = git_repo
 
@@ -501,7 +500,7 @@ class TestGitRebaseThreeWayBase:
 
     Git's default merge.conflictStyle writes no ||||||| section, so the markers alone
     never contain a base and the dep/link merge falls back to a union that restores
-    deletions. (dogcat-5cvm)
+    deletions.
     """
 
     def test_dependency_removal_survives_a_real_rebase(
@@ -559,7 +558,7 @@ class TestGitRebaseThreeWayBase:
 
         One branch archives an issue, the other adds a child to it. Git takes the
         removed lines out before the conflict starts, so the markers do not show that
-        the issue was in base. (dogcat-64ar)
+        the issue was in base.
         """
         from typer.testing import CliRunner
 
@@ -676,7 +675,6 @@ class TestGitRebaseThreeWayBase:
 
         Each side moves one issue under the other. The resolve keeps both
         changes, exits 0, and prints the update that breaks the cycle.
-        (dogcat-3v2f)
         """
         repo = git_repo
 
@@ -725,7 +723,7 @@ class TestGitRebaseThreeWayBase:
         """A parent cycle already in HEAD is not from this resolve, so it is not named.
 
         ``dcat doctor`` reports it; repeating it at every resolve until
-        someone breaks it would say the resolve made it. (dogcat-3v2f)
+        someone breaks it would say the resolve made it.
         """
         repo = git_repo
 
@@ -767,7 +765,7 @@ class TestGitRebaseThreeWayBase:
         """A record type this dcat does not recognize is still in the file after.
 
         `dcat git rebase` writes merge_jsonl's output over the file, so the
-        preservation guarantee from dogcat-68ij only holds if this caller
+        preservation guarantee only holds if this caller
         keeps it too.
         """
         repo = git_repo

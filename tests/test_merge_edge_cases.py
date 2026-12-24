@@ -168,10 +168,9 @@ class TestMergeEdgeCases:
     def test_unknown_record_types_preserved(self) -> None:
         """Unknown record types pass through instead of being dropped.
 
-        This test asserted the opposite until dogcat-68ij, on the reasoning
-        that skipping an unknown record type was the conservative choice. It is not:
+        Skipping an unknown record type is not the conservative choice:
         both callers overwrite the target file with this list, so skipping
-        erased the record. The record types this dcat understands merge exactly as
+        would erase the record. The record types this dcat understands merge exactly as
         before; see ``tests/test_merge_driver.py::TestUnknownRecordKinds``
         for the dedup, ordering and non-deletion rules.
         """

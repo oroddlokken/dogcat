@@ -104,7 +104,7 @@ class TestFailedCreateEmitsNoEvent:
 
     A regression that emits the ``created`` event before validation
     raises would leave a stray event for a record that never persisted.
-    The event log should reflect only successful operations. (dogcat-5j73)
+    The event log should reflect only successful operations.
     """
 
     def test_duplicate_id_does_not_emit_second_event(

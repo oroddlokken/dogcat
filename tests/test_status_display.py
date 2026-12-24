@@ -1,4 +1,4 @@
-"""Tests for the shared blocked-status symbol resolution (dogcat-4gj6)."""
+"""Tests for the shared blocked-status symbol resolution."""
 
 from __future__ import annotations
 
@@ -85,7 +85,7 @@ class TestRenderersAgree:
 
 
 class TestInProgressIsExempt:
-    """An issue you have started is not shown as blocked (dogcat-132j).
+    """An issue you have started is not shown as blocked.
 
     This applies whatever the status of its deps.
     """
@@ -120,7 +120,7 @@ def _create(dogcats_dir: Path, title: str, *extra: str) -> str:
 
 
 class TestListAndPrAgree:
-    """``dcat list`` and ``dcat pr`` resolve one symbol per issue (dogcat-132j)."""
+    """``dcat list`` and ``dcat pr`` resolve one symbol per issue."""
 
     def _blocked_pair(self, dogcats_dir: Path, status: str) -> tuple[str, str]:
         """Build a blocker plus a dependent issue at ``status``; return both ids."""

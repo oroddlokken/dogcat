@@ -15,7 +15,7 @@ from dogcat.storage import JSONLStorage
 # Absolute path to the repo's ``src/`` so child subprocess imports work
 # regardless of the cwd pytest was invoked from. With ``'src'`` (a bare relative path),
 # pytest run from any other dir imported the installed dogcat package without a message,
-# or the import failed. (dogcat-1m8h)
+# or the import failed.
 _REPO_SRC = Path(__file__).resolve().parents[1] / "src"
 
 

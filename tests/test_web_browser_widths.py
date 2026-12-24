@@ -253,7 +253,7 @@ class TestPhone:
 
     @pytest.mark.parametrize("path", ["/", "/repos", "/r/orchard", "/ready"])
     def test_display(self, page: Page, several_repos: str, path: str) -> None:
-        """It fits in the window, and the menu in the top bar follows it."""
+        """It fits in the window, and the menu in the top bar shows the same choice."""
         page.goto(several_repos + path)
         menu = page.locator(".mid .listview")
         menu.locator("summary").click()

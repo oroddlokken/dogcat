@@ -344,7 +344,7 @@ class TestEvents:
     def test_events_serialize_with_record_type_first(self) -> None:
         """Serialized events match the writer's byte prefix.
 
-        JSONLStorage._load's fast path (dogcat-4mfq) keys on this prefix;
+        JSONLStorage._load's fast path keys on this prefix;
         the benchmark must generate the same bytes as the real writer.
         """
         import meteorjson as orjson

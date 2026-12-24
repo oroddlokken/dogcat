@@ -39,7 +39,7 @@ def test_timeout_raises_runtimeerror_with_path(
     Timeout is set to 1.0s — large enough to be stable under ``-n 8`` CI
     where fork/IPC latency can exceed the contender's deadline before
     the child's ``started.set()`` is observed, while still well under
-    the 30s default so the test stays fast. (dogcat-1ypi)
+    the 30s default so the test stays fast.
     """
     monkeypatch.setenv(LOCK_TIMEOUT_ENV_VAR, "1.0")
     lock_path = tmp_path / ".issues.lock"
@@ -73,7 +73,7 @@ def test_env_var_override(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> No
     Asserts both an upper bound (much faster than the 30s default) and
     a lower bound (the contender actually waited at least the configured
     timeout, not less). The lower bound prevents a regression where the timeout
-    calculation returns zero. (dogcat-1ypi)
+    calculation returns zero.
     """
     configured_timeout = 1.0
     monkeypatch.setenv(LOCK_TIMEOUT_ENV_VAR, str(configured_timeout))
@@ -144,7 +144,7 @@ def test_resolve_timeout_clamps_non_finite_and_non_positive(
 ) -> None:
     """Non-finite / non-positive env values fall back to the default.
 
-    Regression for dogcat-1z5u: ``inf`` passed the ``> 0`` check and disabled the
+    Regression: ``inf`` passed the ``> 0`` check and disabled the
     stale-lock timeout. ``isfinite`` now blocks all of ``inf``, ``-inf``, ``nan`` (and
     the textual aliases that ``float`` accepts).
     """

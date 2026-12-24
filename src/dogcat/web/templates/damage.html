@@ -1,3 +1,3 @@
-{# On the repo's own list and board: which lines cannot be read, and why. #}
+{# On the repo's own list, board and graph: which lines cannot be read, and why. #}
 {% import "damage_parts.html" as marks %}
 {% if damage %}<div class="dmg">{{ marks.triangle() }}<div><b>{{ damage.text }}</b>{% for line in damage.details %}<span>{{ line }}</span>{% endfor %}</div></div>{% endif %}

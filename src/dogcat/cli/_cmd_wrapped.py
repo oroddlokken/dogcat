@@ -153,7 +153,7 @@ def _render(
     is_me: bool,
     everyone: bool,
 ) -> None:
-    """Print one card per answer, without the cards that have no data."""
+    """Print the cards of the recap, without those that have no data."""
     from rich.console import Group
     from rich.panel import Panel
     from rich.text import Text

@@ -253,7 +253,7 @@ class TestConcurrentPanelSwap:
         Each swap removes the panel and mounts a replacement. Before the swap lock, a
         second swap starting mid-mount removed widgets whose Mount message was still
         queued, and Textual's Select handles Mount by querying its own children — so it
-        raised NoMatches in the app (dogcat-xur2, seen as a Python 3.10 CI failure).
+        raised NoMatches in the app (seen as a Python 3.10 CI failure).
         """
         issue = _make_issue(id="abc1", title="Test")
         storage = _make_storage([issue])
@@ -353,7 +353,7 @@ class TestSplitModeBeforeMount:
 
         on_resize assigns _split_mode, and Textual can deliver a resize
         before compose() has built the pane. The watcher used to query
-        #main-pane unguarded and raise NoMatches into the app (dogcat-1mvy).
+        #main-pane unguarded and raise NoMatches into the app.
         """
         issue = _make_issue(id="abc1", title="Test")
         storage = _make_storage([issue])
@@ -394,7 +394,7 @@ class TestMountSafeSelect:
 
         Textual's Select handles Mount by passing the value to SelectCurrent.update,
         which queries #label. A panel swap that removes the subtree mid-mount made that
-        raise into the app (dogcat-5obm).
+        raise into the app.
         """
         from textual.widgets import Select
         from textual.widgets._select import SelectCurrent
@@ -443,7 +443,7 @@ class TestMountSafeSelect:
 
             # The re-apply is an InvokeLater on the select's own queue, and
             # pilot.pause() only waits on a heuristic idle check, so it can
-            # return first (dogcat-4ykg). A marker queued behind it on the
+            # return first. A marker queued behind it on the
             # same queue runs only after the re-apply has.
             reapplied = asyncio.Event()
             select.call_after_refresh(reapplied.set)

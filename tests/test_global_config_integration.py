@@ -237,7 +237,7 @@ class TestFallbackNamespaceUsesRepoRoot:
 
     dcat run from myrepo/src/ must not create a 'src' namespace — with generic
     subdirectory names, issues from unrelated repos would be stored under one shared
-    namespace. (dogcat-mbk1)
+    namespace.
     """
 
     def _setup_store(self, tmp_path: Path) -> Path:

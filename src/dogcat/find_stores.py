@@ -61,9 +61,10 @@ def find_stores(
     order is by path, with a folder before the folders in it.
 
     A folder with a ``.dogcatrc`` has the store that the file names, also when there is
-    a ``.dogcats`` beside it. A broken file, or one that names a missing directory, is
-    passed to ``warn`` and that folder has no store. When several folders have the same
-    store, the result has the folder that contains it, or else the first one.
+    a ``.dogcats`` beside it. When the file is broken, or names a missing
+    directory or one of another user, ``warn`` gets a message and that folder has no
+    store. When several folders have the same store, the result has the folder that
+    contains it, or else the first one.
 
     ``exclude`` has patterns such as ``archive`` and ``forks/*``, matched against the
     path relative to ``start``. An excluded folder is not searched further down.

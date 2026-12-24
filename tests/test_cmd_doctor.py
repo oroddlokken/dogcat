@@ -20,7 +20,7 @@ def _assert_doctor_check_passes(dogcats_dir: Path, check_name: str) -> None:
     confirms X is healthy``. Inspecting the file directly after a --fix
     proves the file changed but not that the originally failing check
     actually passes now (the --fix could have mutated unrelated state
-    that *looks* correct). (dogcat-4rb5)
+    that *looks* correct).
     """
     result = runner.invoke(
         app,
@@ -44,7 +44,6 @@ def _doctor_status(
 
     Avoids substring-matching symbols (✓/✗) on the human output — the structured output
     contains per-check ``passed`` booleans and an overall ``status`` field.
-    (dogcat-3nfa)
     """
     result = runner.invoke(
         app,
@@ -101,7 +100,7 @@ class TestCLIDoctor:
         # The failing row must state the failure, not the pass-phrased
         # description — the renderer prints `fail_description or description`,
         # so a missing fail_description rendered "✗ .dogcats/ directory
-        # exists". (dogcat-1ah3)
+        # exists".
         assert "No dogcat store found at" in result.stdout
         assert "✗ .dogcats/ directory exists" not in result.stdout
 
@@ -248,7 +247,7 @@ class TestCLIDoctor:
     def test_doctor_detects_unparseable_config(self, tmp_path: Path) -> None:
         """Doctor reports config.toml that exists but doesn't parse.
 
-        Regression for dogcat-5ctk: previously the parse error was caught and not
+        Regression: previously the parse error was caught and not
         reported, and the doctor reported success while the user's settings were
         ignored.
         """
@@ -267,7 +266,7 @@ class TestCLIDoctor:
 
 
 class TestDoctorCheckDataclass:
-    """Unit tests for the HealthCheck / HealthReport refactor (dogcat-3gsn).
+    """Unit tests for the HealthCheck / HealthReport refactor.
 
     The dataclass exists to stop the "if not passed: all_passed = False"
     bookkeeping repeating after every check; this test pins down the
@@ -327,7 +326,7 @@ class TestDoctorCheckDataclass:
 class TestDoctorFixDanglingDeps:
     """Tests for ``dcat doctor --fix`` repairing dangling dependencies.
 
-    Regression for dogcat-3v9b: the helper ``remove_dependencies`` was
+    Regression: the helper ``remove_dependencies`` was
     unit-tested but the doctor wiring that calls it was not.
     """
 
@@ -365,7 +364,7 @@ class TestDoctorFixDanglingDeps:
         assert storage3.find_dangling_dependencies() == []
 
         # Re-run doctor: the data_integrity check that reported the dangling dep must
-        # now pass. (dogcat-4rb5)
+        # now pass.
         _assert_doctor_check_passes(dogcats_dir, "data_integrity")
 
 
@@ -375,7 +374,7 @@ class TestDoctorRemediesNameCommands:
     "Review errors above and fix issues.jsonl" pointed the user at the
     append-only store. Hand-editing it corrupts the event log that the
     merge driver and compaction both read in order — the exact edit
-    AGENTS.md forbids. (dogcat-4opn)
+    AGENTS.md forbids.
     """
 
     def test_data_integrity_fix_names_a_command(self, tmp_path: Path) -> None:
@@ -409,7 +408,7 @@ class TestDoctorRemediesNameCommands:
 class TestDoctorFixIssuePrefixMigration:
     """Tests for ``dcat doctor --fix`` migrating ``issue_prefix`` → ``namespace``.
 
-    Regression for dogcat-3v9b: ``migrate_config_keys`` was unit-tested
+    Regression: ``migrate_config_keys`` was unit-tested
     but the doctor wiring that calls it was not.
     """
 
@@ -432,12 +431,12 @@ class TestDoctorFixIssuePrefixMigration:
         assert config.get("namespace") == "legacy"
         assert "issue_prefix" not in config
 
-        # Re-run doctor: the deprecated-keys check must now pass. (dogcat-4rb5)
+        # Re-run doctor: the deprecated-keys check must now pass.
         _assert_doctor_check_passes(dogcats_dir, "config_deprecated_keys")
 
 
 class TestAtomicSettingsWrite:
-    """Regression tests for dogcat-3yz1: settings.json must be written atomically.
+    """Regression tests: settings.json must be written atomically.
 
     The previous ``settings_path.write_text(...)`` call could leave a
     partial file on crash and would last-writer-wins on concurrent edits.
@@ -503,7 +502,7 @@ class TestDoctorNamespaceConfig:
         assert "visible_namespaces" in config
 
         # Re-run doctor: the namespace mutual-exclusion check must now
-        # pass. (dogcat-4rb5)
+        # pass.
         _assert_doctor_check_passes(dogcats_dir, "namespace_config_mutual")
 
     def test_only_one_key_no_warning(self, tmp_path: Path) -> None:
@@ -547,7 +546,7 @@ class TestDoctorPreCompactHook:
     ) -> None:
         """Doctor handles a non-dict settings.json (e.g. ``[]``) gracefully.
 
-        Regression for dogcat-2yho: a user file containing ``[]``,
+        Regression: a user file containing ``[]``,
         ``null``, or a scalar used to crash doctor with AttributeError
         — and doctor IS the recovery tool, so it must not crash.
         """
@@ -678,7 +677,7 @@ class TestDoctorPreCompactHook:
         )
         assert "Installed PreCompact hook" in result.stdout
 
-        # Re-run doctor: the claude_precompact check must now pass. (dogcat-4rb5)
+        # Re-run doctor: the claude_precompact check must now pass.
         _assert_doctor_check_passes(dogcats_dir, "claude_precompact")
 
         # Verify it was written with --replay
@@ -913,7 +912,7 @@ class TestDoctorLocalConfigGitignore:
 
 
 class TestDoctorSharedStore:
-    """Doctor in a repo whose .dogcatrc names a shared store (dogcat-4xyh).
+    """Doctor in a repo whose .dogcatrc names a shared store.
 
     The repo also has a local .dogcats/ that contains only config.local.toml.
     """
@@ -1105,7 +1104,7 @@ class TestDoctorIdDistribution:
 class TestDoctorPostMergeSkipReasons:
     """``doctor --post-merge`` must report a skip reason, not pass with no message.
 
-    Regression for dogcat-40t6: when not in a git repo, or when .dogcats is outside the
+    Regression: when not in a git repo, or when .dogcats is outside the
     repo root, the concurrent-edit detector did not run and printed nothing, so the user
     thought no concurrent edits were detected.
     """
@@ -1208,7 +1207,7 @@ class TestDoctorGlobalConfig:
 
 
 class TestExtractedDoctorHelpers:
-    """Unit tests for the extracted per-check + renderer functions (dogcat-671h)."""
+    """Unit tests for the extracted per-check + renderer functions."""
 
     def test_check_dogcats_dir_present(self, tmp_path: Path) -> None:
         """The .dogcats existence check passes when the directory exists."""
@@ -1227,7 +1226,7 @@ class TestExtractedDoctorHelpers:
         assert check.passed is False
         assert "dcat init" in (check.fix or "")
         # Without fail_description the renderer falls back to description,
-        # printing a passing claim beside a ✗. (dogcat-1ah3)
+        # printing a passing claim beside a ✗.
         assert check.fail_description is not None
         assert "No dogcat store found at" in check.fail_description
 
@@ -1239,7 +1238,7 @@ class TestExtractedDoctorHelpers:
         The renderer prints `fail_description or description`, so without a
         fail_description this row read "✗ All issue IDs are unique". Forcing
         the check false is the only way to reach that branch — duplicate IDs
-        cannot be produced through the CLI. (dogcat-1ah3)
+        cannot be produced through the CLI.
         """
         from dogcat.storage import JSONLStorage
 

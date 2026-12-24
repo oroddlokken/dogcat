@@ -413,7 +413,7 @@ class TestParseDuration:
     def test_overflow_duration_rejected(self) -> None:
         """A multi-trillion-day duration is rejected with a clear error.
 
-        Regression for dogcat-dfn9: ``999999999999d`` used to throw
+        Regression: ``999999999999d`` used to throw
         OverflowError inside timedelta with a meaningless message.
         """
         import pytest
@@ -435,7 +435,7 @@ class TestParseDuration:
             parse_duration(f"{365 * 100 + 1}d")
 
     def test_iso_z_suffix_accepted(self) -> None:
-        """``2026-04-25T00:00:00Z`` parses correctly (regression for dogcat-3x9q).
+        """``2026-04-25T00:00:00Z`` parses correctly.
 
         ``datetime.fromisoformat`` only accepts uppercase ``Z``; the
         previous implementation lowercased the input first, so the help

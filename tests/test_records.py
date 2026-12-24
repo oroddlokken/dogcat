@@ -1,6 +1,6 @@
 """Tests for dogcat._records — JSONL record (de)serialization & classification.
 
-These pure functions were extracted from ``JSONLStorage`` (dogcat-4cza) so the
+These pure functions were extracted from ``JSONLStorage`` so the
 serialization / classification rules could be exercised directly rather than
 only through the end-to-end archive command.
 """

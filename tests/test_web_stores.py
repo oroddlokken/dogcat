@@ -1,4 +1,4 @@
-"""Tests for the store reader of the web UI (dogcat-452c)."""
+"""Tests for the store reader of the web UI."""
 
 from __future__ import annotations
 

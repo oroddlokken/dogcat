@@ -136,6 +136,6 @@ addEventListener("pageshow", () => {
 });
 
 // Rows that another script adds, for example when a list loads more.
-document.addEventListener("dcat:replaced", sift); // live.js, before anything is drawn
+document.addEventListener("dcat:replaced", sift); // undisturbed() in morph.js, before anything is drawn
 const list = document.querySelector(".mid");
 if (list) new MutationObserver(sift).observe(list, { childList: true, subtree: true });

@@ -187,7 +187,7 @@ class TestSingleRepo:
         assert tabs.count("data-keep") == 5
 
     def test_no_issue_is_left(self, single: FlaskClient) -> None:
-        """The field and the menu stay, so the filter can be changed."""
+        """The field stays, and the page says that the filter leaves no issues."""
         html = _html(single, "/issues?type=nope")
         assert "No open issues with this filter." in html
         assert 'class="flt"' in html
@@ -202,7 +202,7 @@ class TestSingleRepo:
             assert _html(single, path).count('class="it"') == html.count('class="it"')
 
     def test_one_at_a_time(self) -> None:
-        """The first kind in the address is used."""
+        """The type is preferred over a label."""
         address = {"type": "bug", "label": "wood", "flt": " a "}
         assert read_filter(address, choices=False) == Filter("a")
         assert read_filter(address, choices=True) == Filter("a", "type", "bug")
@@ -298,7 +298,7 @@ class TestSeveralRepos:
         assert "nolabel" not in _html(create_app(stores).test_client(), "/")
 
     def test_nothing_is_ready(self, several: FlaskClient) -> None:
-        """The field and the menu stay, so the filter can be changed."""
+        """The menu stays, so the filter can be changed."""
         html = _html(several, "/ready?type=nope")
         assert "No ready issues with this filter." in html
         assert 'class="view fm"' in html

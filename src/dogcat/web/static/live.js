@@ -94,7 +94,7 @@ function showLost(lost) {
   const text = document.createElement("p");
   text.className = "lost";
   text.setAttribute("role", "status");
-  text.textContent = "dcat web is not running";
+  text.textContent = "dcat web does not answer";
   document.body.append(text);
 }
 

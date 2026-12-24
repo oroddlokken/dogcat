@@ -62,7 +62,7 @@ def test_malformed_values_are_ignored(value: str, expected: set[str]) -> None:
 
 
 def test_set_get_and_unset(temp_dogcats_dir: Path) -> None:
-    """The key goes through set, get and unset with ``--global``."""
+    """The key can be set, read and unset; ``get`` also works without ``--global``."""
     done = runner.invoke(
         app, ["config", "set", "--global", "my_identities", "me@work.example, me"]
     )

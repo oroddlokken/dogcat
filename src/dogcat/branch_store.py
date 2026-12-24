@@ -4,7 +4,7 @@
 scratch copy of ``main:.dogcats/issues.jsonl`` and commits the result onto
 ``main`` through git plumbing (:func:`dogcat.git.commit_file_to_branch`). The
 current branch, index and working tree are never touched, and only the local
-``refs/heads/<branch>`` moves — pushing stays with the user (dogcat-1fvb).
+``refs/heads/<branch>`` moves — pushing stays with the user.
 
 While a :func:`branch_store` context is open, ``get_storage`` in
 ``cli/_helpers.py`` returns the scratch copy instead of resolving one, so

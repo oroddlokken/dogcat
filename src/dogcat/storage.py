@@ -275,7 +275,7 @@ class JSONLStorage(EventEmitterMixin):
         # model — a record type written by a newer release. Kept as raw dicts and
         # re-emitted by every whole-file rewrite; nothing else reads them. They are NOT
         # _bad_lines: those are malformed lines, and being recorded there is what used
-        # to delete these on the next write (dogcat-68ij).
+        # to delete these on the next write.
         self._preserved: list[dict[str, Any]] = []
         # Indexes for O(1) dependency/link lookups
         self._deps_by_issue: dict[str, list[Dependency]] = {}
@@ -362,11 +362,11 @@ class JSONLStorage(EventEmitterMixin):
                 record into ``self._event_issue_ids``. Off by default because
                 it costs the event-line fast path below — only
                 ``prune_tombstones`` needs it, and collecting it here saves it
-                a second full parse of the file (dogcat-3jxo).
+                a second full parse of the file.
         """
         # Every piece of state is built in locals and swapped in at the end, so a read
         # that fails (file briefly gone during a git checkout) or a reader on another
-        # thread never reads an emptied or half-built store (dogcat-2ag1).
+        # thread never reads an emptied or half-built store.
         issues = LazyIssueMap()
         preserved: list[dict[str, Any]] = []
         bad_lines: list[tuple[int, bytes, str]] = []
@@ -389,8 +389,7 @@ class JSONLStorage(EventEmitterMixin):
         try:
             with self.path.open("rb") as f:
                 # Before the read, and of the open file: a write or a rename that
-                # comes later gives another fingerprint, so the next mutation reloads
-                # (dogcat-lwo8).
+                # comes later gives another fingerprint, so the next mutation reloads.
                 load_stat = _fingerprint(os.fstat(f.fileno()))
                 lines = f.readlines()
         except OSError as e:
@@ -415,7 +414,7 @@ class JSONLStorage(EventEmitterMixin):
             # and sets _needs_compaction. Trade-offs: event lines written with a
             # different key order fall through to the (correct) slow path, and skipped
             # events are excluded from the newer-version check below — acceptable, since
-            # every dcat mutation that appends an event also appends an
+            # every dcat mutation except an archive that writes an event also writes an
             # issue/dependency/link record with the same dcat_version.
             if (
                 not collect_event_issue_ids
@@ -451,7 +450,7 @@ class JSONLStorage(EventEmitterMixin):
                     # newer dcat writes. Kept verbatim and re-emitted by every rewrite.
                     # Parsing it as an issue is what used to erase it — it fails on the
                     # missing title, is recorded in _bad_lines, and the next _append
-                    # compacts it away (dogcat-68ij). A record with NO record_type is
+                    # compacts it away. A record with NO record_type is
                     # field-sniffed into issue/dependency/link and never reaches this
                     # branch.
                     preserved.append(data)
@@ -553,9 +552,9 @@ class JSONLStorage(EventEmitterMixin):
         """Settle the default-branch memo before the lock is taken.
 
         The check forks ``git``, and no subprocess may run while the lock is
-        held: every waiter polls at 50ms and aborts at 30s (dogcat-681d). A
+        held: every waiter polls at 50ms and aborts at 30s. A
         changed file may mean a ``git checkout`` moved this long-lived process
-        to another branch, so the memo is dropped then (dogcat-2ag1). It is
+        to another branch, so the memo is dropped then. It is
         warmed only when the store is within ``_BRANCH_CHECK_MARGIN_BYTES`` of
         compacting, which keeps ordinary writes free of the fork.
         """
@@ -574,7 +573,7 @@ class JSONLStorage(EventEmitterMixin):
         A long-lived process (the TUI) keeps the state it loaded at start or
         last refresh. Computing a write from that state and appending it would
         put back every field another process changed since: an external close
-        reverted, a tombstone revived, a comment dropped (dogcat-8cg1). So the outermost
+        reverted, a tombstone revived, a comment dropped. So the outermost
         mutation reloads under the lock when the file's fingerprint has moved, and every
         check and record that follows uses current data.
 
@@ -743,7 +742,7 @@ class JSONLStorage(EventEmitterMixin):
             # A load that skipped a malformed line set _needs_compaction; the rewrite
             # drops that line so it is not left between valid records. Both rewrites
             # reload from disk under this lock first, so they write the file's state
-            # (our append included), never this process's memory (dogcat-8cg1).
+            # (our append included), never this process's memory.
             # Eligibility check + compaction must run under the same lock the append
             # used. Otherwise two processes can both read counts that look
             # stale-and-eligible and rewrite the file twice.
@@ -1074,7 +1073,7 @@ class JSONLStorage(EventEmitterMixin):
         filters, so ``is_empty()`` is false exactly when ``list()`` is
         truthy. Unlike ``list()`` it materializes nothing, which is the
         point: callers ask this only to tell an empty store from a
-        filtered-to-empty view (dogcat-1ot9).
+        filtered-to-empty view.
         """
         return len(self._issues) == 0
 
@@ -1301,14 +1300,14 @@ class JSONLStorage(EventEmitterMixin):
 
         :meth:`update` replaces a whole field. For a list or dict field, a value
         computed before the call can therefore remove what another process added
-        in the meantime (dogcat-4poi). Here ``compute`` runs under the lock, after
+        in the meantime. Here ``compute`` runs under the lock, after
         the reload, so its result includes every earlier write.
 
         Args:
             issue_id: The ID of the issue to update (supports partial IDs).
             compute: Receives the current issue and returns the updates, or None
                 to write nothing. It must build new lists and dicts: changing the
-                issue in place hides the change from the event log.
+                issue in place leaves the change out of the event log.
 
         Returns:
             The updated issue, or the current one if nothing was written.
@@ -1329,7 +1328,7 @@ class JSONLStorage(EventEmitterMixin):
         The reload includes what other processes appended. It also replaces the issue
         objects, so a rejected change does not alter one that the caller has. Inside
         :meth:`batch` it is skipped: the batch reloaded when it began, and its
-        changes are not in the file yet, so a reload would lose them (dogcat-5m17).
+        changes are not in the file yet, so a reload would lose them.
         """
         if self._batch_records is None and self.path.exists():
             self._load()
@@ -1346,7 +1345,7 @@ class JSONLStorage(EventEmitterMixin):
         Inside :meth:`batch`, earlier changes are in memory but not in the file, and
         their buffered records still have the old IDs. This rewrite includes those
         changes, and the buffer is emptied, because appending it later would restore
-        the issue under its old ID (dogcat-5m17). The hook gets the buffered records
+        the issue under its old ID. The hook gets the buffered records
         too, and a rejection discards them along with the new IDs.
 
         Args:
@@ -1417,7 +1416,6 @@ class JSONLStorage(EventEmitterMixin):
             )
             raise ValueError(msg)
 
-        # _save_locked re-uses the already-acquired lock.
         with self._locked():
             self._reload_before_new_ids()
 
@@ -1632,7 +1630,7 @@ class JSONLStorage(EventEmitterMixin):
         if issue.status == Status.CLOSED:
             return issue  # idempotent close
 
-        # The raw string for a status this dcat does not recognize (dogcat-60zr).
+        # The raw string for a status this dcat does not recognize.
         old_status = enum_wire_value(issue.status, issue.unknown_values, "status")
 
         now = datetime.now().astimezone()
@@ -1646,7 +1644,7 @@ class JSONLStorage(EventEmitterMixin):
             # A close moves updated_at, so updated_by moves with it, as in
             # reopen(). `dcat diff` rebuilds its events from the record and
             # reads updated_by; left alone, it names whoever edited the
-            # issue before the close (dogcat-1rtw).
+            # issue before the close.
             issue.updated_by = closed_by
 
         event_record = self._build_event_record(
@@ -1686,7 +1684,7 @@ class JSONLStorage(EventEmitterMixin):
             msg = f"Issue {issue.full_id} is not closed (status: {issue.status.value})"
             raise ValueError(msg)
 
-        # The raw string for a status this dcat does not recognize (dogcat-60zr).
+        # The raw string for a status this dcat does not recognize.
         old_status = enum_wire_value(issue.status, issue.unknown_values, "status")
 
         now = datetime.now().astimezone()
@@ -1739,7 +1737,7 @@ class JSONLStorage(EventEmitterMixin):
         if issue.status == Status.TOMBSTONE:
             return issue
 
-        # The raw string for a status this dcat does not recognize (dogcat-60zr).
+        # The raw string for a status this dcat does not recognize.
         old_status = enum_wire_value(issue.status, issue.unknown_values, "status")
 
         now = datetime.now().astimezone()
@@ -1751,7 +1749,7 @@ class JSONLStorage(EventEmitterMixin):
         if deleted_by:
             issue.deleted_by = deleted_by
             # As in close(): updated_by follows updated_at, so `dcat diff`
-            # names the deleter rather than the previous editor (dogcat-1rtw).
+            # names the deleter rather than the previous editor.
             issue.updated_by = deleted_by
 
         # Collect deps/links to remove (for append-only removal records)
@@ -2100,7 +2098,7 @@ class JSONLStorage(EventEmitterMixin):
 
         This re-reads the JSONL file and updates the in-memory state. The
         default-branch memo is dropped too: a long-lived process (the TUI)
-        calls this after the user may have run ``git checkout`` (dogcat-2ag1).
+        calls this after the user may have run ``git checkout``.
         A missing file reads as an empty store, the state a fresh instance
         would have; a read that fails leaves the previous state in place.
         """
@@ -2266,7 +2264,7 @@ class JSONLStorage(EventEmitterMixin):
 
         The verdict comes from the ``_load`` pass, which does the same
         bookkeeping while it replays the log — walking the file a second time
-        here parsed every line twice per ``dcat doctor`` (dogcat-3jxo). When
+        here parsed every line twice per ``dcat doctor``. When
         the file's (mtime, size) no longer matches what that pass read, it is
         reloaded first, so the answer always describes the file on disk.
 
@@ -2323,9 +2321,9 @@ class JSONLStorage(EventEmitterMixin):
         """Permanently remove tombstoned issues and orphaned events from storage.
 
         The reload asks for event issue_ids so the orphan scan below reads
-        them off that pass instead of parsing the whole file again
-        (dogcat-3jxo). Unmodelled records are kept unchanged: ``_load`` put them on
-        ``_preserved`` and ``_save_locked`` re-emits them.
+        them off that pass instead of parsing the whole file again. Unmodelled
+        records are kept unchanged: ``_load`` put them on ``_preserved`` and
+        ``_save_locked`` re-emits them.
 
         Returns:
             List of pruned issue IDs
@@ -2384,7 +2382,7 @@ def get_namespaces(
     ns_counts: dict[str, int] = {}
     # Namespace counts need two fields per record, so they read the raw dicts rather
     # than running dict_to_issue on the whole store — this runs per Tab press on the
-    # namespace completer (dogcat-4qif).
+    # namespace completer.
     for fields in storage._issues.iter_completion_fields():
         if fields.status == Status.TOMBSTONE.value:
             continue

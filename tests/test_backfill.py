@@ -71,7 +71,7 @@ class TestBackfillHistory:
 
         Asserting the substring ``event(s)`` would also match
         ``0 event(s)`` — count exactly so a regression that emits zero
-        events still fails. (dogcat-io6d)
+        events still fails.
         """
         dogcats_dir = _init_repo(tmp_path)
         _create_issue(dogcats_dir, "Issue one")
@@ -98,7 +98,7 @@ class TestBackfillHistory:
 
         The previous assertion only checked the ``Dry run`` substring — it would still
         pass if dry-run wrote events. Count event records before vs after to assert that
-        none were written. (dogcat-io6d)
+        none were written.
         """
         from dogcat.event_log import EventLog
 
@@ -161,7 +161,7 @@ class TestBackfillHistory:
         tautology — ``Created`` is always present after backfilling a
         single issue, so the OR made the ``detects updates`` claim
         untestable. Read the event log directly and assert at least one ``updated``
-        event was written. (dogcat-io6d)
+        event was written.
         """
         from dogcat.event_log import EventLog
 

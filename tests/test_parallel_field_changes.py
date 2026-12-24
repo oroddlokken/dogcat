@@ -1,8 +1,8 @@
 """Changes to one list or dict field from several processes are all kept.
 
 ``dcat comment``, ``dcat label`` and ``dcat mark-manual`` change a part of a field that
-``JSONLStorage.update`` replaces as a whole. They computed the new value before the lock
-was taken, so parallel commands removed each other's changes (dogcat-4poi).
+``JSONLStorage.update`` replaces as a whole. They must compute the new value under the
+lock, or parallel commands remove each other's changes.
 """
 
 from __future__ import annotations

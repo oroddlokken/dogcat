@@ -44,8 +44,8 @@ def register(app: typer.Typer) -> None:
     ) -> None:
         """Permanently remove deleted issues from the store.
 
-        This command permanently removes issues with status ``tombstone``
-        (deleted) from the store. Use --dry-run to preview what would be removed.
+        A deleted issue has the status ``tombstone``. Use --dry-run to preview what
+        would be removed.
         """
         set_json(json_output)
         try:
@@ -192,8 +192,8 @@ def register(app: typer.Typer) -> None:
     ) -> None:
         """Export issues, dependencies, and links to stdout.
 
-        By default exports all issues.
-        Use filters to narrow the export.
+        By default exports the issues of the visible namespaces, closed and deleted
+        ones included. Use filters to narrow the export.
 
         Supported formats:
         - json: JSON object with issues, dependencies, and links

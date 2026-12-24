@@ -98,7 +98,7 @@ class TestSparseClones:
 class TestFreshCloneWithoutMergeDriver:
     """Tests for fresh clone without merge driver registered.
 
-    Covers dogcat-453x: a new contributor who clones the repo and
+    A new contributor who clones the repo and
     immediately performs a merge before running 'dcat git setup' will
     not have the driver invoked. We verify (a) doctor detects the
     missing driver and names the fix command, and (b) document what
@@ -159,7 +159,7 @@ class TestFreshCloneWithoutMergeDriver:
     ) -> None:
         """Without the merge driver, a concurrent-edit merge corrupts or conflicts.
 
-        Documents the dogcat-453x failure mode: two branches both edit
+        Documents the failure mode: two branches both edit
         .dogcats/issues.jsonl, merge with default text driver. Either git reports a
         conflict or it auto-merges without reporting one. Either way, `dcat git check`
         must still flag the missing driver as the root cause so the user can recover.
@@ -194,7 +194,7 @@ class TestFreshCloneWithoutMergeDriver:
         # - merge reports conflict (returncode != 0, conflict markers in file)
         # - merge auto-merged without reporting a conflict (returncode 0, file
         #   may have logical inconsistency but no markers)
-        # The test of dogcat-453x is that the user can find the root cause.
+        # What matters is that the user can find the root cause.
         merged_jsonl = (repo.dogcats_dir / "issues.jsonl").read_text()
         if result_b.returncode != 0:
             assert "<<<<<<<" in merged_jsonl, (

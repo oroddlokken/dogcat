@@ -3,7 +3,7 @@
 `cli/__init__.py` imports every `_cmd_*` module eagerly, so a module-scope import in any
 one command module adds to the startup time of every `dcat` invocation. rich is the
 expensive one — importing it costs roughly a sixth of `import dogcat.cli` — and only
-`dcat chart` and `dcat config --table` need it.
+the commands that print tables, charts or cards need it.
 """
 
 from __future__ import annotations
@@ -18,7 +18,7 @@ _PROBE = (
 
 
 def test_cli_import_does_not_pull_in_rich() -> None:
-    """Importing dogcat.cli must not import rich (dogcat-2mil)."""
+    """Importing dogcat.cli must not import rich."""
     result = subprocess.run(
         [sys.executable, "-c", _PROBE],
         capture_output=True,
@@ -38,7 +38,7 @@ _WEB_PROBE = (
 
 
 def test_cli_import_does_not_pull_in_the_web_ui_or_textual() -> None:
-    """Only ``dcat web`` and the TUI may import these (dogcat-4tmx)."""
+    """Only ``dcat web`` and the TUI may import these."""
     result = subprocess.run(
         [sys.executable, "-c", _WEB_PROBE],
         capture_output=True,

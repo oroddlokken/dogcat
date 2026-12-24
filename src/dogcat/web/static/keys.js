@@ -56,7 +56,7 @@ document.addEventListener("keydown", (event) => {
   if (!wide()) return;
   if (event.key === "j") openNext(1);
   if (event.key === "k") openNext(-1);
-  // The choice under Display does the work, in list.js.
+  // The click fires the change event that list.js handles.
   if (event.key === "d") {
     const other = document.querySelector("[name=rows]:not(:checked)");
     if (other instanceof HTMLInputElement) other.click();
@@ -64,7 +64,7 @@ document.addEventListener("keydown", (event) => {
   if ([" ", "PageDown", "PageUp"].includes(event.key)) scrollIssue(event);
 });
 
-// ---------- The line between the list and the issue ----------
+// The line between the list and the issue.
 
 const LEAST = 260;
 const grip = document.querySelector(".grip");

@@ -88,7 +88,7 @@ def unique_issue_list_strategy(draw: Any) -> list[dict[str, Any]]:
         # Vary the title too. With only id and updated_at varying, two lists that
         # collided on the same id *and* the same timestamp produced byte-identical
         # records, so the convergence property held trivially and could not detect the
-        # argument-order bug. (dogcat-1xgi)
+        # argument-order bug.
         title = draw(st.sampled_from(["Alpha", "Beta", "Gamma"]))
         issues.append(_issue_record(id=issue_id, title=title, updated_at=updated_at))
     return issues
@@ -109,7 +109,7 @@ def unique_event_list_strategy(draw: Any) -> list[dict[str, Any]]:
 
 # Both sides draw identities from one small pool so keys collide often, and vary
 # created_by/created_at so a collision is not byte-identical — a convergence property
-# over identical records cannot detect a side-label resolution (dogcat-4ol3, same
+# over identical records cannot detect a side-label resolution (same
 # problem as in the issue generator above).
 _DEP_IDENTITIES = [("test-a", "test-b"), ("test-a", "test-c"), ("test-d", "test-e")]
 _LINK_IDENTITIES = [("test-a", "test-b"), ("test-b", "test-c"), ("test-c", "test-a")]
@@ -257,7 +257,7 @@ class TestMergeConvergence:
 
         Equality here is list equality, not set equality: the deps block is
         file content, so two collaborators whose merges agree on the records
-        but not on their order still get diverging commits (dogcat-4ol3).
+        but not on their order still get diverging commits.
         """
         forward = _of_kind(merge_jsonl(base, ours, theirs), "dependency")
         backward = _of_kind(merge_jsonl(base, theirs, ours), "dependency")

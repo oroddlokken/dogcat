@@ -61,7 +61,6 @@ def with_ns_shim(func: Callable[..., Any]) -> Callable[..., Any]:
     # the annotation. Left as strings, Typer resolves them against *this* module's
     # globals — which do not import those aliases — and, without raising an error,
     # generates a default ``--param-name`` option, turning --json into --json-output.
-    # (dogcat-1fr8)
     sig = inspect.signature(func, eval_str=True)
     shim_params = [
         inspect.Parameter(
@@ -171,7 +170,7 @@ def require_resolved_id(
     if resolved is None:
         # Closed and cross-namespace issues both resolve, so the only
         # causes left are a typo or an archived record — neither of which
-        # the bare "not found" named. (dogcat-1jnb)
+        # the bare "not found" named.
         echo_error(
             f"{label} '{raw_id}' matched no issue. Run 'dcat list --all -A' "
             f"to see current IDs — archived issues are not searched."

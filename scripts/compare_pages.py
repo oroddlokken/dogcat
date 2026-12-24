@@ -281,7 +281,7 @@ def index_handler(
                 self.send(404, b"not found\n", "text/plain")
                 return
             chosen = _with_slash(parse_qs(url.query).get("page", [page])[0])
-            # The name that the browser used also reaches the panels.
+            # The panels are opened with the host name that the browser used here.
             host = urlsplit(f"//{self.headers.get('Host', '')}").hostname or ""
             html = render_index(variants, host, port, chosen)
             self.send(200, html.encode(), "text/html")
@@ -487,7 +487,7 @@ def _parse(arguments: Sequence[str] | None) -> argparse.Namespace:
 
 
 def main(arguments: Sequence[str] | None = None) -> int:
-    """Run the servers until Ctrl+C."""
+    """Run the servers until Ctrl+C, or until the check is done with ``--check``."""
     chosen = _parse(arguments)
     try:
         servers, variants = make_servers(

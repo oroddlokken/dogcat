@@ -161,7 +161,7 @@ class TestStageIsolation:
 
         X's and Y's writes interleave in the store. The first stage appends X's lines;
         the second must not append Y's after them but restore the working file's order,
-        or git keeps showing a diff that dcat diff does not report (dogcat-3sf5).
+        or git keeps showing a diff that dcat diff does not report.
         """
         x = _create(repo, "Issue X")
         y = _create(repo, "Issue Y")

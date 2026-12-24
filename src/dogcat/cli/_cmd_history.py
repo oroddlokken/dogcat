@@ -83,7 +83,6 @@ def register(app: typer.Typer) -> None:
                 get_store()  # raises the canonical "run 'dcat init' first" error
             event_log = EventLog(dcats_path)
 
-            # Resolve partial issue ID if provided
             resolved_issue = None
             if issue:
                 resolved_issue = get_store().resolve_id(issue)

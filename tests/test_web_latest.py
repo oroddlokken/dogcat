@@ -219,7 +219,7 @@ class TestReady:
         ]
 
     def test_order_epics_and_parents(self, tmp_path: Path) -> None:
-        """The newest is first, an epic counts, and a subtask names its parent."""
+        """The newest of a priority is first, and a row names its subtasks or parent."""
         html = create_app(Stores(make_stores(tmp_path))).test_client().get("/ready")
         rows = _rows(html.get_data(as_text=True))
         assert "Harvest the apples" in rows[1]  # changed after the lamp

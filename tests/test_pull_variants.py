@@ -94,7 +94,7 @@ def _record_on_branch(repo: GitRepo, branch: str, full_id: str) -> Issue:
     Used by LWW assertions: captures a branch's view of a contested
     record (specifically its ``updated_at``) before a merge so the test
     can prove the merge result equals the side with the later
-    timestamp. (dogcat-2bt3)
+    timestamp.
     """
     repo.switch_branch(branch)
     issue = JSONLStorage(str(repo.storage_path)).get(full_id)
@@ -112,7 +112,7 @@ def _assert_lww_winner(
     """Assert the merged record equals the side with the later ``updated_at``.
 
     A merge driver that mixes fields, drops one side, or returns the wrong record
-    entirely without an error will fail this — ``is not None`` will not. (dogcat-2bt3)
+    entirely without an error will fail this — ``is not None`` will not.
     """
     assert side_a.updated_at != side_b.updated_at, (
         "test setup must produce distinct updated_at timestamps so that"
@@ -218,7 +218,7 @@ class TestGitRebase:
 
         # Verify integrity AND that each record has the title its author wrote — a merge
         # driver that drops/swaps fields would leave the records present but with the
-        # wrong content. (dogcat-2bt3)
+        # wrong content.
         storage = _verify_jsonl_integrity(repo)
         expected = {
             "test-base": "Base",
@@ -306,7 +306,7 @@ class TestBranchMergeStrategies:
 
         assert result.returncode == 0
 
-        # Verify integrity, all issues exist with author-written titles. (dogcat-2bt3)
+        # Verify integrity, all issues exist with author-written titles.
         storage = _verify_jsonl_integrity(repo)
         expected = {
             "test-m1": "Main 1",
@@ -347,7 +347,7 @@ class TestMergeConflictResolution:
 
         assert result.returncode == 0
 
-        # Verify all commits integrated and title content survived. (dogcat-2bt3)
+        # Verify all commits integrated and title content survived.
         storage = _verify_jsonl_integrity(repo)
         expected = {"test-base": "Base", "test-f1": "Feature 1", "test-f2": "Feature 2"}
         for full_id, title in expected.items():

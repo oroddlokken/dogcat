@@ -153,7 +153,7 @@ class _RaisingIterMap(dict[str, str]):
 
 
 class TestExactMatchSkipsScan:
-    """An exact full-id hit must not touch every key (dogcat-4p8t)."""
+    """An exact full-id hit must not touch every key."""
 
     def test_exact_match_never_iterates_the_mapping(self) -> None:
         """An exact hit is resolved with __contains__ alone, so __iter__ never runs."""

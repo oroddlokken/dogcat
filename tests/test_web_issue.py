@@ -87,7 +87,7 @@ class TestTop:
         assert "lengthy" not in html
 
     def test_one_date_for_one_day(self, shop: _Shop) -> None:
-        """A new issue is only created."""
+        """A new issue has only the date when it was created."""
         shop.add("aaa1", created_at=NOW, updated_at=NOW)
         html = shop.page("aaa1")
         assert "created <time" in html
@@ -149,7 +149,7 @@ class TestMain:
         assert _headings(shop.page("ccc3")) == ["Needed by"]
 
     def test_blocked_without_open_blockers(self, shop: _Shop) -> None:
-        """The status says blocked, but every dependency is closed."""
+        """The status is blocked, but the issue has no dependencies."""
         shop.add("aaa1", status=Status.BLOCKED)
         assert "No open blockers" in _section(shop.page("aaa1"), "Blocked by")
 
@@ -254,7 +254,7 @@ class TestText:
         assert "&lt;script&gt;" in html
 
     def test_script_links(self, text: Callable[[str], str]) -> None:
-        """The address is shown as it is written."""
+        """An address with javascript: or data: does not become a link."""
         html = text("[a](javascript:alert(1)) [b](JaVaScRiPt:alert(1)) <data:x,y>")
         assert "<a" not in html.split("</section>")[0]
 

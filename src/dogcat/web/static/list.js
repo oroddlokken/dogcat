@@ -18,8 +18,6 @@ export async function fetchPage(url) {
   return new DOMParser().parseFromString(await answer.text(), "text/html");
 }
 
-// ---------- Opening an issue ----------
-
 let turn = 0; // a newer click makes the answer to an older one void
 
 /** @param {Element | null} row */
@@ -95,7 +93,7 @@ export async function openIssue(url, { row, address = "replace" } = {}) {
 document.addEventListener("click", (event) => {
   const row = event.target instanceof Element ? event.target.closest(".mid .it") : null;
   if (!(row instanceof HTMLAnchorElement)) return;
-  if (!isPlainClick(event) || event.defaultPrevented) return; // board.js closes an open card
+  if (!isPlainClick(event) || event.defaultPrevented) return; // board.js: a click on the open card
   const summary = row.closest("summary"); // an epic: its arrow folds, its title opens
   const arrow =
     summary && event.detail && event.clientX - summary.getBoundingClientRect().left < 28;
@@ -107,8 +105,6 @@ document.addEventListener("click", (event) => {
     void openIssue(row.href, { row });
   }
 });
-
-// ---------- More rows at the end of a list ----------
 
 // The lists that load more, "k" in most of them, and how many batches each one shows.
 /** @type {Map<string, number>} */
@@ -189,8 +185,6 @@ document.addEventListener("click", ({ target }) => {
   if (target instanceof HTMLElement && target.matches(".mid .older")) void more(target);
 });
 watchEnd();
-
-// ---------- Display ----------
 
 /**
  * The radio buttons or checkboxes with a name.

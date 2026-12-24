@@ -1,7 +1,7 @@
 """Which repos ``dcat web`` shows: ``--depth``, dogcatweb.toml or the current repo.
 
 The parent process of ``--reload`` imports this module, so at module scope it imports
-only the standard library, a TOML parser and ``dogcat.web.address``.
+only the standard library and ``dogcat.web.address``.
 """
 
 from __future__ import annotations
@@ -78,7 +78,8 @@ class Choice:
         scope: What another ``dcat web`` names when it finds this one on its port.
         identities: Where the user's identity is found, per name in ``sources``.
         single: Whether to show the pages of a single repo.
-        config: The file that was read, empty without one.
+        config: The content of the file that was read. With ``--depth`` it has only the
+        current folder, and for a single repo it is empty.
     """
 
     sources: list[tuple[str, Path]]
@@ -123,13 +124,16 @@ def load_config(path: Path) -> WebConfig:
         f"{shown} has an unknown key: {key}" for key in data if key not in _KEYS
     ]
     host, port = data.get("host"), data.get("port")
-    check(host is None or (isinstance(host, str) and bool(host)), "host is not a text")
+    check(
+        host is None or (isinstance(host, str) and bool(host)),
+        "host is not a string, or is empty",
+    )
     check(port is None or type(port) is int, "port is not a whole number")
     agents: Any = data.get("agents", [])
     check(
         isinstance(agents, list)
         and all(isinstance(x, str) for x in cast("list[Any]", agents)),
-        "agents is not a list of texts",
+        "agents is not a list of strings",
     )
     tables = data.get("folder", [])
     is_list = isinstance(tables, list)
@@ -149,21 +153,21 @@ def load_config(path: Path) -> WebConfig:
         depth = table.get("depth", DEFAULT_FOLDER_DEPTH)
         exclude: Any = table.get("exclude", [])
         if not isinstance(where, str) or not where:
-            msg = f"{shown}: a [[folder]] has no path"
+            msg = f"{shown}: the path of a [[folder]] is missing, empty or not a string"
             raise ConfigError(msg)
         check(type(depth) is int and depth >= 0, f"depth of {where} is not 0 or more")
         check(
             isinstance(exclude, list)
             and all(isinstance(x, str) for x in cast("list[Any]", exclude)),
-            f"exclude of {where} is not a list of texts",
+            f"exclude of {where} is not a list of strings",
         )
         check(
             name is None or (isinstance(name, str) and bool(name.strip("/ "))),
-            f"name of {where} is not a text",
+            f"name of {where} is not a string, or is empty",
         )
         check(
             email is None or (isinstance(email, str) and bool(email.strip())),
-            f"email of {where} is not a text",
+            f"email of {where} is not a string, or is empty",
         )
         try:
             full = (path.parent / Path(where).expanduser()).resolve()
@@ -285,7 +289,7 @@ def choose(
     emails: dict[Path, tuple[int, str]] = {}  # store to the depth of the table's path
     for folder in config.folders:
         if not folder.path.is_dir():
-            warn(f"{short_path(folder.path)} does not exist")
+            warn(f"{short_path(folder.path)} does not exist or is not a folder")
             continue
         stores = find_stores(
             folder.path,
