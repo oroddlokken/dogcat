@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 from unittest.mock import patch
 
+import pytest
 from typer.testing import CliRunner
 
 from dogcat.cli import app
@@ -1186,6 +1187,43 @@ class TestCLIMarkManualShortcut:
         )
         assert result.exit_code == 1
         assert "Error" in result.stdout or "Error" in result.stderr
+
+    @pytest.mark.parametrize("edited_by_bob", [False, True])
+    @pytest.mark.parametrize(
+        ("by_args", "expected"),
+        [([], "me@example.com"), (["--by", "carol"], "carol")],
+    )
+    def test_mark_manual_saves_author(
+        self,
+        tmp_path: Path,
+        by_args: list[str],
+        expected: str,
+        edited_by_bob: bool,
+    ) -> None:
+        """The issue and the event name who marked it, not the previous editor."""
+        dogcats_dir = tmp_path / ".dogcats"
+        store = ["--dogcats-dir", str(dogcats_dir)]
+        runner.invoke(app, ["init", *store])
+        created = runner.invoke(app, ["create", "Test", *store])
+        issue_id = created.stdout.split(": ")[0].split()[-1]
+        if edited_by_bob:
+            runner.invoke(
+                app, ["update", issue_id, "--title", "x", "--by", "bob", *store]
+            )
+
+        with patch(
+            "dogcat.cli._cmd_workflow.get_default_operator",
+            return_value="me@example.com",
+        ):
+            result = runner.invoke(app, ["mark-manual", issue_id, *by_args, *store])
+        assert result.exit_code == 0
+
+        lines = (dogcats_dir / "issues.jsonl").read_text().splitlines()
+        records = [json.loads(line) for line in lines]
+        issue = [r for r in records if r.get("record_type") == "issue"][-1]
+        event = [r for r in records if r.get("record_type") == "event"][-1]
+        assert issue["updated_by"] == expected
+        assert event["by"] == expected
 
 
 class TestStatusHeaderCounts:

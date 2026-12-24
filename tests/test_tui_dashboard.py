@@ -9,6 +9,7 @@ import pytest
 from textual.widgets import Button, OptionList, Static
 from tui_test_helpers import wait_for_app_size, wait_for_workers, wait_until
 
+from dogcat.cli._helpers import get_default_operator
 from dogcat.models import Issue
 from dogcat.tui.dashboard import ConfirmDeleteScreen, DogcatTUI
 
@@ -402,7 +403,40 @@ class TestDashboardDeleteAction:
             # The write runs on a worker thread.
             await wait_for_workers(app)
 
-            storage.delete.assert_called_once_with("dc-abc1")
+            storage.delete.assert_called_once_with(
+                "dc-abc1", deleted_by=get_default_operator()
+            )
+
+    @pytest.mark.asyncio
+    async def test_delete_saves_who_deleted(self, tmp_path: Path) -> None:
+        """The tombstone and the event name the operator, not the last editor."""
+        import json
+
+        from dogcat.storage import JSONLStorage
+
+        path = tmp_path / ".dogcats" / "issues.jsonl"
+        storage = JSONLStorage(str(path), create_dir=True)
+        issue = storage.create(Issue(id="abc1", title="To delete"))
+        storage.update(issue.full_id, {"title": "Edited", "updated_by": "bob"})
+        app = DogcatTUI(storage)
+
+        async with app.run_test() as pilot:
+            await pilot.pause()
+            with patch(
+                "dogcat.cli._helpers.get_default_operator",
+                return_value="me@example.com",
+            ):
+                app._do_delete(issue.full_id)
+                await pilot.pause()
+                await wait_for_workers(app)
+
+        records = [json.loads(line) for line in path.read_text().splitlines()]
+        saved = [r for r in records if r.get("record_type") == "issue"][-1]
+        event = [r for r in records if r.get("record_type") == "event"][-1]
+        assert saved["status"] == "tombstone"
+        assert saved["deleted_by"] == "me@example.com"
+        assert saved["updated_by"] == "me@example.com"
+        assert event["by"] == "me@example.com"
 
     @pytest.mark.asyncio
     async def test_confirm_cancel_does_not_delete(self) -> None:
@@ -470,7 +504,9 @@ class TestDashboardDeleteAction:
             # The write runs on a worker thread.
             await wait_for_workers(app)
 
-            storage.delete.assert_called_once_with("dc-abc1")
+            storage.delete.assert_called_once_with(
+                "dc-abc1", deleted_by=get_default_operator()
+            )
 
     @pytest.mark.asyncio
     async def test_confirm_n_key_cancels(self) -> None:

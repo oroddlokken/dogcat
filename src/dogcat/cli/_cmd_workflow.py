@@ -815,7 +815,7 @@ def register(app: typer.Typer) -> None:
                 issue_id,
                 lambda current: {
                     "metadata": set_manual_flag(current.metadata or {}, manual=True),
-                    "operator": final_operator,
+                    "updated_by": final_operator,
                 },
             )
 

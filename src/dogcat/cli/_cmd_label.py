@@ -10,7 +10,7 @@ from dogcat.models import Issue, UpdateRequest
 
 from ._branch import with_branch
 from ._completions import complete_issue_ids, complete_labels, complete_subcommands
-from ._helpers import get_storage, with_ns_shim
+from ._helpers import get_default_operator, get_storage, with_ns_shim
 from ._json_state import echo_error, is_json, set_json
 from ._list_options import (
     ByOpt,
@@ -63,16 +63,17 @@ def register(app: typer.Typer) -> None:
                     raise typer.Exit(1)
 
                 changed = False
+                final_by = by if by is not None else get_default_operator()
 
                 def _add(current: Issue) -> UpdateRequest | None:
                     nonlocal changed
                     if label_name in current.labels:
                         return None
                     changed = True
-                    request = UpdateRequest(labels=[*current.labels, label_name])
-                    if by:
-                        request.updated_by = by
-                    return request
+                    return UpdateRequest(
+                        labels=[*current.labels, label_name],
+                        updated_by=final_by,
+                    )
 
                 issue = storage.update_with(issue_id, _add)
                 if changed:
@@ -91,18 +92,17 @@ def register(app: typer.Typer) -> None:
                     raise typer.Exit(1)
 
                 changed = False
+                final_by = by if by is not None else get_default_operator()
 
                 def _remove(current: Issue) -> UpdateRequest | None:
                     nonlocal changed
                     if label_name not in current.labels:
                         return None
                     changed = True
-                    request = UpdateRequest(
-                        labels=[lbl for lbl in current.labels if lbl != label_name]
+                    return UpdateRequest(
+                        labels=[lbl for lbl in current.labels if lbl != label_name],
+                        updated_by=final_by,
                     )
-                    if by:
-                        request.updated_by = by
-                    return request
 
                 issue = storage.update_with(issue_id, _remove)
                 if changed:

@@ -709,10 +709,13 @@ class DogcatTUI(ConfirmQuitApp[None]):
     @work(thread=True, group="dcat-storage", exit_on_error=False)
     def _run_delete(self, full_id: str) -> None:
         """Write the tombstone off the event loop."""
+        from dogcat.cli._helpers import get_default_operator
+
         error: str | None = None
         try:
+            deleted_by = get_default_operator()
             with storage_write_lock(self._storage):
-                self._storage.delete(full_id)
+                self._storage.delete(full_id, deleted_by=deleted_by)
         except (ValueError, RuntimeError, OSError) as e:
             error = f"Delete failed: {e}"
         except Exception as e:

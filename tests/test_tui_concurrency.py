@@ -339,7 +339,7 @@ class TestDashboardWorkOffLoop:
 
         seen: list[int] = []
 
-        def _record_thread(_id: str) -> None:
+        def _record_thread(_id: str, *, deleted_by: str) -> None:  # noqa: ARG001
             seen.append(threading.get_ident())
 
         storage.delete.side_effect = _record_thread

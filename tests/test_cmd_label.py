@@ -2,7 +2,9 @@
 
 import json
 from pathlib import Path
+from unittest.mock import patch
 
+import pytest
 from typer.testing import CliRunner
 
 from dogcat.cli import app
@@ -314,3 +316,40 @@ class TestLabelsCommand:
         # Both label empty states now read "No labels"; the two used to
         # differ by one word for the same condition.
         assert "No labels" in result.stdout
+
+
+class TestLabelAuthor:
+    """The name saved when a label is added or removed."""
+
+    @pytest.mark.parametrize("action", ["add", "remove"])
+    @pytest.mark.parametrize(
+        ("by_args", "expected"),
+        [([], "me@example.com"), (["--by", "carol"], "carol")],
+    )
+    def test_author_is_not_the_previous_editor(
+        self, tmp_path: Path, action: str, by_args: list[str], expected: str
+    ) -> None:
+        """The issue and the event name who changed the label."""
+        dogcats_dir = tmp_path / ".dogcats"
+        store = ["--dogcats-dir", str(dogcats_dir)]
+        runner.invoke(app, ["init", *store])
+        created = runner.invoke(app, ["create", "Test", "--labels", "old", *store])
+        issue_id = created.stdout.split(": ")[0].split()[-1]
+        runner.invoke(app, ["update", issue_id, "--title", "x", "--by", "bob", *store])
+
+        name = "new" if action == "add" else "old"
+        with patch(
+            "dogcat.cli._cmd_label.get_default_operator",
+            return_value="me@example.com",
+        ):
+            result = runner.invoke(
+                app, ["label", issue_id, action, "-l", name, *by_args, *store]
+            )
+        assert result.exit_code == 0
+
+        lines = (dogcats_dir / "issues.jsonl").read_text().splitlines()
+        records = [json.loads(line) for line in lines]
+        issue = [r for r in records if r.get("record_type") == "issue"][-1]
+        event = [r for r in records if r.get("record_type") == "event"][-1]
+        assert issue["updated_by"] == expected
+        assert event["by"] == expected
