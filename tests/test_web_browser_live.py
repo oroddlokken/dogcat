@@ -408,6 +408,17 @@ def test_a_reopened_issue_is_marked(page: Page, farm: _Farm) -> None:
     expect(page.locator(".it.fresh")).to_have_count(1)
 
 
+@pytest.mark.parametrize("path", [_LIST, _BOARD, "/closed"])
+def test_the_title_of_the_tab(page: Page, farm: _Farm, path: str) -> None:
+    page.goto(farm.address + path)
+    row = page.locator(".mid .it[href$=c02]" if path == "/closed" else "[href$=f03].it")
+    row.click()
+    expect(page.locator(".read h1")).to_be_visible()
+    name = "c02" if path == "/closed" else "f03"
+    farm.update(name, title="Harrow the big field")
+    expect(page).to_have_title("Harrow the big field · dogcat")
+
+
 def test_a_hidden_tab_does_not_ask(page: Page, farm: _Farm) -> None:
     page.goto(farm.address + _LIST)
     asked: list[str] = []

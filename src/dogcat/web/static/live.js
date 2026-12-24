@@ -116,10 +116,14 @@ async function refresh() {
   const issue = read?.querySelector("h1") ? read.getAttribute("data-url") : null;
   const page = await fetchPage(address);
   let next = page.querySelector(".read");
+  let title = page.title;
   if (issue && next?.getAttribute("data-url") !== issue) {
     // Without an answer the issue is not in the store any more. What is shown then stays.
     next = await fetchPage(issue).then(
-      (x) => x.querySelector(".read"),
+      (x) => {
+        title = x.title;
+        return x.querySelector(".read");
+      },
       (error) => {
         if (error.name === "TimeoutError") throw error; // this is done again
         return null;
@@ -142,6 +146,7 @@ async function refresh() {
     morphList(page);
     if (same && next) morph(same, next);
   });
+  if (!issue || (same && next)) document.title = title;
   watchEnd();
   const moved = movedUp(full);
   mark(rows().filter((row) => !oldRows.has(identity(row)) && !moved.has(row)));

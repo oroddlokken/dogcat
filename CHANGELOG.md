@@ -25,6 +25,7 @@
 - **Reload and Back in `dcat web` keep the selected row in a long list.** An issue far down in Closed was opened, but its row was not loaded, and j went to the top (closes dogcat-2owz).
 - **An open page of `dcat web` updates its times and ended snoozes.** "1m ago" and a snoozed issue stayed as they were until an issue changed or the page was loaded again (closes dogcat-645g).
 - **Only rows that changed turn yellow in `dcat web`.** A row that moved up into the end of a long list was marked too, and a reopened issue was not (closes dogcat-1top).
+- **The browser tab follows when the open issue in `dcat web` is renamed** (closes dogcat-3kwj).
 - **The controls at the top of `dcat web` have the same place and height on every phone page.** Display is the last one on Latest too, and the tabs at the bottom no longer move when another one is chosen (closes dogcat-31jz).
 - **Opening the repo column in a narrow `dcat web` window always moves the focus into it.** Sometimes the focus stayed on the page behind (closes dogcat-1eun).
 - **`dcat web` starts on Python 3.11.** It exited with `ValueError: mutable default` there since 0.16.0. CI now tests 3.11 instead of 3.10, so it finds errors like this one.
