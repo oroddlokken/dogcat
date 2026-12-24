@@ -153,6 +153,18 @@ The global config accepts `visible_namespaces` and the global-only `default_stor
 dcat config set --global my_identities me@work.example,me@home.example,me
 ```
 
+## Agent sessions
+
+While `dcat web --agents claude-code` runs, dcat records which agent session set an issue to `in_progress`, in the repos that it shows. There is no other setting. An issue that an agent starts while `dcat web` is not running has no link, until the agent sets the status again.
+
+The server says which stores it shows in a file in the cache folder (`$XDG_CACHE_HOME/dogcat`, or `~/.cache/dogcat`). It refreshes the file at least every 15 seconds, and dcat commands ignore one that is older than a minute.
+
+The session ID is read from the environment of the shell that runs `dcat create` or `dcat update`. Only Claude Code is supported, through `CLAUDE_CODE_SESSION_ID`. A command that is not run by an agent records nothing, and neither does one with `--branch`.
+
+The links are in `.agent_links`, in the folder of `issues.jsonl`, so repos that share a store share the file too. It is never committed: `dcat init` adds it to `.gitignore`, and in a repo without that line dcat adds it to `.git/info/exclude`. If git still does not ignore the file, or the exclude file cannot be written, dcat prints a warning and records nothing.
+
+A link is removed when `dcat update`, `dcat close` or `dcat delete` gives the issue another status, and at the next write after 30 days. `src/dogcat/agent_links.py` reads and writes the file.
+
 ## Environment overrides
 
 Four variables change store behaviour with nothing in `config.toml` to show for it. The first two are escape hatches: they disable a security check, so set them per-command rather than in a shell profile.

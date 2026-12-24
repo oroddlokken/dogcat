@@ -7,6 +7,7 @@ from pathlib import Path
 import meteorjson as orjson
 import typer
 
+from dogcat.agent_links import AGENT_LINKS_IGNORE
 from dogcat.config import load_shared_config, save_config, set_namespace
 from dogcat.constants import DEFAULT_NAMESPACE, DOGCATRC_FILENAME
 from dogcat.namespace_slug import slug_from_dir
@@ -198,6 +199,12 @@ def register(app: typer.Typer) -> None:
         # Always add lockfile to .gitignore (never committed)
         _ensure_gitignore_entry(
             ".dogcats/.issues.lock",
+            quiet=False,
+        )
+
+        # The links between agent sessions and issues are for this machine only
+        _ensure_gitignore_entry(
+            f".dogcats/{AGENT_LINKS_IGNORE}",
             quiet=False,
         )
 

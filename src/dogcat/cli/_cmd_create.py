@@ -430,6 +430,11 @@ def register(app: typer.Typer) -> None:
                 created_by=created_by,
             )
 
+            if issue.status is Status.IN_PROGRESS:
+                from dogcat.agent_links import record_status
+
+                record_status(storage, issue.full_id, issue.status.value)
+
             if is_json():
                 from dogcat.models import issue_to_dict
 

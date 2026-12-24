@@ -82,6 +82,9 @@ def register(app: typer.Typer) -> None:
                 parent_ids.add(issue.parent)
 
             def _report() -> None:
+                from dogcat.agent_links import record_status
+
+                record_status(storage, issue.full_id, issue.status.value)
                 if is_json():
                     from dogcat.models import issue_to_dict
 
@@ -136,6 +139,9 @@ def register(app: typer.Typer) -> None:
             )
 
             def _report() -> None:
+                from dogcat.agent_links import record_status
+
+                record_status(storage, deleted.full_id, deleted.status.value)
                 if is_json():
                     from dogcat.models import issue_to_dict
 

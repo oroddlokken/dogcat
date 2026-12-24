@@ -15,7 +15,7 @@ from dogcat.constants import (
     parse_labels,
     parse_status_value,
 )
-from dogcat.models import UpdateRequest, set_manual_flag
+from dogcat.models import UNSET, UpdateRequest, set_manual_flag
 
 from ._branch import with_branch
 from ._completions import (
@@ -452,6 +452,10 @@ def register(app: typer.Typer) -> None:
                     )
 
                 def _report() -> None:
+                    if request.status is not UNSET:
+                        from dogcat.agent_links import record_status
+
+                        record_status(storage, issue.full_id, issue.status.value)
                     if is_json():
                         from dogcat.models import issue_to_dict
 

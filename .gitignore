@@ -13,5 +13,7 @@ src/dogcat/_version.py
 .dogcats/.issues.lock
 .release-worktree/
 .dogcats/config.local.toml
+.dogcats/.agent_links*
 .claude-cache/
 .impeccable/
+CLAUDE.local.md
