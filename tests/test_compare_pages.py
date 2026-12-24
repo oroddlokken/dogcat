@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import errno
 import http.client
 import socket
 import threading
@@ -15,34 +16,29 @@ from playwright.sync_api import expect
 
 if TYPE_CHECKING:
     from collections.abc import Generator
+    from http.server import ThreadingHTTPServer
     from pathlib import Path
 
     from playwright.sync_api import Browser, Page
 
 
-def free_ports(count: int) -> int:
-    """Return the first of ``count`` free ports in a row."""
-    for first in range(20000, 60000, 97):
-        sockets: list[socket.socket] = []
-        try:
-            for number in range(count):
-                sockets.append(  # noqa: PERF401
-                    socket.create_server(("127.0.0.1", first + number))
-                )
-        except OSError:
-            continue
-        finally:
-            for sock in sockets:
-                sock.close()
-        return first
-    pytest.fail("no free ports")
-
-
 @contextmanager
 def comparing(folder: Path, upstream: str, **options: Any) -> Generator[int]:
-    """Run the servers, and give the port of the index page."""
-    port = free_ports(len(cp.find_variants(folder)) + 1)
-    servers, _ = cp.make_servers(folder, upstream=upstream, port=port, **options)
+    """Run the servers on ports that are free, and give the port of the index page."""
+    # Other tests look for ports at the same time. The servers listen on all their ports
+    # or on none, so a port that is free here cannot be taken before they use it.
+    for port in range(20000, 32000, 97):
+        try:
+            servers, _ = cp.make_servers(
+                folder, upstream=upstream, port=port, **options
+            )
+        except OSError as exc:
+            if exc.errno != errno.EADDRINUSE:
+                raise
+        else:
+            break
+    else:
+        pytest.fail("no free ports")
     for server in servers:
         threading.Thread(
             target=server.serve_forever, kwargs={"poll_interval": 0.02}, daemon=True
@@ -164,13 +160,22 @@ def test_a_folder_that_cannot_be_compared_is_an_error(
 
 
 def test_a_port_in_use_is_an_error(
-    folder: Path, capsys: pytest.CaptureFixture[str]
+    folder: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    first = free_ports(4)
-    with socket.create_server(("127.0.0.1", first + 2)):
+    started: list[ThreadingHTTPServer] = []
+
+    class Recorded(cp._Server):  # pyright: ignore[reportPrivateUsage]
+        def __init__(self, *arguments: Any) -> None:
+            super().__init__(*arguments)
+            started.append(self)
+
+    monkeypatch.setattr(cp, "_Server", Recorded)
+    with socket.create_server(("127.0.0.1", 0)) as used:
+        first = used.getsockname()[1] - 2
         assert cp.main([str(folder), "--port", str(first)]) == 1
     assert "--port" in capsys.readouterr().err
-    socket.create_server(("127.0.0.1", first)).close()
+    # Those before the used port. Another program can have one of them, so not a number.
+    assert all(server.socket.fileno() == -1 for server in started)
 
 
 @pytest.mark.browser
