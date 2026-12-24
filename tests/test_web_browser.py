@@ -140,6 +140,37 @@ def test_the_current_repo_is_scrolled_into_view(
         assert _top(link) >= every["y"] + every["height"]
 
 
+def test_the_repos_without_open_issues_stay_unfolded(
+    page: Page, several_repos: str
+) -> None:
+    page.set_viewport_size({"width": 1440, "height": 460})
+    page.goto(several_repos)
+    rail = page.locator(".rail")
+    groups = rail.locator("details")
+    busy, idle = groups.first, groups.last
+    expect(idle).not_to_have_attribute("open", "")
+    folded = rail.evaluate("(node) => node.scrollHeight - node.clientHeight")
+    idle.locator("summary").click()
+    rail.evaluate("(node, top) => { node.scrollTop = top; }", folded + 15)
+    # Further down than a column with the group folded can be scrolled.
+    assert rail.evaluate("(node) => node.scrollTop") > folded + 10
+    link = busy.locator("a").last
+    box, every = link.bounding_box(), rail.locator(".every").bounding_box()
+    assert box
+    assert every
+    assert box["y"] > every["y"] + every["height"] + 6
+    page.mouse.click(box["x"] + 20, box["y"] + box["height"] / 2)
+    expect(link).to_have_attribute("aria-current", "page")
+    page.wait_for_load_state()
+    expect(idle).to_have_attribute("open", "")
+    assert _top(link) == pytest.approx(box["y"], abs=1)
+    idle.locator("summary").click()
+    page.goto(several_repos)
+    expect(idle).not_to_have_attribute("open", "")
+    page.goto(f"{several_repos}/r/teapot")
+    expect(idle).to_have_attribute("open", "")  # the current repo is in it
+
+
 def test_repo_column_slides_in_on_a_narrow_window(
     page: Page, several_repos: str
 ) -> None:

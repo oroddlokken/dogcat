@@ -279,16 +279,22 @@ const rail = document.querySelector(".rail");
 /** The repos and the filters have a place each, since the column shows one of them. */
 const railKey = () => `dcat_rail ${rail?.classList.contains("filters") ? "filters" : "repos"}`;
 
+/** The group "No open issues", which the server unfolds only when the current repo is in it. */
+const idle = document.querySelector(".rail > details:last-of-type");
+const IDLE_KEY = "dcat_rail idle";
+
 /** A click in the left column loads a page. The link stays under the mouse on the new one. */
 function placeRail() {
-  // "All open" is always at the top of the column.
-  const link = all(".rail a[aria-current]:not(.every)").find((x) => x.checkVisibility());
   let place = null;
   try {
     place = sessionStorage.getItem(railKey());
+    // Before the links are measured, since a folded group makes the column shorter.
+    if (sessionStorage.getItem(IDLE_KEY)) idle?.setAttribute("open", "");
   } catch {
     // Storage can be turned off.
   }
+  // "All open" is always at the top of the column.
+  const link = all(".rail a[aria-current]:not(.every)").find((x) => x.checkVisibility());
   if (!rail || place === null) {
     link?.scrollIntoView({ block: "center" });
     return;
@@ -312,6 +318,7 @@ addEventListener("pagehide", () => {
   if (!rail?.checkVisibility()) return;
   try {
     sessionStorage.setItem(railKey(), String(rail.scrollTop));
+    if (idle) sessionStorage.setItem(IDLE_KEY, idle.hasAttribute("open") ? "1" : "");
   } catch {
     // Storage can be turned off.
   }
