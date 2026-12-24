@@ -4,6 +4,7 @@
 
 ### Added
 
+- **`dcat web` has an icon for the Home Screen of an iPhone.** Choose Add to Home Screen in Safari, and it opens like an app, without the bars of Safari (closes dogcat-3p6c).
 - **Cmd+K in `dcat web` finds the board and graph of a repo.** Type the repo's name and "board" or "graph". On a page of the repo, "board" or "graph" is enough. Pages and repos with a word that starts with the text are now first (closes dogcat-1hy2).
 - **`dcat wrapped` shows a recap of your last 12 months of issues.** It covers every repo up to three levels below the current folder, or the current repo, archived issues included. `--everyone` and `--by` choose whose issues count, `--year`, `--from` and `--to` choose the days, and `--hide-repos` leaves out repo names for screenshots. List your other git emails and usernames in the new global config key `my_identities` (closes dogcat-21j2).
 - **`dcat doctor --post-merge` lists the issues that the merge took out or kept.** It names issues that are gone because one branch archived, pruned or moved them, issues that stayed because the other branch had changed them, and dependencies or links that were lost with a removed issue. With `--json` they are in `merge_removals` (closes dogcat-4uf7).

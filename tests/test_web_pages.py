@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+import struct
 from html import unescape
 from typing import TYPE_CHECKING
 
@@ -158,6 +159,19 @@ class TestFrame:
         assert re.findall(r"url\((.*?)\)", css) == ['"font.woff2"']
         for name in ("font.woff2", "font-license.txt", "icon.svg", "ui.js"):
             assert client.get(f"{address}{name}").status_code == 200
+
+    def test_home_screen_icon(self, open_client: Callable[..., FlaskClient]) -> None:
+        """An iPhone takes a PNG of 180 pixels, and rounds the corners itself."""
+        client = open_client("shop")
+        html = _html(client, "/")
+        assert '<meta name="apple-mobile-web-app-title" content="dogcat">' in html
+        address = re.findall(r'<link rel="apple-touch-icon" href="(.*?)">', html)[0]
+        answer = client.get(address)
+        assert answer.mimetype == "image/png"
+        assert answer.data[:8] == b"\x89PNG\r\n\x1a\n"
+        width, height, _, colour = struct.unpack(">IIBB", answer.data[16:26])
+        assert (width, height) == (180, 180)
+        assert colour == 2, "it has transparent pixels, which are black on an iPhone"
 
     def test_repos_without_open_issues(self, tmp_path: Path) -> None:
         """An empty and an unreadable store have pages, not errors."""
