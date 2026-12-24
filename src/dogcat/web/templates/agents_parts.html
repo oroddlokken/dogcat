@@ -9,7 +9,7 @@
 <div class="grp"><h2>{{ title }} ({{ found | length }})</h2>
 {% for agent, issues in found %}
 <div class="ag"><b>{{ agent.name }}</b><small>{{ facts(agent) }}{% for text in agent.subagents %}<span class="sa">{{ text }}</span>{% endfor %}</small>
-{%- if not single and not issues %}<span class="rn {{ hues[agent.repo] }}"><span>{{ agent.repo }}</span></span>{% endif %}</div>
+{%- if not single %}<span class="rn {{ hues[agent.repo] }}"><span>{{ agent.repo }}</span></span>{% endif %}</div>
 {% for x in issues %}
 <a class="it d1"{% if not single %} data-r="{{ x.repo.name }}"{% endif %} href="{{ url_for('issue', name=x.repo.name, id=x.issue.full_id) }}"{% if x.issue is sameas current %} aria-current="true"{% endif %}>
 {%- if single %}<span class="iid">{{ x.issue.full_id }}</span>{% else %}<span class="rn {{ hues[x.repo.name] }}" title="{{ x.repo.name }}"><span>{{ x.issue.namespace }}</span><span>-{{ x.issue.id }}</span></span>{% endif -%}

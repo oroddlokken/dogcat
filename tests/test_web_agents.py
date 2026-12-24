@@ -471,6 +471,27 @@ class TestPages:
             assert f"id={issue_id}" in tab or f"/{issue_id}" in tab
         assert tab.count('class="it d1"') == 2
 
+    @pytest.mark.parametrize("single", [False, True])
+    def test_repo_with_an_issue_elsewhere(
+        self, harness: _Harness, monkeypatch: pytest.MonkeyPatch, single: bool
+    ) -> None:
+        """The agent has the repo of its folder, unless only one repo is shown."""
+
+        def links(path: Path) -> list[AgentLink]:
+            ids = [harness.issue] if path.parent.name == "farm" else []
+            return [
+                AgentLink("claude-code", "id-Gate work", x, harness.now) for x in ids
+            ]
+
+        monkeypatch.setattr(module, "read_links", links)
+        folder = "farm" if single else "mill"
+        harness.show("working", folder=folder)
+        tab = harness.html(single=single).split('<div class="grp">')[1]
+        row, issues = tab.split('<div class="ag">')[1].split("</div>", 1)
+        assert harness.issue in issues
+        assert ("<span>mill</span>" in row) is not single
+        assert ('class="rn' in row) is not single
+
     def test_subagents(self, harness: _Harness) -> None:
         """The number and what each does, and an open page is told when one ends."""
         harness.show("working", subagents=("Count <hens>", "Mend"))
