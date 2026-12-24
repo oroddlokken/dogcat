@@ -499,9 +499,9 @@ dialog::backdrop { background: rgb(0 0 0 / 35%); }
   .panes.list > .read, .panes.board > .read, .panes.one > .mid, .rail, .grip, .board > .read ~ .unread.unread, .logo, .drawer, .skip, .topview, .top form { display: none; }
   .top { position: fixed; inset: auto 0 0; z-index: 5; padding: 0 0 env(safe-area-inset-bottom); }
   .top nav { width: 100%; gap: 0; }
-  .top nav a { flex: 1; text-align: center; padding: 14px 0; border-radius: 0; font-size: 13px; }
+  .top nav a { flex: auto; text-align: center; padding: 14px 0; border-radius: 0; font-size: 13px; }
   .top nav .ph { display: block; }
-  body:not(.solo) .tab-agents { display: none; } /* on the Repos tab */
+  .top nav .agn { display: none; }
   .top nav a[aria-current] { background: none; color: #fff; font-weight: 700; box-shadow: inset 0 3px 0 #fff; }
   .mid { border: 0; }
   .mid h2 { position: static; }
@@ -538,6 +538,11 @@ dialog::backdrop { background: rgb(0 0 0 / 35%); }
   .graph .places { grid-template-columns: minmax(0, 1fr); gap: 8px; }
   .graph .more-facts { display: block; }
   .graph .ln { white-space: normal; }
+}
+
+/* The narrowest phones: seven tabs, and a warning triangle on Repos */
+@media (width <= 359px) {
+  .top nav a { font-size: 12px; }
 }
 @media (width > 760px) { .repos-view { display: none; } }
 @media (pointer: coarse) {

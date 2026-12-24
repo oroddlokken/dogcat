@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import itertools
 from typing import TYPE_CHECKING
 
 import pytest
@@ -10,6 +11,7 @@ from test_web_browser import check_accessibility
 from web_test_helpers import StoreFile, running, show_closed
 
 from dogcat.models import Status
+from dogcat.web.agents import Agents, Session
 from dogcat.web.stores import Stores
 
 if TYPE_CHECKING:
@@ -28,6 +30,21 @@ _FIRST_COLUMN = """() => {
   return [...document.querySelectorAll(".col")]
     .find((x) => x.getBoundingClientRect().left >= left)?.dataset.col;
 }"""
+# Left and right of what is drawn in each tab, without the text for screen readers.
+_TAB_TEXTS = """() => [...document.querySelectorAll(".top nav a")].map((tab) => {
+  const boxes = [...tab.querySelectorAll("svg")].map((x) => x.getBoundingClientRect());
+  const texts = document.createTreeWalker(tab, NodeFilter.SHOW_TEXT);
+  while (texts.nextNode()) {
+    if (texts.currentNode.parentElement.closest(".vh, .agn")) continue;
+    const range = document.createRange();
+    range.selectNodeContents(texts.currentNode);
+    boxes.push(range.getBoundingClientRect());
+  }
+  return [
+    Math.min(...boxes.map((x) => x.left)),
+    Math.max(...boxes.map((x) => x.right)),
+  ];
+})"""
 _SIDEWAYS = "document.querySelector('.cols').scrollLeft"
 
 
@@ -142,6 +159,41 @@ class TestPhone:
         page.locator(".flt2").fill("press")
         page.keyboard.press("Enter")
         expect(page.locator(".mid .it")).to_have_count(2)
+
+    @pytest.mark.parametrize("width", [320, 390])
+    def test_agents_tab(
+        self, page: Page, web_stores: list[tuple[str, Path]], width: int
+    ) -> None:
+        """It is a seventh tab without the number, and no tab touches the next one."""
+        folder = web_stores[0][1].parent
+        agents = Agents(
+            ["claude-code"],
+            [(name, path.parent) for name, path in web_stores],
+            web_stores,
+            adapters={
+                "claude-code": (
+                    "Claude Code",
+                    lambda: [
+                        Session(f"id-{n}", f"Agent {n}", folder, "waiting", ())
+                        for n in range(12)
+                    ],
+                )
+            },
+        )
+        agents.poll()
+        page.set_viewport_size({"width": width, "height": 700})
+        with running(Stores(web_stores), agents) as address:
+            page.goto(address)
+            _tab(page, "Agents")
+            expect(page.locator(".top nav a[aria-current]")).to_contain_text("Agents")
+            expect(page.locator(".agn")).to_be_hidden()
+            expect(page.locator(".mid .ag")).to_have_count(12)
+            texts = page.evaluate(_TAB_TEXTS)
+            assert len(texts) == 7
+            assert texts[0][0] >= 0
+            assert texts[-1][1] <= width
+            gaps = [b[0] - a[1] for a, b in itertools.pairwise(texts)]
+            assert min(gaps) >= 4, gaps
 
     def test_tabs_of_a_single_repo(self, page: Page, single_repo: str) -> None:
         """Its own tabs, and Search."""

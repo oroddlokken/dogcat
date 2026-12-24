@@ -26,6 +26,7 @@ if TYPE_CHECKING:
 
     from playwright.sync_api import Page
 
+    from dogcat.web.agents import Agents
     from dogcat.web.stores import Stores
 
 CLOSED_ISSUES = 240
@@ -177,9 +178,9 @@ def _cellar(folder: Path) -> Path:
 
 
 @contextmanager
-def running(stores: Stores) -> Generator[str]:
+def running(stores: Stores, agents: Agents | None = None) -> Generator[str]:
     """Serve the stores on a free port, and give the address."""
-    app = create_app(stores, trusted_hosts=trusted_hosts("127.0.0.1"))
+    app = create_app(stores, trusted_hosts=trusted_hosts("127.0.0.1"), agents=agents)
     # http.server asks DNS for the name of an address that it binds itself, and that can
     # take longer than the timeout of a test.
     sock = socket.create_server(("127.0.0.1", 0))

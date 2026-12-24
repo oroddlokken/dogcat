@@ -418,11 +418,12 @@ class TestPages:
         assert "No running agents in these repos." in harness.html()
         assert "No running agents in this repo." in harness.html(single=True)
 
-    def test_phone_has_them_on_repos(self, harness: _Harness) -> None:
-        """The Repos page lists them above the repos."""
+    def test_not_on_repos(self, harness: _Harness) -> None:
+        """The Repos page has only the Agents tab, with the only number."""
         harness.show("waiting")
         html = harness.html("/repos")
-        assert html.index("Gate work") < html.index("<h2>Open issues")
+        assert "Gate work" not in html
+        assert html.count('class="agn"') == 1
 
     def test_issue(self, harness: _Harness, monkeypatch: pytest.MonkeyPatch) -> None:
         """Every issue in progress is a row, and the page opens the newest."""
@@ -549,10 +550,9 @@ class TestOnIssues:
         linked.show("waiting")
         client = linked.client()
         client.set_cookie("dcat_hidden", "farm")
-        for path in ("/agents", "/repos"):
-            html = client.get(path).data.decode()
-            assert "<b>Gate work</b>" in html
-            assert "<b>Mend the gate</b>" in html
+        html = client.get("/agents").data.decode()
+        assert "<b>Gate work</b>" in html
+        assert "<b>Mend the gate</b>" in html
         board = client.get("/").data.decode()
         assert "1 waiting for you" in board
         assert "Mend the gate" not in board
