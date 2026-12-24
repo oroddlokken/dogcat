@@ -158,7 +158,9 @@ function rememberPlaces() {
     for (const { scroller, seen, scrollTop } of saved) {
       if (scroller.scrollTop !== scrollTop) scroller.scrollTop = scrollTop;
       const place = seen.find(({ element }) => element.isConnected && element.checkVisibility());
-      if (place) scroller.scrollTop += place.element.getBoundingClientRect().top - place.y;
+      const moved = place ? place.element.getBoundingClientRect().top - place.y : 0;
+      // An assignment ends a smooth scroll, also when the value is the same.
+      if (moved) scroller.scrollTop += moved;
     }
   };
 }
