@@ -183,6 +183,9 @@ ignore = [
   "PLE2502",
 ]
 
+# Scripts are run by path and are not a package.
+"scripts/**" = ["INP001"]
+
 # The list-view commands annotate their options with the shared Annotated
 # aliases from cli/_list_options. Under `from __future__ import annotations`
 # Typer still resolves those annotations at runtime (get_type_hints), so the
@@ -198,6 +201,7 @@ venv = ".venv"
 exclude = ["scratch", ".venv", "src/dogcat/_version.py"]
 typeCheckingMode = "strict"
 stubPath = "./typings"
+extraPaths = ["scripts"]
 reportMissingTypeStubs = "none" # Annoying
 reportPrivateUsage = "none"     # Ruff handles this 
 reportUnusedFunction = "none"   # Vulture handles this
@@ -207,7 +211,7 @@ reportUnreachable = true
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-pythonpath = ["tests"]
+pythonpath = ["tests", "scripts"]
 asyncio_mode = "strict"
 markers = [
     "browser: runs dcat web in a real browser (needs `uv run playwright install chromium`)",

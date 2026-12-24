@@ -75,6 +75,22 @@ def test_deferred_is_open_when_it_is_alone(page: Page, tmp_path: Path) -> None:
         expect(parked).to_be_visible()
 
 
+def test_the_display_menu_covers_close(page: Page, several_repos: str) -> None:
+    page.goto(several_repos + _BOARD)
+    page.locator("[data-col=ready] .it").first.click()
+    expect(page.locator(".unread")).to_be_visible()
+    box = page.locator(".unread").bounding_box()
+    assert box
+    middle = [box["x"] + box["width"] / 2, box["y"] + box["height"] / 2]
+    on_top = (
+        "([x, y]) => document.elementFromPoint(x, y)"
+        ".closest('.unread, .topview')?.className"
+    )
+    assert page.evaluate(on_top, middle) == "unread"
+    page.locator(".topview summary").click()
+    assert page.evaluate(on_top, middle) == "view topview"
+
+
 @pytest.mark.parametrize("way", ["escape", "button", "between", "card"])
 def test_open_and_close(page: Page, several_repos: str, way: str) -> None:
     page.goto(several_repos + _BOARD)

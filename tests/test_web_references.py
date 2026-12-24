@@ -49,8 +49,9 @@ class _Town:
     def connected(self, repo: str, full_id: str) -> list[str]:
         """Return the IDs in the line below the title."""
         html = self.get(f"/i/{repo}?id={full_id}").split('<section class="read"')[1]
-        line = re.search(r'<div class="also">(.*?)</div>', html, re.DOTALL)
-        return re.findall(r'<a class="ref"[^>]*>(.*?)</a>', line[1]) if line else []
+        line = re.search(r'<div class="also">(.*?)</div></div>', html, re.DOTALL)
+        ids = r'<a class="ref"[^>]*><span class="iid">(.*?)</span>'
+        return re.findall(ids, line[1]) if line else []
 
     def pairs(self) -> dict[str, str]:
         repos = self.stores().repos()
@@ -83,7 +84,7 @@ class TestConnected:
         assert town.connected("bakery", "bakery-aaa1") == ["shop-bbb2"]
         assert town.connected("shop", "shop-bbb2") == ["bakery-aaa1"]
         html = town.get("/i/bakery?id=bakery-aaa1")
-        assert 'shop-bbb2</a> <span class="w s-closed">closed</span>' in html
+        assert 'Title of bbb2</a> <span class="w s-closed">closed</span>' in html
 
     def test_both_directions_and_a_circle(self, town: _Town) -> None:
         """Every issue is there once."""
@@ -129,7 +130,8 @@ class TestConnected:
         town.add("second", "aaa1", "In the second", namespace="twin")
         town.add("second", "bbb2", external_ref="twin-aaa1")
         html = town.get("/i/second?id=twin-bbb2")
-        assert 'href="/i/second?id=twin-aaa1" title="In the second"' in html
+        assert 'href="/i/second?id=twin-aaa1"' in html
+        assert "In the second</a>" in html
         assert town.connected("first", "twin-aaa1") == []
 
     def test_a_pair_has_one_link(self, town: _Town) -> None:

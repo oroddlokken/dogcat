@@ -106,8 +106,8 @@ def test_a_new_issue(page: Page, farm: _Farm) -> None:
     farm.add("hens", "Feed the hens")
     expect(_row(page, "Feed the hens")).to_have_class("it fresh")
     expect(page.locator(".it.fresh")).to_have_count(1)
-    expect(page.locator(".rail a[aria-current] span").last).to_have_text("34")
-    expect(page.locator(".mid h2")).to_contain_text("(34)")
+    expect(page.locator(".rail a[aria-current=page] span").last).to_have_text("34")
+    expect(page.locator(".mid .grp h2")).to_contain_text("(34)")
     assert page.evaluate("window.same")
     assert page.locator("[role=status], [aria-live]").count() == 0
 

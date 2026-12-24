@@ -70,11 +70,11 @@ class TestTabs:
     def test_several_repos(
         self, open_client: Callable[..., FlaskClient], path: str, tab: str | None
     ) -> None:
-        """All repos is marked on the pages for all repos."""
+        """The row for all repos is marked on their pages."""
         html = _html(open_client("shop", "bakery"), path)
         names = ["Board", "Ready", "Latest", "Closed"]
         assert _tabs(html) == [(name, name == tab) for name in names]
-        assert _marked_repos(html) == ["All repos"]
+        assert _marked_repos(html) == ["All open"]
 
     @pytest.mark.parametrize("path", ["/r/shop", "/board?repo=shop"])
     def test_repo_page_marks_the_repo_and_no_tab(
@@ -95,7 +95,7 @@ class TestTabs:
             ("Closed", False),
         ]
         assert '<a class="logo" href="/">shop</a>' in html
-        assert "All repos" not in html
+        assert 'class="halves"' not in html
 
 
 class TestFrame:

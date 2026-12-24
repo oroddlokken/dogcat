@@ -7,8 +7,9 @@ from html import unescape
 from typing import TYPE_CHECKING
 
 import pytest
-from web_test_helpers import make_stores
+from web_test_helpers import StoreFile, make_stores
 
+from dogcat.models import IssueType, Status
 from dogcat.web.app import create_app
 from dogcat.web.filters import Filter, filter_links, read_filter
 from dogcat.web.lists import ListRow
@@ -156,7 +157,7 @@ class TestSingleRepo:
         assert links["bug"] == ("1", "/issues?type=bug")
         assert links["P0"] == ("1", "/issues?pri=0")
         assert links["wood"] == ("1", "/issues?label=wood")
-        titles = [title for title, _ in filter_links(orchard.open, None)]
+        titles = [title for title, _ in filter_links(enumerate(orchard.open), None)]
         assert titles == ["", "Type", "Priority", "Label"]
 
     @pytest.mark.parametrize(
@@ -199,11 +200,107 @@ class TestSingleRepo:
             assert 'class="view fm"' not in html
             assert _html(single, path).count('class="it"') == html.count('class="it"')
 
-    def test_only_for_a_single_repo_and_one_at_a_time(self) -> None:
+    def test_one_at_a_time(self) -> None:
         """The first kind in the address is used."""
         address = {"type": "bug", "label": "wood", "flt": " a "}
         assert read_filter(address, choices=False) == Filter("a")
         assert read_filter(address, choices=True) == Filter("a", "type", "bug")
+
+
+def _shown(html: str) -> int:
+    """Return how many open rows or cards the page has."""
+    if 'data-col="' in html:
+        found = re.findall(r'data-col="(\w+)" data-count="(\d+)"', html)
+        return sum(int(count) for column, count in found if column != "closed")
+    groups = re.findall(r'class="(?:fold )?grp" data-count="(\d+)"([^>]*)', html)
+    return sum(int(count) for count, rest in groups if "data-closed" not in rest)
+
+
+class TestSeveralRepos:
+    """The same filters, for all repos or the chosen one."""
+
+    @pytest.mark.parametrize(
+        "path", ["/", "/ready", "/r/orchard", "/board?repo=orchard"]
+    )
+    def test_counts_are_what_the_filter_shows(
+        self, several: FlaskClient, path: str
+    ) -> None:
+        """Each link stays on the page, and leaves as many issues as it says."""
+        links = _rail(_html(several, path))
+        assert {"All open", "bug", "P0"} <= set(links)
+        for name, (count, url) in links.items():
+            assert url.startswith(path)
+            html = _html(several, url)
+            assert _shown(html) == int(count), name
+            assert _marked(html) == [name]
+
+    def test_tabs_keep_it_and_repos_do_not(self, several: FlaskClient) -> None:
+        """Labels differ between repos, so another repo starts without a filter."""
+        html = _html(several, "/?type=bug&flt=e")
+        for url in (
+            "/?type=bug&amp;flt=e",
+            "/ready?type=bug&amp;flt=e",
+            "/latest?flt=e",
+        ):
+            assert f'href="{url}" data-keep' in html or f'href="{url}" aria' in html
+        assert 'href="/board?repo=orchard"' in html
+        html = _html(several, "/r/orchard?type=bug")
+        assert 'href="/board?repo=orchard&amp;type=bug"' in html  # List and Board
+
+    def test_the_same_work_counts_once(self, tmp_path: Path) -> None:
+        """It counts for the type of both issues, as either one matches a filter."""
+        bakery, shop = (StoreFile(tmp_path / x, x) for x in ("bakery", "shop"))
+        bakery.add("aaa1", "Fix the oven", issue_type=IssueType.BUG)
+        shop.add("bbb2", "Fix the oven", external_ref="bakery-aaa1")
+        stores = Stores([("bakery", bakery.save()), ("shop", shop.save())])
+        client = create_app(stores).test_client()
+        html = _html(client, "/")
+        links = _rail(html)
+        assert [links[x][0] for x in ("All open", "bug", "task")] == ["1", "1", "1"]
+        assert re.search(r'class="every".*<span>All open</span><span>1</span>', html)
+        client.set_cookie("dcat_pairs", "two")
+        assert _rail(_html(client, "/"))["All open"][0] == "2"
+
+    def test_the_side_is_remembered(self, several: FlaskClient) -> None:
+        """Latest and Closed have no filters, so the column has the repos there."""
+        chosen = '<nav class="rail filters"'
+        assert chosen not in _html(several, "/")
+        several.set_cookie("dcat_side", "filters")
+        assert chosen in _html(several, "/")
+        for path in ("/latest", "/closed", "/search?q=e", "/repos"):
+            html = _html(several, path)
+            assert chosen not in html
+            assert 'aria-pressed="false" disabled>Filters</button>' in html
+
+    def test_no_label(self, tmp_path: Path) -> None:
+        """It is last, only there when it finds something, and not a label's name."""
+        shop = StoreFile(tmp_path / "shop", "shop")
+        shop.add("aaa1", "Sweep the floor")
+        shop.add("bbb2", "Count the plates", labels=["No label", "1"])
+        shop.add("ccc3", "Wash the plates", status=Status.CLOSED)
+        path = shop.save()
+        for stores in (Stores([("shop", path)], single=True), Stores([("shop", path)])):
+            client = create_app(stores).test_client()
+            html = _html(client, "/?nolabel=1")
+            titles = re.findall(r'<a class="it.*?<b>(.*?)</b>', html, re.DOTALL)
+            assert titles == ["Sweep the floor", "Wash the plates"]
+            assert _marked(html) == ["No label"]
+            assert "<summary>No label</summary>" in html
+            rail = html.split('<nav class="rail"')[1].split("</nav>", maxsplit=1)[0]
+            assert re.findall(r'data-keep href="(.*?)"', rail)[-1] == "/?nolabel=1"
+            html = _html(client, "/?label=No+label")
+            assert "Count the plates" in html
+            assert "Sweep the floor" not in html
+        labelled = StoreFile(tmp_path / "bakery", "bakery")
+        labelled.add("aaa1", "Fix the oven", labels=["tools"])
+        stores = Stores([("bakery", labelled.save())])
+        assert "nolabel" not in _html(create_app(stores).test_client(), "/")
+
+    def test_nothing_is_ready(self, several: FlaskClient) -> None:
+        """The field and the menu stay, so the filter can be changed."""
+        html = _html(several, "/ready?type=nope")
+        assert "No ready issues with this filter." in html
+        assert 'class="view fm"' in html
 
 
 def test_a_row_for_two_issues_matches_either(orchard: Repo) -> None:

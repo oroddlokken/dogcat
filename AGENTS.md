@@ -179,6 +179,7 @@ Read the matching file before working in that area, and update it in the same ch
 - `docs/id-collisions.md` — changing `ID_LENGTH_THRESHOLDS`
 - `docs/breaking-1.0.md` — preparing 1.0, or when a review flags a contract name: add it there
 - `docs/web-ui.md` — changing `dcat web`
+- `docs/comparing-designs.md` — choosing how something in `dcat web` looks or behaves
 - `docs/write-hooks.md` — changing or using `pre_write_hook`
 
 When a change makes a rule here wrong — a renamed `just` target, a moved path, a changed CLI flag —

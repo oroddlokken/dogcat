@@ -209,7 +209,8 @@ class TestReady:
                 if x["status"] != "in_progress"
             ]
         assert sorted(shown) == sorted(expected)
-        assert _headings(html.split('<section class="read"')[0]) == [
+        rows = html.split('<section class="read"')[0].split("</header>")[-1]
+        assert _headings(rows) == [
             "P0 (1)",
             "P1 (2)",
             "P2 (4)",

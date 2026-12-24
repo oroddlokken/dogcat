@@ -1,8 +1,8 @@
-{# The filter field, and the filters of a single repo. "data-keep" marks the links that keep the text. #}
+{# The filter field, and the type, priority and label filters. "data-keep" marks the links that keep the text. #}
 {% macro links() %}
 {% for title, items in filter_sections %}
 {% if title %}<h2>{{ title }}</h2>{% endif %}
-{% for x in items %}<a data-keep href="{{ url_for('start' if columns else 'issues', **x.address) }}"{% if x.chosen %} aria-current="true"{% endif %}><span>{{ x.text }}</span><span>{{ x.issues }}</span></a>
+{% for x in items %}<a data-keep href="{{ filter_url(x.address) }}"{% if x.chosen %} aria-current="true"{% endif %}><span>{{ x.text }}</span><span>{{ x.issues }}</span></a>
 {% endfor %}
 {% endfor %}
 {% endmacro %}
@@ -10,6 +10,6 @@
 {% macro field() %}
 <input class="flt" type="text" value="{{ filter.text }}" placeholder="Title, ID or label" aria-label="Filter" autocomplete="off" spellcheck="false">
 {% if columns %}{% include "sort.html" %}{% endif %}
-{% if single and tab not in ("latest", "closed") %}<details class="view fm"><summary>{{ filter.name or "Filters" }}</summary><form><nav aria-label="Choose a filter">{{ links() }}</nav></form></details>{% endif %}
+{% if filter_sections and tab not in ("latest", "closed") %}<details class="view fm"><summary>{{ filter.name or "Filters" }}</summary><form><nav aria-label="Choose a filter">{{ links() }}</nav></form></details>{% endif %}
 {% with place = "listview" %}{% include "display.html" %}{% endwith %}
 {% endmacro %}

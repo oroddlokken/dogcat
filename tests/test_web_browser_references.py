@@ -52,6 +52,23 @@ def test_one_row_or_two(page: Page, town: str, path: str) -> None:
     expect(rows).to_have_count(2)
 
 
+def test_the_title_is_beside_the_words_when_it_fits(page: Page, town: str) -> None:
+    page.goto(f"{town}/i/shop?id=shop-bbb2")
+    line = page.locator(".also")
+    expect(line.locator("p")).to_have_text("External references")
+    expect(line.locator("a").first).to_have_text(f"bakery-aaa1 {_TITLE}")
+
+    def tops() -> list[float]:
+        boxes = [line.locator(x).first.bounding_box() for x in ("p", "a")]
+        return [box["y"] for box in boxes if box]
+
+    words, title = tops()
+    assert abs(words - title) < 5
+    page.locator(".also a").first.evaluate("x => x.append(' and the door'.repeat(30))")
+    words, title = tops()
+    assert title > words + 15
+
+
 def test_line_below_the_title(page: Page, town: str) -> None:
     page.goto(f"{town}/i/bakery?id=bakery-aaa1")
     line = page.locator(".also")

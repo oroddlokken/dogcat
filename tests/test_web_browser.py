@@ -86,13 +86,14 @@ def test_escape_or_a_click_closes_the_menu(page: Page, several_repos: str) -> No
     expect(menu).not_to_have_attribute("open", "")
 
 
-def test_all_repos_stays_in_view(page: Page, several_repos: str) -> None:
+def test_the_first_repo_row_stays_in_view(page: Page, several_repos: str) -> None:
     page.set_viewport_size({"width": 1440, "height": 170})
     page.goto(several_repos)
     rail = page.locator(".rail")
     rail.evaluate("(node) => { node.scrollTop = node.scrollHeight; }")
     assert rail.evaluate("(node) => node.scrollTop") > 0
-    expect(rail.get_by_text("All repos")).to_be_in_viewport()
+    expect(rail.locator(".every")).to_be_in_viewport()
+    expect(rail.get_by_role("button", name="Filters")).to_be_in_viewport()
 
 
 def test_repo_column_slides_in_on_a_narrow_window(
@@ -105,7 +106,7 @@ def test_repo_column_slides_in_on_a_narrow_window(
     button = page.get_by_role("button", name="Repos")
     button.click()
     expect(rail).to_be_visible()
-    expect(rail.locator("a[aria-current]")).to_be_focused()
+    expect(rail.locator("a[aria-current=page]")).to_be_focused()
     page.keyboard.press("Escape")
     expect(rail).to_be_hidden()
     expect(button).to_be_focused()

@@ -20,12 +20,22 @@ document.addEventListener("change", ({ target }) => {
   else delete root.dataset.theme;
 });
 
+// The left column shows the repos or the filters. The server reads the cookie.
+document.addEventListener("click", ({ target }) => {
+  const button = target instanceof Element ? target.closest(".halves button") : null;
+  if (!(button instanceof HTMLButtonElement)) return;
+  cookie("side", button.value);
+  $(".rail")?.classList.toggle("filters", button.value === "filters");
+  for (const x of document.querySelectorAll(".halves button"))
+    x.setAttribute("aria-pressed", String(x === button));
+});
+
 // On narrow windows the repo column slides in over the list.
 /** @param {boolean} show */
 function drawer(show) {
   root.classList.toggle("railed", show);
   $(".drawer")?.setAttribute("aria-expanded", String(show));
-  if (show) setTimeout(() => ($(".rail a[aria-current]") ?? $(".rail a"))?.focus(), 60);
+  if (show) setTimeout(() => ($('.rail a[aria-current="page"]') ?? $(".rail a"))?.focus(), 60);
 }
 
 document.addEventListener("click", ({ target }) => {

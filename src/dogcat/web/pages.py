@@ -8,7 +8,7 @@ from __future__ import annotations
 from datetime import datetime, timezone
 from typing import TYPE_CHECKING, Any
 
-from flask import Response, render_template, request
+from flask import Response, render_template, request, url_for
 from markupsafe import Markup
 
 from dogcat.web.board import SORT_ORDERS, build_columns, read_sort
@@ -33,10 +33,11 @@ from dogcat.web.references import Key, ReferenceCache
 from dogcat.web.search import INCLUDE, read_include, search_issues
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Sequence
+    from collections.abc import Callable, Mapping, Sequence
 
     from flask import Flask
 
+    from dogcat.models import Issue
     from dogcat.web.stores import Repo, Stores
 
 THEME_COOKIE = "dcat_theme"
@@ -45,6 +46,7 @@ GROUPING_COOKIE = "dcat_list"
 INCLUDE_COOKIE = "dcat_inc"
 PAIRS_COOKIE = "dcat_pairs"
 SORT_COOKIE = "dcat_sort"
+SIDE_COOKIE = "dcat_side"
 _MAX_BATCHES = 500
 
 _TABS_MANY = (
@@ -59,6 +61,7 @@ _TABS_SINGLE = (
     ("latest", "Latest"),
     ("closed", "Closed"),
 )
+_TEXT_ONLY_TABS = ("latest", "closed")
 _MIXED_TABS = ("start", "latest", "ready", "closed", "search")
 _UNITS = ((86400 * 365, "y"), (86400 * 30, "mo"), (86400, "d"), (3600, "h"), (60, "m"))
 
@@ -83,6 +86,39 @@ def add_pages(app: Flask, stores: Stores, version: Callable[[], str]) -> None:
             return {}
         return references.get(stores.repos()).pairs(_remember_states())
 
+    def counted(
+        repos: Sequence[Repo], *, ready: bool = False
+    ) -> list[tuple[Key, Issue]]:
+        """Return the open issues, or the ready ones, each with the key of its row."""
+        same = pairs() if len(repos) > 1 else {}
+        found: list[tuple[Key, Issue]] = []
+        for repo in repos:
+            states = repo.states() if ready else {}
+            for issue in repo.open:
+                if not ready or states[issue.full_id] == "ready":
+                    key = Key(repo.name, issue.full_id)
+                    found.append((same.get(key, key), issue))
+        return found
+
+    def filter_url(
+        tab: str, repo: Repo | None, *, board: bool
+    ) -> Callable[[Mapping[str, str]], str]:
+        """Return a function that gives the address of this page with a filter."""
+        place: dict[str, Any] = {}
+        if stores.single:
+            endpoint = "start" if board else "issues"
+        elif repo:
+            endpoint = "board" if board else "repo"
+            place = {"repo" if board else "name": repo.name}
+        else:
+            endpoint = "ready" if tab == "ready" else "start"
+
+        def with_filter(address: Mapping[str, str]) -> str:
+            values: dict[str, Any] = {**place, **address}
+            return url_for(endpoint, **values)
+
+        return with_filter
+
     def page(
         template: str, title: str, tab: str, *, repo: Repo | None = None, **values: Any
     ) -> str:
@@ -105,19 +141,22 @@ def add_pages(app: Flask, stores: Stores, version: Callable[[], str]) -> None:
             "mixed_tabs": _MIXED_TABS,
             "busy": [r for r in repos if r.open],
             "idle": [r for r in repos if not r.open and not r.unreadable],
-            "total": sum(len(r.open) for r in repos),
+            "total": len({key for key, _ in counted(repos)}),
             "hues": hues,
             "groupings": GROUPINGS,
             "grouping": _grouping(),
             "pairs": "two" if _two_rows() else "one",
             "filter": None,
             "filter_sections": [],
+            "filter_url": filter_url(tab, repo, board="columns" in values),
+            "side": request.cookies.get(SIDE_COOKIE, ""),
         }
-        if stores.single and not repos[0].unreadable:
-            # Latest and Closed have only the text, so no link is marked there.
-            chosen = None if tab in {"latest", "closed"} else values.get("filter")
-            sections = filter_links(repos[0].open, chosen)
-            defaults["filter_sections"] = sections
+        # Latest and Closed have only the text, so no link is marked there.
+        chosen = None if tab in _TEXT_ONLY_TABS else values.get("filter")
+        only = single or repo
+        if (single or chosen) and not (only and only.unreadable):
+            shown_issues = counted([only] if only else repos, ready=tab == "ready")
+            defaults["filter_sections"] = filter_links(shown_issues, chosen)
         return render_template(template, **{**defaults, **values})
 
     def view_of(shown: ListRow | None) -> IssueView | None:
@@ -177,7 +216,7 @@ def add_pages(app: Flask, stores: Stores, version: Callable[[], str]) -> None:
         return page("missing.html", "Not found", "", repo=repo, text=text), 404
 
     def asked_filter() -> Filter:
-        return read_filter(request.args, choices=stores.single)
+        return read_filter(request.args, choices=True)
 
     def repo_list(repo: Repo, chosen: ListRow | None = None) -> str:
         asked = asked_filter()
@@ -276,10 +315,10 @@ def add_pages(app: Flask, stores: Stores, version: Callable[[], str]) -> None:
 
     @app.get("/ready")
     def ready() -> str:
-        groups = ready_groups(stores.repos(), pairs())
-        return listing(
-            "Ready", "ready", groups, empty="No ready issues.", filter=asked_filter()
-        )
+        asked = asked_filter()
+        groups = ready_groups(stores.repos(), pairs(), asked)
+        found = "No ready issues with this filter." if asked.key else "No ready issues."
+        return listing("Ready", "ready", groups, empty=found, filter=asked)
 
     @app.get("/closed")
     def closed() -> str:

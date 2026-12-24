@@ -21,10 +21,13 @@ An option takes precedence over its variable, and the variable over the file. Th
 hidden folders, symlinked folders, `node_modules`, `venv` and build output (`SKIPPED_DIR_NAMES` in
 `src/dogcat/find_stores.py`). A folder with a `.dogcatrc` shows the store that the file names.
 
-The browser remembers the choices under Display, the order of the cards and of comments, the folded columns of the
+The browser remembers the choices under Display, the side of the left column, the order of the cards and of comments, the folded columns of the
 board and the width of the list. These are cookies and local storage whose names start with `dcat_`.
 
 ## Developing
+
+To choose between designs, compare them on the real pages first: see
+[comparing designs](comparing-designs.md).
 
 `just web` runs the web UI from this checkout for the repo in the current folder, and passes its
 arguments on: `just web --port 48050`, or `just web -C ~/git --depth 2` for the repos
@@ -141,7 +144,7 @@ email = "me@work.example"
 
 - Tabs: Board, Ready, Latest, Closed. The board is the start page, also for a single repo. Latest lists each issue once, at its last change, with the time and only that change ("closed"). The heading of a day counts the rows below it, and has the year when it is not this year. A name is shown only when someone else made the change.
 - Closed: by day, like Latest, with the time each issue was closed on the left. The heading of a day counts every issue closed that day, also those that are not loaded yet.
-- Latest and Closed have the same filter field as Ready. It finds issues that are not loaded yet, and the headings then count only the matches. Its text is kept between Board, Ready, Latest and Closed. The type, priority and label filters of a single repo do not apply to these two.
+- Latest and Closed have the same filter field as Ready. It finds issues that are not loaded yet, and the headings then count only the matches. Its text is kept between Board, Ready, Latest and Closed. The type, priority and label filters do not apply to these two.
 - Ready: the issues whose state is ready, so not those in progress, which `dcat ready` includes. It has a heading with a count for each priority, and the same filter field as the board. The newest is first in each priority. Epics are among the others and have their number of open subtasks. Subtasks name their epic.
 - Every row and card has the issue's ID in the lower right corner. In lists that mix repos it is a badge in the colour of the repo, which replaces the repo's name; a pair has both IDs.
 - Repo page: grouped by state by default. Display has six groupings, the same choice for all repos: by state, by state folded, by state with epic name, by epic folded, by epic unfolded, by priority. In progress is always on top, and closed issues are folded. A filter field takes title, ID, label or type (its text says "Title, ID or label"), and finds closed issues that are not loaded yet. While it is used, the numbers in the headings are only the matches, "Ready (2)".
@@ -150,14 +153,14 @@ email = "me@work.example"
 - Issue IDs in text are links that show the ID. Long comments are folded, except the newest one, and "Show all" opens all of them. Comments are oldest first, with a switch, as in Jira.
 - Board: one column per state, in this order: deferred (with snoozed and draft), blocked, ready, in progress, in review, closed. An issue with an unknown status, written by a newer dcat, is in the first column. Deferred is folded to a strip, and so is every column without issues; a column widens when an issue arrives. When no other column except closed has issues, deferred is open each time the board opens, and folding it there is not remembered. The phone has the same strips, and shows the edge of the next column. It starts on in progress when something is there, otherwise on ready; Back and Reload return to the column you left. Clicking a heading folds or opens a column, and that is remembered. Cards are read-only and cannot be dragged.
 - Board: a menu beside the filter field sorts the cards by Priority (the most recently updated first in each), Updated (newest first) or Created (oldest first). Priority is the default. Choosing the order in use again reverses it, and an arrow shows the direction: down for highest or newest first. One choice applies to every column, except that closed is always newest first. By Created, a card has the time since it was created. For a single repo on a phone the button has only the arrow.
-- Board tab: all repos, with the ID badge on the card. A repo's page has a List / Board switch, and its board names the epic on the card. The repo column stays on the board when another repo is chosen. Its first row is "All repos", which stays at the top and is chosen on the pages for all repos; on a repo's pages the repo is chosen there, and no tab at the top is.
+- Board tab: all repos, with the ID badge on the card. A repo's page has a List / Board switch, and its board names the epic on the card. The repo column stays on the board when another repo is chosen. Its first row is "All open", which stays at the top and is chosen on the pages for all repos; on a repo's pages the repo is chosen there, and no tab at the top is.
 - Board: an issue opens beside the columns, and the address keeps it. Esc, Close or a click between the cards closes it. Another click on its card does so only with "Second click hides the issue" under Display, which is off by default. The columns keep their places meanwhile, and scroll sideways. A card that an agent moves goes to its new column and is yellow for a few seconds.
 - An issue whose status is blocked, but with every dependency closed, has "No open blockers" in the "Blocked by" box.
 - The close reason is in a box like "Blocked by", above the description.
 - Opening an issue keeps the list and its address, so Reload and Back return to it. The filter's text is in the address too.
 - A change by an agent never takes the keyboard focus, closes a menu, folds what is open or moves the text you read: only the parts that differ are replaced. On the board, a link in an issue opens beside the columns too.
 - The issue page also shows related issues, duplicate of, duplicates and "snoozed until <date>".
-- External references to known issues are a line below the title: ID and state, on both issues, also when only one names the other. The line has the whole chain, with one link for issues that are the same work, and folds after five. A URL or an unknown ID is under "External reference" in the right column.
+- External references to known issues are below the title, after the words "External reference": ID, title and state, on both issues, also when only one names the other. They are beside the words when they fit there, otherwise below them. The whole chain is there, one below the other, with one link for issues that are the same work, and it folds after five. A URL or an unknown ID is under "External reference" in the right column.
 - The same work filed in two repos is one row or card with both ID badges, on Board, Latest, Ready, Closed and in search. That is when one names only the other in its external reference, and title and state are the same; a prefix like "slug: " does not count. The row opens the issue that is named, and counts have the pair once. Display has "Same issue in two repos: One row, Two rows".
 - Single repo: an external reference to another repo is a plain ID, since other stores are not read.
 - Search: open issues, title matches first. Checkboxes with counts include deferred, closed and deleted issues. Text around the match is shown only when the title does not match. Words match anywhere, in any order, as in the filter field, and matches at the start of a word are first.
@@ -165,6 +168,9 @@ email = "me@work.example"
 - Long lists load more rows while scrolling. Title matches in search have a "Show 50 more" button instead, so the matches in the text can be reached. If loading fails, the button stays.
 - A repo's closed issues are one folded group, "Closed (n)", newest first.
 - Single repo: tabs Board, Issues, Latest, Closed, the repo's name at the top left, and filters with counts in the left column. On a phone and below 1081 pixels they are in a Filters menu beside the filter field; its button names the filter in use.
+- Several repos: a switch at the top of the left column, "Repos" and "Filters", changes only what the column shows, and the browser remembers it. Filters has the type, priority and label filters of a single repo, and the name of the one in use is on the switch. It is disabled on pages without these filters, such as Latest and Closed, and the column has the repos there. Below 1081 pixels the filters are the same menu as for a single repo.
+- The last filter under Label is "No label", for one repo and for several. It is there only when an open issue has no label.
+- Several repos: the counts of the filters are of the page: all repos on the board, the ready issues on Ready, one repo on its List and Board. The same work in two repos counts once, for the type, priority and labels of both. "All open" above the repos counts it once too. Board and Ready keep the filter between them, and so do a repo's List and Board. Choosing another repo removes it, since labels differ between repos.
 - Changes made by agents appear at once and are yellow for a few seconds, in the list and in the open issue. They are not announced to screen readers.
 - Switching between Board and Issues, or a repo's List and Board, keeps the filter field's text and, for a single repo, the chosen type, priority or label.
 - Display is in the top bar. On a phone it is on the Repos tab and beside the filter.
@@ -242,10 +248,11 @@ These are not from the design of the pages.
 - Damaged file: only on the repo's own page, or on each of its issues. A warning for an empty file.
 - Repos with the same name: the full path, or an error at startup.
 - Numbers while filtering: "2 of 15", or the total. Single repo on narrow screens: filters in a column that slides in, or none.
+- Several repos: the filters only in a menu beside the filter field, or in the left column below or above the repos; "All repos 157" as the left half of the switch, or as the first row, which sounds like 157 repos.
 - Close reason: a Description heading, or the reason after the description. An issue page without "ready" and "task".
 - Blocked without open blockers: "blocked (set by hand)", or no explanation.
 - One-line titles in mixed lists: without type and age, or not at all. Switching view: keeping only the chosen filter, or nothing. Announcing changes to screen readers: the open issue, or a number.
-- External references: rows in the right column, or a box above the description; only on the issue that has the reference; only direct ones; every issue in a pair.
+- External references: only the ID, or the ID and title without words that say what they are; rows in the right column, or a box above the description; only on the issue that has the reference; only direct ones; every issue in a pair.
 - The same work in two repos: always two rows, or hiding one of the issues. Single repo: reading the other store for the title.
 - The ID in lists: first in the facts, or on a line above the title. One-line titles: without type and age, with a second line in a repo's list, or without the ID.
 - Phone: full-width columns, or column names as tabs; starting on blocked, or always on ready; fewer tabs; Back always visible, or only the gesture.

@@ -133,7 +133,7 @@ class TestEscape:
         page.set_viewport_size({"width": 1000, "height": 800})
         page.goto(f"{several_repos}/board?repo=orchard&open=orchard/orchard-pres")
         page.locator(".drawer").click()
-        expect(page.locator(".rail a[aria-current]")).to_be_focused()
+        expect(page.locator(".rail a[aria-current=page]")).to_be_focused()
         page.keyboard.press("Escape")
         expect(page.locator(".rail")).to_be_hidden()
         expect(page.locator(".drawer")).to_be_focused()

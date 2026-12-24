@@ -102,7 +102,9 @@ def test_open_issue_and_closed_batches(client: FlaskClient) -> None:
     assert re.search(r'<section class="read"[^>]*></section>', html)
     html = _html(client, "/board?repo=orchard&open=orchard/orchard-pres&k=9")
     assert "<title>Clean the press · dogcat</title>" in html
-    assert html.count('aria-current="true"') == 1
+    board = html.split('<section class="mid"')[1].split('<nav aria-label="Choose')
+    cards = board[0] + board[1].split("</nav>")[1]
+    assert cards.count('aria-current="true"') == 1
     assert _column(html, "closed").count('class="it"') == 247
     assert 'class="older"' not in html
 
@@ -166,7 +168,8 @@ def test_orders_of_the_cards(tmp_path: Path, cookie: str, ids: list[str]) -> Non
 
 def test_the_sort_menu_offers_the_other_direction(client: FlaskClient) -> None:
     def values() -> list[tuple[str, str]]:
-        return re.findall(r'value="([\w-]+)" aria-pressed="(\w+)"', _html(client, "/"))
+        menu = _html(client, "/").split('class="view sort"')[1].split("</details>")[0]
+        return re.findall(r'value="([\w-]+)" aria-pressed="(\w+)"', menu)
 
     assert values() == [
         ("-priority", "true"),

@@ -101,10 +101,20 @@ mark { background: var(--sel); color: var(--ink); padding: 0 1px; }
 .grip:focus-visible { outline: none; }
 .dragging { cursor: col-resize; user-select: none; }
 
-/* Repo column, or the filters of a single repo */
+/* Left column: repos or filters. A single repo has only the filters. */
 .rail { display: flex; flex-direction: column; background: var(--g); color: var(--on-g); padding: 6px 10px 24px; scrollbar-color: var(--g-line) var(--g); --focus: #ffd24a; }
 .rail a { display: flex; justify-content: space-between; gap: 8px; padding: 5px 10px; border-radius: 6px; }
 .rail > .every { position: sticky; top: 0; z-index: 1; flex: none; background: var(--g); box-shadow: 0 0 0 6px var(--g); }
+.halves, .sections { display: none; }
+@media (min-width: 1081px) {
+  .halves { position: sticky; top: 0; z-index: 2; flex: none; display: flex; gap: 2px; margin-bottom: 16px; padding: 3px; border-radius: 9px; background: var(--g2); box-shadow: 0 0 0 6px var(--g); }
+  .halves ~ .every { top: 41px; }
+  .rail.filters > :not(.halves, .sections, .keys) { display: none; }
+  .rail.filters > .sections { display: contents; }
+}
+.halves button { flex: 1 1 0; min-width: 0; font: inherit; color: var(--on-g); background: none; border: 0; border-radius: 6px; padding: 4px 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
+.halves button[aria-pressed="true"] { background: var(--pill); color: var(--pill-ink); font-weight: 600; }
+.halves button:disabled { opacity: 0.5; cursor: default; }
 .rail a:hover { background: var(--g2); text-decoration: none; }
 .rail a[aria-current] { background: var(--pill); color: var(--pill-ink); font-weight: 600; }
 .rail a span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -214,7 +224,7 @@ html.mac .off-mac, html:not(.mac) .on-mac { display: none; }
 .board > .read { border-left: 1px solid var(--hair); padding-inline: 32px; }
 .board > .read:empty { display: none; }
 .unread { display: none; }
-.board > .read:not(:empty) ~ .unread { display: block; grid-column: 3; justify-self: end; align-self: start; z-index: 4; margin: 12px 18px; font: inherit; font-weight: 600; color: var(--ink); background: var(--paper); border: 1px solid var(--mut); border-radius: 6px; padding: 5px 12px; cursor: pointer; }
+.board > .read:not(:empty) ~ .unread { display: block; grid-column: 3; justify-self: end; align-self: start; z-index: 1; margin: 12px 18px; font: inherit; font-weight: 600; color: var(--ink); background: var(--paper); border: 1px solid var(--mut); border-radius: 6px; padding: 5px 12px; cursor: pointer; }
 
 /* The selected issue. On a phone the issue is a page of its own, so nothing is selected there. */
 @media (width > 760px) {
@@ -270,9 +280,8 @@ html.mac .off-mac, html:not(.mac) .on-mac { display: none; }
 .lnk .iid { margin: 0 4px 0 0; }
 .also { display: flex; flex-wrap: wrap; gap: 4px 18px; padding: 10px 0; border-bottom: 1px solid var(--hair); }
 .also a { overflow-wrap: anywhere; }
-.also .w, .also summary { color: var(--mut); }
-.also details[open] { flex-basis: 100%; }
-.also details > span { display: inline-block; margin: 4px 18px 0 0; }
+.also > div > span, .also details > span { display: block; }
+.also :is(p, .w, summary) { color: var(--mut); }
 .txt > .md:first-child { margin-top: 22px; }
 .cm + .cm { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--hair); }
 .cm .by { color: var(--mut); margin-bottom: 4px; }

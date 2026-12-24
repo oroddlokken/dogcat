@@ -210,6 +210,41 @@ def test_filters_of_a_single_repo(page: Page, single_repo: str, name: str) -> No
     expect(page.locator(".col:not([data-col=closed]) .it")).to_have_count(count)
 
 
+def test_the_column_has_repos_or_filters(page: Page, several_repos: str) -> None:
+    page.goto(several_repos)
+    rail = page.locator(".rail")
+    repo, bug = rail.locator("details a").first, rail.get_by_text("bug", exact=True)
+    expect(repo).to_be_visible()
+    expect(bug).to_be_hidden()
+    rail.get_by_role("button", name="Filters").click()
+    expect(repo).to_be_hidden()
+    check_accessibility(page)
+    bug.click()
+    half = rail.get_by_role("button", name="bug")
+    expect(half).to_have_attribute("aria-pressed", "true")
+    expect(repo).to_be_hidden()  # remembered
+    rail.get_by_role("button", name="Repos").click()
+    expect(repo).to_be_visible()
+    expect(page).to_have_url(re.compile("type=bug"))
+    repo.click()
+    expect(page).not_to_have_url(re.compile("type=bug"))
+    expect(rail.get_by_role("button", name="Filters")).to_be_enabled()
+
+
+def test_filters_of_several_repos_in_a_narrow_window(
+    page: Page, several_repos: str
+) -> None:
+    page.set_viewport_size({"width": 1000, "height": 900})
+    page.goto(several_repos)
+    menu = page.locator(".mid .fm")
+    menu.locator("summary").click()
+    menu.get_by_text("bug", exact=True).click()
+    expect(menu.locator("summary")).to_have_text("bug")
+    page.locator(".drawer").click()
+    expect(page.locator(".rail details a").first).to_be_visible()
+    expect(page.locator(".halves")).to_be_hidden()
+
+
 def test_filters_menu_in_a_narrow_window(page: Page, single_repo: str) -> None:
     page.set_viewport_size({"width": 1000, "height": 900})
     page.goto(f"{single_repo}/issues")

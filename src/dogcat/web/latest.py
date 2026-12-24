@@ -84,14 +84,22 @@ def latest_days(
 
 
 def ready_groups(
-    repos: Iterable[Repo], pairs: Mapping[Key, Key] | None = None
+    repos: Iterable[Repo],
+    pairs: Mapping[Key, Key] | None = None,
+    chosen: Filter | None = None,
 ) -> list[Group]:
-    """Return what can be started, by priority and newest first in each."""
+    """Return what can be started, by priority and newest first in each.
+
+    The browser applies the text of the filter, so only its type, priority or label is
+    used here.
+    """
     rows: list[ListRow] = []
     for repo in repos:
         states = repo.states()
         for issue in repo.open:
             if states[issue.full_id] != "ready":
+                continue
+            if chosen and not chosen.chooses(issue):
                 continue
             row = ListRow(repo, issue, "ready")
             parent = repo.issues.get(issue.parent or "")
@@ -104,8 +112,8 @@ def ready_groups(
     rows = merge_pairs(rows, pairs or {})
     groups: list[Group] = []
     for priority in sorted({row.issue.priority for row in rows}):
-        chosen = [row for row in rows if row.issue.priority == priority]
-        groups.append(Group(f"P{priority}", chosen, len(chosen)))
+        same = [row for row in rows if row.issue.priority == priority]
+        groups.append(Group(f"P{priority}", same, len(same)))
     return groups
 
 
