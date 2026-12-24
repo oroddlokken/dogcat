@@ -83,8 +83,8 @@ What is computed from a snapshot is kept with it, until its store changes:
 
 An open page asks `/version` every second, but not while its tab is hidden. `live.js` fetches the
 page again when the answer has changed, and `morph.js` replaces only the parts that differ.
-When something is chosen or opened during the fetch, the answer is not used and the page is fetched
-again.
+It also does so once a minute without a change, since times and snoozes depend on the clock. When
+something is chosen or opened during the fetch, the answer is not used and the page is fetched again.
 
 With `--reload`, the answer has a second part after a hyphen, which changes when the code, a template
 or a static file does. `dev.js` then loads the page again. While the code cannot start, the parent
@@ -260,7 +260,7 @@ email = "me@work.example"
 - Flask with Jinja templates, run by waitress. Both are core dependencies of dogcat, not an extra, and are imported only inside the `web` command.
 - The browser code is plain ES modules, without a framework or a build step. Types are JSDoc comments, checked with `tsc --noEmit`.
 - Plain CSS.
-- An open page asks `/version` every second, and fetches again only when the answer has changed.
+- An open page asks `/version` every second. It fetches again when the answer has changed, and once a minute for times such as "2m ago" and snoozes that end.
 - Browser behaviour is tested with Playwright in CI.
 - Lint: ruff, oxlint and oxfmt. Node is needed only for development.
 

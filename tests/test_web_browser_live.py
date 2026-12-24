@@ -5,6 +5,7 @@ from __future__ import annotations
 import subprocess
 import sys
 from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any
 
 import pytest
@@ -359,6 +360,21 @@ def test_a_request_that_is_never_answered(page: Page, farm: _Farm) -> None:
     expect(lost).to_have_text("dcat web does not answer", timeout=8000)
     expect(_row(page, "Feed the hens")).to_have_count(1)
     expect(lost).to_have_count(0)
+
+
+def test_an_issue_whose_snooze_ends(page: Page, farm: _Farm) -> None:
+    farm.update("barn", snoozed_until=datetime.now(UTC) + timedelta(seconds=4))
+    page.clock.install()
+    page.goto(farm.address + _BOARD)
+    card = page.locator("[data-col=parked] .it", has_text="Paint the barn")
+    expect(card).to_have_count(1)
+    page.wait_for_timeout(4000)
+    expect(card).to_have_count(1)
+    page.clock.fast_forward(61_000)
+    ready = page.locator("[data-col=ready] .it", has_text="Paint the barn")
+    expect(ready).to_have_count(1)
+    expect(card).to_have_count(0)
+    expect(page.locator(".it.fresh")).to_have_count(1)
 
 
 def test_a_hidden_tab_does_not_ask(page: Page, farm: _Farm) -> None:

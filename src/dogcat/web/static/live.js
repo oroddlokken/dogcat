@@ -7,6 +7,8 @@ import { morph, morphList, undisturbed } from "./morph.js";
 const FRESH_SECONDS = 6;
 /** Without it, a request that is never answered, for example after sleep, ends the updates. */
 const VERSION_TIMEOUT = 5000;
+/** Without a change in a store, times such as "2m ago" still change, and a snooze can end. */
+const REFRESH_AFTER = 60_000;
 /** The parts of an open issue that are marked one by one. */
 const ISSUE_PARTS = ".read > h1, .state, .stop, .why, .txt, .cm, .aside .lnk";
 /** The parts besides the list and the issue. */
@@ -17,6 +19,7 @@ export const FRAME_PARTS = [".dmgs", ".drawer", ".tab-repos", ".tab-agents", ".r
 const storesPart = (version) => version.split("-")[0] ?? "";
 
 let known = storesPart(document.documentElement.dataset.version ?? "");
+let refreshed = Date.now();
 let busy = false;
 
 /**
@@ -93,6 +96,7 @@ async function refresh() {
   // An issue that was opened meanwhile can be from before the change, so this is done again.
   if (isOpening() || document.querySelector(".read") !== read) return;
   known = storesPart(page.documentElement.dataset.version ?? "");
+  refreshed = Date.now();
 }
 
 /** @param {boolean} lost */
@@ -117,7 +121,8 @@ async function check() {
     if (!answer?.ok) return;
     const version = storesPart(await answer.text());
     // The parent process of --reload answers "broken-" while the code cannot start.
-    if (version !== "broken" && version !== known) await refresh();
+    const old = version !== known || Date.now() - refreshed > REFRESH_AFTER;
+    if (version !== "broken" && old) await refresh();
   } catch {
     // The page could not be fetched. The version is still the old one, so this is tried again.
   } finally {
