@@ -9,11 +9,14 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import shutil
 import subprocess
 import threading
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
+from functools import lru_cache
+from glob import escape
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, NamedTuple, cast
 
@@ -29,7 +32,7 @@ GROUPS = (
     (IDLE, "Idle"),
     (UNKNOWN, "Unknown status"),
 )
-# A session that has finished its turn is in "Waiting for you" for this long.
+# A session that is new or has finished its turn is in "Waiting for you" for this long.
 NEWLY_IDLE = timedelta(minutes=10)
 
 _POLL_SECONDS = 2.0
@@ -37,6 +40,7 @@ _POLL_SECONDS_WITHOUT_PAGE = 15.0
 _PAGE_IS_OPEN = timedelta(seconds=10)  # an open page asks for /version every second
 _FIRST_POLL_SECONDS = 2.0
 _COMMAND_SECONDS = 10
+_END_OF_TRANSCRIPT = 512 * 1024  # bytes
 
 
 class HarnessError(Exception):
@@ -46,13 +50,15 @@ class HarnessError(Exception):
 class Session(NamedTuple):
     """A live session, as an adapter returns it.
 
-    ``state`` is one of the first values in ``GROUPS``.
+    ``state`` is one of the first values in ``GROUPS``, and ``subagents`` has the
+    description of each running one.
     """
 
     id: str
     name: str
     folder: Path
     state: str
+    subagents: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -68,6 +74,8 @@ class Agent:
         state: What the harness reports.
         since: When it was first seen in this state, or None when it already was in it
             at the first look.
+        new: Whether it has been idle since it was first seen, after the first look.
+        subagents: The description of each running subagent.
         links: The repo and ID of the issues it has set to in progress, newest first.
     """
 
@@ -78,10 +86,12 @@ class Agent:
     repo: str
     state: str
     since: datetime | None = None
+    new: bool = False
+    subagents: tuple[str, ...] = ()
     links: tuple[tuple[str, str], ...] = ()
 
-    def finished(self, now: datetime) -> bool:
-        """Return whether it has finished its turn a short time ago."""
+    def newly_idle(self, now: datetime) -> bool:
+        """Return whether it finished its turn, or started, a short time ago."""
         return (
             self.state == IDLE
             and self.since is not None
@@ -90,7 +100,7 @@ class Agent:
 
     def group(self, now: datetime) -> str:
         """Return the key of its group in ``GROUPS``."""
-        return WAITING if self.finished(now) else self.state
+        return WAITING if self.newly_idle(now) else self.state
 
 
 def read_claude_code() -> list[Session]:
@@ -120,11 +130,17 @@ def read_claude_code() -> list[Session]:
     if result.returncode:
         msg = f"claude agents --json exited with code {result.returncode}"
         raise HarnessError(msg)
-    return parse_claude_code(result.stdout)
+    config = os.environ.get("CLAUDE_CONFIG_DIR")
+    projects = (Path(config) if config else Path.home() / ".claude") / "projects"
+    return parse_claude_code(result.stdout, projects)
 
 
-def parse_claude_code(output: bytes) -> list[Session]:
+def parse_claude_code(output: bytes, projects: Path | None = None) -> list[Session]:
     """Return the sessions in the output of ``claude agents --json``.
+
+    Args:
+        output: What the command printed.
+        projects: The folder with the transcripts, for the subagents.
 
     Raises:
         HarnessError: When it is not a JSON list.
@@ -147,8 +163,118 @@ def parse_claude_code(output: bytes) -> list[Session]:
         # Only a background session has "state".
         state = _CLAUDE_STATES.get(str(entry.get("state") or entry.get("status")))
         name = str(entry.get("name") or session_id[:8])
-        sessions.append(Session(session_id, name, Path(folder), state or UNKNOWN))
+        subagents = (
+            running_subagents(projects, session_id, entry.get("startedAt"))
+            if projects
+            else ()
+        )
+        sessions.append(
+            Session(session_id, name, Path(folder), state or UNKNOWN, subagents)
+        )
     return sessions
+
+
+def running_subagents(
+    projects: Path, session_id: str, started_at: object
+) -> tuple[str, ...]:
+    """Return the description of each running subagent of a Claude Code session.
+
+    The command does not list them, so they are read from the files that Claude Code
+    writes for itself. The format is not documented and can change: a file that cannot
+    be read is left out, and nothing is reported.
+
+    Args:
+        projects: The folder with the transcripts.
+        session_id: The ID of the session.
+        started_at: When its process started, in milliseconds. A transcript that is
+            older is from before the session was resumed.
+    """
+    if "/" in session_id or not isinstance(started_at, int | float):
+        return ()
+    found: list[str] = []
+    try:
+        # Those of a workflow are in a folder below.
+        paths = list(
+            projects.glob(f"*/{escape(session_id)}/subagents/**/agent-*.jsonl")
+        )
+    except OSError:
+        return ()
+    for path in paths:
+        try:
+            stat = path.stat()
+            if stat.st_mtime * 1000 < started_at:
+                continue
+            if not _has_ended(path, stat.st_size, stat.st_mtime_ns):
+                found.append(_description(path.with_suffix(".meta.json")))
+        except OSError:
+            continue
+    return tuple(sorted(found, key=str.lower))
+
+
+def _description(path: Path) -> str:
+    try:
+        meta = json.loads(path.read_bytes())
+    except (OSError, ValueError):
+        meta = None
+    if isinstance(meta, dict):
+        values = cast("dict[str, Any]", meta)
+        for key in ("description", "agentType"):
+            if isinstance(text := values.get(key), str) and text.strip():
+                return text.strip()
+    return "Subagent"
+
+
+@lru_cache(maxsize=1024)
+def _has_ended(path: Path, size: int, _changed: int) -> bool:
+    """Return whether the last message in the transcript of a subagent ends its work.
+
+    The size and the time of the last change are the key of the cache, so a transcript
+    is read again only after a change.
+    """
+    with path.open("rb") as file:
+        file.seek(max(0, size - _END_OF_TRANSCRIPT))
+        lines = file.read().splitlines()
+    for line in reversed(lines):
+        try:
+            record = json.loads(line)
+        except ValueError:  # cut off at the start, or not written in full yet
+            continue
+        if not isinstance(record, dict):
+            continue
+        entry = cast("dict[str, Any]", record)
+        message = entry.get("message")
+        if entry.get("type") not in {"user", "assistant"} or not isinstance(
+            message, dict
+        ):
+            continue
+        ended = _ends(entry["type"], cast("dict[str, Any]", message))
+        if ended is not None:
+            return ended
+    return False
+
+
+def _ends(role: str, message: dict[str, Any]) -> bool | None:
+    """Return whether a message ends the work, or None if the one before decides."""
+    content = message.get("content")
+    blocks = [
+        cast("dict[str, Any]", x)
+        for x in (cast("list[Any]", content) if isinstance(content, list) else [])
+        if isinstance(x, dict)
+    ]
+    if role == "assistant":
+        return message.get("stop_reason") == "end_turn" or any(
+            x.get("type") == "tool_use" and x.get("name") in _LAST_TOOLS for x in blocks
+        )
+    texts = [content] if isinstance(content, str) else [x.get("text") for x in blocks]
+    if any(isinstance(x, str) and x.startswith(_INTERRUPTED) for x in texts):
+        return True
+    # A tool result follows the call. Another message gives the subagent more work.
+    return None if any(x.get("type") == "tool_result" for x in blocks) else False
+
+
+# A subagent calls one of these to return its result.
+_LAST_TOOLS = {"SubagentHandback", "StructuredOutput"}
+_INTERRUPTED = "[Request interrupted by user"
 
 
 _CLAUDE_STATES = {
@@ -199,7 +325,7 @@ class Agents:
         self._asked: datetime | None = None
         self._agents: tuple[Agent, ...] = ()
         self._problems: tuple[str, ...] = ()
-        self._seen: dict[tuple[str, str], tuple[str, datetime | None]] = {}
+        self._seen: dict[tuple[str, str], tuple[str, datetime | None, bool]] = {}
         self._read_before: set[str] = set()
 
     def poll_in_background(self) -> None:
@@ -242,7 +368,7 @@ class Agents:
         now = self._clock()
         first = harness not in self._read_before
         self._read_before.add(harness)
-        seen: dict[tuple[str, str], tuple[str, datetime | None]] = {}
+        seen: dict[tuple[str, str], tuple[str, datetime | None, bool]] = {}
         agents: list[Agent] = []
         for session in sessions:
             key = (harness, session.id)
@@ -250,10 +376,19 @@ class Agents:
             if before and before[0] == session.state:
                 seen[key] = before
             else:
-                seen[key] = (session.state, None if first else now)
+                new = not first and not before and session.state == IDLE
+                seen[key] = (session.state, None if first else now, new)
             if repo := self._repo_of(session.folder):
                 agents.append(
-                    Agent(harness, title, session.id, session.name, repo, *seen[key])
+                    Agent(
+                        harness,
+                        title,
+                        session.id,
+                        session.name,
+                        repo,
+                        *seen[key],
+                        subagents=session.subagents,
+                    )
                 )
         others = {k: v for k, v in self._seen.items() if k[0] != harness}
         self._seen = {**others, **seen}
@@ -319,7 +454,10 @@ class Agents:
             self._wake.set()
         now = self._asked = self._clock()
         marks = [
-            (x.harness, x.id, x.name, x.repo, x.state, x.group(now), x.links)
+            (
+                *(x.harness, x.id, x.name, x.repo, x.state, x.group(now)),
+                *(x.new, x.subagents, x.links),
+            )
             for x in self._agents
         ]
         text = repr((sorted(marks), self._problems))

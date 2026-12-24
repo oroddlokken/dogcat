@@ -1,18 +1,20 @@
-{# The running agents, in groups. An agent with an issue is a row that opens it. #}
-{% macro facts(agent) %}{{ agent.title }}{% if agent.since %}, {% if agent.state == "idle" %}finished {{ agent.since | ago }}{% else %}{{ agent.since | lasted }}{% endif %}{% endif %}{% endmacro %}
+{# The running agents, in groups. The issues of an agent are rows below it. #}
+{% macro past(agent) %}{{ "started" if agent.new else "finished" }} {{ agent.since | ago }}{% endmacro %}
+{% macro count(agent) %}{% set n = agent.subagents | length %}{% if n %}, {{ n }} subagent{{ "" if n == 1 else "s" }}{% endif %}{% endmacro %}
+{% macro facts(agent) %}{{ agent.title }}{% if agent.since %}, {% if agent.state == "idle" %}{{ past(agent) }}{% else %}{{ agent.since | lasted }}{% endif %}{% endif %}{{ count(agent) }}{% endmacro %}
 
 {% macro groups(current) %}
 {% for text in agent_problems %}<p class="none">{{ text }}</p>{% endfor %}
 {% for key, title, found in agent_groups %}
 <div class="grp"><h2>{{ title }} ({{ found | length }})</h2>
-{% for agent, x in found %}
-{% if x %}
-<a class="it"{% if not single %} data-r="{{ x.repo.name }}"{% endif %} href="{{ url_for('issue', name=x.repo.name, id=x.issue.full_id) }}"{% if x.issue is sameas current %} aria-current="true"{% endif %}>
+{% for agent, issues in found %}
+<div class="ag"><b>{{ agent.name }}</b><small>{{ facts(agent) }}{% for text in agent.subagents %}<span class="sa">{{ text }}</span>{% endfor %}</small>
+{%- if not single and not issues %}<span class="rn {{ hues[agent.repo] }}"><span>{{ agent.repo }}</span></span>{% endif %}</div>
+{% for x in issues %}
+<a class="it d1"{% if not single %} data-r="{{ x.repo.name }}"{% endif %} href="{{ url_for('issue', name=x.repo.name, id=x.issue.full_id) }}"{% if x.issue is sameas current %} aria-current="true"{% endif %}>
 {%- if single %}<span class="iid">{{ x.issue.full_id }}</span>{% else %}<span class="rn {{ hues[x.repo.name] }}" title="{{ x.repo.name }}"><span>{{ x.issue.namespace }}</span><span>-{{ x.issue.id }}</span></span>{% endif -%}
-<b>{{ agent.name }}</b><small><span class="agf">{{ facts(agent) }}</span><span class="ln">{{ x.issue.title }}</span></small></a>
-{% else %}
-<div class="ag"><b>{{ agent.name }}</b><small>{{ facts(agent) }}</small>{% if not single %}<span class="rn {{ hues[agent.repo] }}"><span>{{ agent.repo }}</span></span>{% endif %}</div>
-{% endif %}
+<b>{{ x.issue.title }}</b><small><span{% if x.issue.priority <= 1 %} class="p01"{% endif %}>P{{ x.issue.priority }}</span>, {{ x.issue.issue_type.value }}</small></a>
+{% endfor %}
 {% endfor %}
 </div>
 {% endfor %}
@@ -21,7 +23,7 @@
 {# What an agent does, for the issue that it works on. Working is the normal state, so it has no word. #}
 {% macro doing(key, agent) %}<i class="dot{% if key == "working" %} on{% endif %}" aria-hidden="true"></i>{{ agent.title }}
 {%- if agent.state == "waiting" %} <span class="w">waiting for you</span>{% elif agent.state != "working" and not (key == "waiting" and agent.since) %} {{ "idle" if key == "idle" else "unknown status" }}{% endif %}
-{%- if agent.since %}{% if key == "waiting" and agent.state == "idle" %} finished {{ agent.since | ago }}{% else %}, {{ agent.since | lasted }}{% endif %}{% endif %}{% endmacro %}
+{%- if agent.since %}{% if key == "waiting" and agent.state == "idle" %} {{ past(agent) }}{% else %}, {{ agent.since | lasted }}{% endif %}{% endif %}{{ count(agent) }}{% endmacro %}
 
 {# The number of agents that wait for the user. #}
 {% macro waiting() %}{% for key, title, found in agent_groups if key == "waiting" %}<span class="agn" title="{{ found | length }} waiting for you">{{ found | length }}<span class="vh"> waiting for you</span></span>{% endfor %}{% endmacro %}

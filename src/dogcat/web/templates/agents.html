@@ -3,6 +3,6 @@
 {% block list %}
 <h1 class="vh">Agents</h1>
 {{ running.groups(chosen.issue if chosen else none) }}
-{% if not agent_groups and not agent_problems %}<div class="none"><p>No running agents.</p></div>{% endif %}
+{% if not agent_groups and not agent_problems %}<div class="none"><p>No running agents in {{ 'this repo' if single else 'these repos' }}.</p></div>{% endif %}
 {% endblock %}
 {% block issue %}{% if view %}{% include "issue.html" %}{% endif %}{% endblock %}

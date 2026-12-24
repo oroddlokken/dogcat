@@ -128,13 +128,13 @@ def add_pages(
 
         return with_filter
 
-    def agent_groups() -> list[tuple[str, str, list[tuple[Agent, ListRow | None]]]]:
-        """Return the key, the heading, and the agents with their issue, per group."""
+    def agent_groups() -> list[tuple[str, str, list[tuple[Agent, list[ListRow]]]]]:
+        """Return the key, the heading, and the agents with their issues, per group."""
         if not agents:
             return []
         rows = started_issues()
         return [
-            (key, title, [(agent, next(rows(agent), None)) for agent in found])
+            (key, title, [(agent, list(rows(agent))) for agent in found])
             for key, title, found in agents.grouped()
         ]
 
@@ -449,7 +449,12 @@ def add_pages(
         @app.get("/agents")
         def running() -> str:
             shown = _opened(stores)
-            rows = [row for _, _, found in agent_groups() for _, row in found if row]
+            rows = [
+                row
+                for _, _, found in agent_groups()
+                for _, started in found
+                for row in started
+            ]
             chosen = shown or next(iter(rows), None)
             return page(
                 "agents.html",

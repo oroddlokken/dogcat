@@ -96,12 +96,17 @@ repos. `claude-code` is the only harness so far. Without the setting no command 
 - `agents.py` asks each harness in the background: every 2 seconds while a page is open, and otherwise
   every 15 seconds, so that a session that finishes meanwhile is noticed.
 - For Claude Code it runs `claude agents --json`. The output does not say when a status changed, so the
-  time is from when `dcat web` first saw it. A session that was already in its status at the first look
+  time is from when `dcat web` first read it. A session that already had its status at the first read
   has no time, also after a restart of the server.
+- The command does not list subagents. `running_subagents` reads them from
+  `~/.claude/projects/<project>/<session>/subagents/`, or below `CLAUDE_CONFIG_DIR`. Claude Code does not
+  document these files. The end of a transcript tells whether the subagent has ended, and a transcript
+  from before the session's process started is left out. A file that cannot be read is skipped, and the
+  page does not say so.
 - The issue of an agent is from the links that `agent_links.py` saves. Only an issue in progress counts.
   dcat commands save links only while the server runs with `--agents`, see
   [agent sessions](sharing-a-database.md#agent-sessions).
-- `/version` also changes when an agent's name, status, group or issue does. It starts no command.
+- `/version` also changes when an agent's name, status, group, subagents or issues do. It starts no command.
 - A harness that cannot be read has the reason on the page.
 
 To add a harness, write a function that returns its sessions, and add it to `ADAPTERS` in `agents.py` and
@@ -213,9 +218,10 @@ email = "me@work.example"
 - Rows and cards: "manual" and the labels are in the facts, "P1, bug, 5mo ago, cli, docs", and comments are a speech bubble with the number after them. One-line rows leave the labels out. A blocked issue has "blocked by <ID>" on a line below, and more than two are counted. One-line rows leave that line out; cards keep it.
 - Clicking the ID in the open issue copies it; in a list or on a card it opens the issue, like the rest of the row. Printing gives only the issue, with real dates.
 
-- Agents: a tab, grouped by Waiting for you, Working and Idle, with the number of those waiting on every page. The number has no colour of its own. An agent without an issue is listed with its repo. "Waiting for you" has the agents that are stopped until the user answers, and those that finished their turn less than 10 minutes ago.
+- Agents: a tab, grouped by Waiting for you, Working, Idle and Unknown status, with the number of those waiting on every page. The number has no colour of its own. An agent is followed by an indented row for each of its issues in progress, with a bold title, priority and type. An agent without an issue is listed with its repo. "Waiting for you" has the agents that are stopped until the user answers, and those that finished their turn, or started, less than 10 minutes ago. A session without a first prompt says "started just now".
+- An agent with running subagents has the number of them after the time, "Claude Code, 1m, 6 subagents", also on cards and in the open issue. Only the Agents tab has the description of each.
 - Agents are off by default, and turned on with a list of harnesses. The same setting makes dcat record the issue of an agent; there is no separate config key.
-- An issue shows its agents on the card or row, "Claude Code, 12m", and in the open issue below its state, with the name of the session. Working is the normal state and has no word; a waiting agent has "waiting for you". One-line rows leave the line out. The graph and Latest do not have it. An agent that has set several issues to in progress is on each of them, and the Agents tab names the newest.
+- An issue shows its agents on the card or row, "Claude Code, 12m", and in the open issue below its state, with the name of the session. Working is the normal state and has no word; a waiting agent has "waiting for you". One-line rows leave the line out. The graph and Latest do not have it. An agent that has set several issues to in progress is on each of them.
 - The marks of agents have no yellow, and a card is not marked as changed when only its agent's state has changed, which happens at every turn.
 - An agent's issue is known only when the agent itself set it to in progress. The page never guesses it.
 
@@ -285,6 +291,7 @@ These are not from the design of the pages.
 - Graph: a row "Start next" above it, or columns by the number of steps to wait with the epics in a row above; only around one issue, or a free-form map with related issues.
 - Graph: unconnected issues folded or left out; closed issues dimmed, or no count of them; the same arrow, or none, for a deferred blocker; hiding what a filter leaves out, or the groups without a match.
 - Tab icon: half cat and half dog, the letter d with an ear, a paw print.
+- Agents tab, for an agent with several issues: only the newest, or with a count of the others; a line per issue, which looks like the lines of the subagents; the agent's row repeated for each issue.
 - Startup: the number of repos or a list of them; the next free port, or pointing to a server that already runs.
 - dogcatweb.toml: one list of folders, or separate lists of repos and parents; reading it only from the current folder, or only with --config.
 - Damaged file: only on the repo's own page, or on each of its issues. A warning for an empty file.

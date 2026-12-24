@@ -6,6 +6,7 @@ Every session here is invented. No test runs the command of a real harness.
 from __future__ import annotations
 
 import json
+import os
 import re
 import subprocess
 from datetime import UTC, datetime, timedelta
@@ -25,6 +26,7 @@ from dogcat.web.agents import (
     Session,
     parse_claude_code,
     read_claude_code,
+    running_subagents,
 )
 from dogcat.web.app import create_app
 from dogcat.web.config import (
@@ -68,9 +70,17 @@ class _Harness:
             raise self.error
         return self.sessions
 
-    def show(self, state: str, name: str = "Gate work", folder: str = "farm") -> None:
+    def show(
+        self,
+        state: str,
+        name: str = "Gate work",
+        folder: str = "farm",
+        subagents: tuple[str, ...] = (),
+    ) -> None:
         """Set the only session, and ask for it."""
-        self.sessions = [Session(f"id-{name}", name, self.base / folder, state)]
+        self.sessions = [
+            Session(f"id-{name}", name, self.base / folder, state, subagents)
+        ]
         self.agents.poll()
 
     def groups(self) -> dict[str, list[str]]:
@@ -93,7 +103,7 @@ def harness(tmp_path: Path) -> _Harness:
 
 
 def _which(path: str | None) -> Callable[[str], str | None]:
-    """Return a ``shutil.which`` that finds every command at the path."""
+    """Return a ``shutil.which`` that gives this path, or None, for every command."""
 
     def which(_: str) -> str | None:
         return path
@@ -135,7 +145,7 @@ class TestClaudeCode:
             parse_claude_code(output)
 
     def test_not_installed(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        """The message names the command."""
+        """The message says that the command is not on PATH."""
         monkeypatch.setattr(module.shutil, "which", _which(None))
         with pytest.raises(HarnessError, match="not on PATH"):
             read_claude_code()
@@ -163,6 +173,121 @@ class TestClaudeCode:
         with pytest.raises(HarnessError, match=text) as caught:
             read_claude_code()
         assert "secret" not in str(caught.value)
+
+
+def _assistant(stop: str, *tools: str) -> dict[str, Any]:
+    blocks = [{"type": "tool_use", "name": x} for x in tools]
+    content = [{"type": "text", "text": "Hay"}, *blocks]
+    return {"type": "assistant", "message": {"stop_reason": stop, "content": content}}
+
+
+def _user(content: object) -> dict[str, Any]:
+    return {"type": "user", "message": {"content": content}}
+
+
+_RESULT = _user([{"type": "tool_result", "content": "ok"}])
+_STOPPED = _user([{"type": "text", "text": "[Request interrupted by user]"}])
+
+
+class TestSubagents:
+    """The files that Claude Code writes for the subagents of a session."""
+
+    @staticmethod
+    def write(
+        projects: Path, name: str, *records: object, meta: str | None = None
+    ) -> Path:
+        """Write the transcript of a subagent of session "s"."""
+        path = projects / "-farm" / "s" / "subagents" / f"agent-{name}.jsonl"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("".join(json.dumps(x) + "\n" for x in records))
+        text = json.dumps({"description": name}) if meta is None else meta
+        path.with_suffix(".meta.json").write_text(text)
+        return path
+
+    @pytest.mark.parametrize(
+        ("records", "running"),
+        [
+            ([], True),
+            ([_user("Count the hens")], True),
+            ([_assistant("tool_use", "Bash")], True),
+            ([_assistant("tool_use", "Bash"), _RESULT], True),
+            ([_assistant("tool_use", "Bash"), _RESULT, {"type": "api-request"}], True),
+            ([_assistant("end_turn")], False),
+            ([_assistant("end_turn"), {"type": "api-request"}, ["x"]], False),
+            ([_assistant("tool_use", "SubagentHandback"), _RESULT], False),
+            ([_assistant("tool_use", "StructuredOutput"), _RESULT], False),
+            ([_assistant("tool_use", "Bash"), _STOPPED], False),
+            ([_assistant("end_turn"), _user("Count them again")], True),
+        ],
+    )
+    def test_running(self, tmp_path: Path, records: list[Any], running: bool) -> None:
+        """The last message decides, and more work after it starts it again."""
+        self.write(tmp_path, "hens", *records)
+        assert running_subagents(tmp_path, "s", 0) == (("hens",) if running else ())
+
+    def test_ends_between_two_looks(self, tmp_path: Path) -> None:
+        """A transcript that has grown is read again."""
+        self.write(tmp_path, "hens", _user("Count the hens"))
+        assert running_subagents(tmp_path, "s", 0) == ("hens",)
+        self.write(tmp_path, "hens", _user("Count the hens"), _assistant("end_turn"))
+        assert running_subagents(tmp_path, "s", 0) == ()
+
+    def test_only_the_end_is_read(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """A line that is cut off at the start of the part is skipped."""
+        monkeypatch.setattr(module, "_END_OF_TRANSCRIPT", 200)
+        self.write(tmp_path, "hens", _user("x" * 500), _assistant("end_turn"))
+        assert running_subagents(tmp_path, "s", 0) == ()
+
+    def test_from_before_the_session_was_resumed(self, tmp_path: Path) -> None:
+        """Its process is gone, so it does not run although it never ended."""
+        path = self.write(tmp_path, "hens", _user("Count the hens"))
+        os.utime(path, (1000, 1000))
+        assert running_subagents(tmp_path, "s", 1_000_000) == ("hens",)
+        assert running_subagents(tmp_path, "s", 1_000_001) == ()
+
+    @pytest.mark.parametrize(
+        ("meta", "text"),
+        [
+            ('{"description": " Mend it ", "agentType": "Explore"}', "Mend it"),
+            ('{"description": "", "agentType": "Explore"}', "Explore"),
+            ('{"description": 7}', "Subagent"),
+            ("[]", "Subagent"),
+            ("not json", "Subagent"),
+        ],
+    )
+    def test_description(self, tmp_path: Path, meta: str, text: str) -> None:
+        """Something is shown when the file is not as expected."""
+        self.write(tmp_path, "hens", meta=meta)
+        assert running_subagents(tmp_path, "s", 0) == (text,)
+
+    def test_of_a_workflow(self, tmp_path: Path) -> None:
+        """They are in a folder below, and the names are sorted."""
+        self.write(tmp_path, "sheep")
+        path = tmp_path / "-farm/s/subagents/workflows/w/agent-1.jsonl"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("")
+        path.with_suffix(".meta.json").write_text('{"description": "Hens"}')
+        assert running_subagents(tmp_path, "s", 0) == ("Hens", "sheep")
+
+    def test_other_sessions(self, tmp_path: Path) -> None:
+        """Neither a missing folder nor an odd ID or time is an error."""
+        self.write(tmp_path, "hens")
+        for session_id in ("other", "*", "../s"):
+            assert running_subagents(tmp_path, session_id, 0) == ()
+        assert running_subagents(tmp_path, "s", None) == ()
+        assert running_subagents(tmp_path / "none", "s", 0) == ()
+
+    def test_in_the_sessions(self, tmp_path: Path) -> None:
+        """They are in the session that started them."""
+        self.write(tmp_path, "hens")
+        rows = [
+            {"sessionId": x, "cwd": "/x", "status": "busy", "startedAt": 5}
+            for x in ("s", "t")
+        ]
+        found = parse_claude_code(json.dumps(rows).encode(), tmp_path)
+        assert [x.subagents for x in found] == [("hens",), ()]
 
 
 class TestSetting:
@@ -226,6 +351,22 @@ class TestAgents:
         harness.show("idle")
         assert harness.groups() == {"Idle": ["Gate work"]}
 
+    def test_new_session(self, harness: _Harness) -> None:
+        """It waits for its first prompt, but has not finished anything."""
+
+        def text() -> str:
+            return re.sub(r"<[^>]*>", "", harness.html())
+
+        harness.agents.poll()
+        harness.show("idle")
+        assert harness.groups() == {"Waiting for you": ["Gate work"]}
+        assert "Claude Code, started just now" in text()
+        harness.agents.poll()
+        assert "started just now" in text()
+        harness.show("working")
+        harness.show("idle")
+        assert "Claude Code, finished just now" in text()
+
     def test_a_failure_keeps_the_times(self, harness: _Harness) -> None:
         """The page has the reason, and a session is not new when it is back."""
         harness.show("working")
@@ -272,9 +413,10 @@ class TestPages:
         assert "agn" not in html
 
     def test_no_agents(self, harness: _Harness) -> None:
-        """An empty page states only the fact."""
+        """The page says that there are none."""
         harness.agents.poll()
-        assert "No running agents." in harness.html()
+        assert "No running agents in these repos." in harness.html()
+        assert "No running agents in this repo." in harness.html(single=True)
 
     def test_phone_has_them_on_repos(self, harness: _Harness) -> None:
         """The Repos page lists them above the repos."""
@@ -283,7 +425,7 @@ class TestPages:
         assert html.index("Gate work") < html.index("<h2>Open issues")
 
     def test_issue(self, harness: _Harness, monkeypatch: pytest.MonkeyPatch) -> None:
-        """The newest link to an issue in progress names it, and the page opens it."""
+        """Every issue in progress is a row, and the page opens the newest."""
 
         def links(path: Path) -> list[AgentLink]:
             if path.parent.name != "farm":
@@ -304,8 +446,44 @@ class TestPages:
         assert "Feed the hens" not in html
         assert harness.issue in html
 
+    @pytest.mark.parametrize("single", [False, True])
+    def test_several_issues(
+        self, harness: _Harness, monkeypatch: pytest.MonkeyPatch, single: bool
+    ) -> None:
+        """The agent is there once, with a row that opens each of them."""
+        farm = StoreFile(harness.base / "farm", "farm")
+        for issue_id, title in (("gate", "Mend the gate"), ("hens", "Feed the hens")):
+            farm.add(issue_id, title, status=Status.IN_PROGRESS)
+        farm.save()
+
+        def links(path: Path) -> list[AgentLink]:
+            ids = [harness.issue, harness.ready] if path.parent.name == "farm" else []
+            return [
+                AgentLink("claude-code", "id-Gate work", x, harness.now) for x in ids
+            ]
+
+        monkeypatch.setattr(module, "read_links", links)
+        harness.show("working")
+        tab = harness.html(single=single).split('<div class="grp">')[1]
+        assert "Working (1)" in tab
+        assert tab.count('class="ag"') == 1
+        for issue_id in (harness.issue, harness.ready):
+            assert f"id={issue_id}" in tab or f"/{issue_id}" in tab
+        assert tab.count('class="it d1"') == 2
+
+    def test_subagents(self, harness: _Harness) -> None:
+        """The number and what each does, and an open page is told when one ends."""
+        harness.show("working", subagents=("Count <hens>", "Mend"))
+        html = harness.html()
+        assert "Claude Code, 2 subagents" in html
+        assert '<span class="sa">Count &lt;hens&gt;</span>' in html
+        before = harness.agents.version()
+        harness.show("working", subagents=("Mend",))
+        assert harness.agents.version() != before
+        assert "1 subagent<" in harness.html()
+
     def test_version(self, harness: _Harness) -> None:
-        """An open page is told about a change of status, but not of time."""
+        """The version changes with the status, but not while a session works on."""
         client = harness.client()
         harness.show("working")
         before = client.get("/version").data
@@ -354,6 +532,8 @@ class TestOnIssues:
 
         linked.show("working")
         assert line() == "Claude Code"
+        linked.show("working", subagents=("Count the hens",))
+        assert line() == "Claude Code, 1 subagent"
         linked.show("idle")
         assert line() == "Claude Code finished just now"
         linked.now += timedelta(minutes=11)
