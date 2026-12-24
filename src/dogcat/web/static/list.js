@@ -376,3 +376,55 @@ addEventListener("pagehide", () => {
     // Storage can be turned off.
   }
 });
+
+const FOCUS_KEY = "dcat_focus";
+/** The links that load a page with the same links on it. */
+const PAGE_LINKS = [".top nav a", ".rail a", ".sw a", ".fm nav a"];
+
+/**
+ * What a link says, without the number of issues after it.
+ * @param {Element} link
+ */
+const labelOf = (link) => (link.querySelector("span") ?? link).textContent?.trim() ?? "";
+
+// Only for the keyboard: after a click with the mouse, Space scrolls the open issue.
+// On the window, so that a click that shows something in this page has been handled.
+addEventListener("click", (event) => {
+  const { target, detail, defaultPrevented } = event;
+  if (!(target instanceof Element) || detail || defaultPrevented || !isPlainClick(event)) return;
+  const link = target.closest("a");
+  const area = PAGE_LINKS.find((selector) => link?.matches(selector));
+  if (!link || !area) return;
+  const label = labelOf(link);
+  const same = all(area).filter((x) => labelOf(x) === label);
+  try {
+    const left = { area, label, number: same.findIndex((x) => x === link) };
+    sessionStorage.setItem(FOCUS_KEY, JSON.stringify(left));
+  } catch {
+    // Storage can be turned off. The next page then starts without a focus.
+  }
+});
+
+/** The link that was followed with the keyboard has the focus on the new page too. */
+function restoreFocus() {
+  let left = null;
+  try {
+    left = JSON.parse(sessionStorage.getItem(FOCUS_KEY) ?? "null");
+    sessionStorage.removeItem(FOCUS_KEY);
+  } catch {
+    // Storage can be turned off.
+  }
+  if (!left) return;
+  const same = all(left.area).filter((link) => labelOf(link) === left.label);
+  // A type and a label can have the same name.
+  const link = same.find((x) => x.hasAttribute("aria-current")) ?? same[left.number] ?? same[0];
+  // In a narrow window the link can be in a menu, which is closed on the new page.
+  const menu = link?.closest(".fm")?.querySelector("summary");
+  const drawer = link?.closest(".rail") ? document.querySelector(".drawer") : null;
+  const row = document.querySelector(".mid .it[aria-current]");
+  const target = [link, menu, drawer, row].find((x) =>
+    x?.checkVisibility({ visibilityProperty: true }),
+  );
+  if (target instanceof HTMLElement) target.focus({ preventScroll: true });
+}
+restoreFocus();

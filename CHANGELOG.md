@@ -17,6 +17,7 @@
 
 - **Pages of `dcat web` load faster, most of all over a network.** The browser keeps the CSS, scripts and font until dcat is upgraded, so the next page needs 1 request instead of about 15 (closes dogcat-1lkp).
 - **On a phone, Back stays at the top of an open issue in `dcat web`.** It used to scroll away with the text, and only the title stayed (closes dogcat-2qma).
+- **The keyboard focus in `dcat web` stays on the link that was followed.** A tab, repo, view or filter opened with the keyboard has the focus on the new page too. It used to go back to the top of the page (closes dogcat-2d2v).
 - **On a phone, each tab of `dcat web` returns to where it was left.** A tap on the current tab goes to the top. A tapped tab is marked at once, the tab of the list stays marked while an issue is open, and the links and buttons of an issue are easier to hit (closes dogcat-34dc).
 - **List, Board and Graph of a repo in `dcat web` keep the open issue.** Changing between them used to close it (closes dogcat-1g2m).
 - **dcat needs Python 3.11 or newer.** Python 3.10 is no longer supported or tested. The Homebrew formula installs its own Python and is not affected.
