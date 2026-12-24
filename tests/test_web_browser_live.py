@@ -495,7 +495,8 @@ def test_only_changed_code_loads_the_page_again(page: Page, farm: _Farm) -> None
     )
     answer = {"text": "a-b"}
     page.route("**/version", lambda route: route.fulfill(body=answer["text"]))
-    page.add_script_tag(url="/static/dev.js", type="module")
+    live = page.locator("script[src$='/live.js']").get_attribute("src") or ""
+    page.add_script_tag(url=live.replace("live.js", "dev.js"), type="module")
     page.wait_for_timeout(1200)
     answer["text"] = "c-b"
     page.wait_for_timeout(1200)

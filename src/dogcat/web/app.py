@@ -46,7 +46,7 @@ def create_app(
         reload: Development mode: templates are read again when they change, open
             pages load again when the code changes, and errors show the traceback.
     """
-    app = Flask(__name__)
+    app = Flask(__name__, static_folder=None)  # see add_static_files
     app.config["TEMPLATES_AUTO_RELOAD"] = reload
     app.context_processor(lambda: {"reload": reload})
     process = secrets.token_hex(4) if reload else ""
@@ -63,8 +63,7 @@ def create_app(
         response.headers["Content-Security-Policy"] = _CONTENT_SECURITY_POLICY
         response.headers["X-Content-Type-Options"] = "nosniff"
         response.headers["Referrer-Policy"] = "same-origin"
-        if request.endpoint != "static":
-            response.headers["Cache-Control"] = "no-store"
+        response.headers.setdefault("Cache-Control", "no-store")
         return response
 
     @app.errorhandler(500)
@@ -92,7 +91,9 @@ def create_app(
 
     from dogcat.web.goto import add_goto
     from dogcat.web.pages import add_pages, tabs_for
+    from dogcat.web.static_files import add_static_files
 
+    add_static_files(app, reload=reload)
     add_pages(app, stores, current_version, agents)
     add_goto(app, stores, tabs_for(stores, agents))
     return app

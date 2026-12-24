@@ -106,7 +106,7 @@ def test_a_panel_has_the_page_and_its_variant(folder: Path, several_repos: str) 
         missing = get(port + 2, "/__compare/variant.js")[0]
         (folder / "B-red.css").write_text("changed")
         changed = get(port + 2, "/__compare/variant.css")[2]
-        script_type = get(port + 1, "/static/ui.js")[1].get_content_type()
+        script_type = get(port + 1, "/static/any/ui.js")[1].get_content_type()
         unknown = get(port + 1, "/no-such-page")[0]
     assert "Clean the press" in current
     assert "variant." not in current

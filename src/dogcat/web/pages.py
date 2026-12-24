@@ -34,6 +34,7 @@ from dogcat.web.lists import (
 )
 from dogcat.web.references import Key, ReferenceCache
 from dogcat.web.search import INCLUDE, read_include, search_issues
+from dogcat.web.static_files import content_version, versioned_response
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator, Mapping, Sequence
@@ -88,7 +89,8 @@ def add_pages(
     rules = "".join(
         f".hue{number} {{ --h: {number * 137 % 360}; }}\n"
         for number in range(len(hues))
-    )
+    ).encode()
+    colours_version = content_version({"repos.css": rules})
 
     references = ReferenceCache()
 
@@ -207,6 +209,7 @@ def add_pages(
             "hidden": [r for r in every if r not in repos],
             "total": len({key for key, _ in counted(repos)}),
             "hues": hues,
+            "colours_version": colours_version,
             "groupings": GROUPINGS,
             "grouping": _grouping(),
             "pairs": "two" if _two_rows() else "one",
@@ -343,9 +346,11 @@ def add_pages(
             newest_first=_newest_first(),
         )
 
-    @app.get("/repos.css")
-    def colours() -> Response:
-        return Response(rules, mimetype="text/css")
+    @app.get("/repos-<version>.css")
+    def colours(version: str) -> Response:
+        return versioned_response(
+            rules, "text/css", asked=version, version=colours_version
+        )
 
     @app.get("/")
     def start() -> str:

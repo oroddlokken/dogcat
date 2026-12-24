@@ -152,11 +152,12 @@ class TestFrame:
             assert "http" not in html
             assert " style=" not in html
             assert "<script>" not in html
-        css = _html(client, "/static/ui.css")
+        address = re.findall(r'href="(/static/.*?/)ui\.css"', _html(client, "/"))[0]
+        css = _html(client, f"{address}ui.css")
         assert "http" not in css
         assert re.findall(r"url\((.*?)\)", css) == ['"font.woff2"']
         for name in ("font.woff2", "font-license.txt", "icon.svg", "ui.js"):
-            assert client.get(f"/static/{name}").status_code == 200
+            assert client.get(f"{address}{name}").status_code == 200
 
     def test_repos_without_open_issues(self, tmp_path: Path) -> None:
         """An empty and an unreadable store have pages, not errors."""

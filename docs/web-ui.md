@@ -52,6 +52,22 @@ Linux.
 escapes its values. The Content-Security-Policy blocks inline
 scripts and `style` attributes, so use a file in `static/` and a class.
 
+### Caching of static files
+
+The address of a static file has a version, `/static/<version>/list.js`, and the browser keeps the file
+for a year without asking again. `static_files.py` makes the version from the content of every file in
+`static/`, and `url_for('static', filename='list.js')` adds it.
+
+- The version is in the path. With `?v=`, `import "./list.js"` in a module would be another address than
+  the one in `frame.html`, and the browser would load the module twice. Always use a relative address
+  between static files, such as `url("font.woff2")` in `ui.css`.
+- The server reads the files once, when it starts. An upgrade of dcat therefore changes nothing until
+  `dcat web` is started again, and then the version is new. With `--reload` every request reads them.
+- An address with another version, from a page that was opened before an upgrade, gets the current file
+  with `no-store`. A file is only cached under the version of its own content.
+- The colours of the repos depend on the number of repos, so `/repos-<version>.css` has its own version.
+- Every other answer has `no-store`.
+
 ### The graph
 
 `graph.py` puts the cards in lines and columns and calculates the arrows, which are one SVG behind the

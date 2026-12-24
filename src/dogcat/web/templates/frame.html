@@ -18,7 +18,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>{{ title }} · dogcat</title>
 <link rel="stylesheet" href="{{ url_for('static', filename='ui.css') }}">
-<link rel="stylesheet" href="{{ url_for('colours') }}">
+<link rel="stylesheet" href="{{ url_for('colours', version=colours_version) }}">
 <link rel="icon" href="{{ url_for('static', filename='icon.svg') }}" type="image/svg+xml">
 <script type="module" src="{{ url_for('static', filename='ui.js') }}"></script>
 <script type="module" src="{{ url_for('static', filename='issue.js') }}"></script>
