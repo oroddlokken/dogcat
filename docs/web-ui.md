@@ -196,6 +196,7 @@ email = "me@work.example"
 - Green. Dark mode has a black background. Schibsted Grotesk.
 - Tab icon: board columns, two white and one yellow on dark green.
 - System, Light or Dark is a choice under Display.
+- Every control changes under the pointer and when it is pressed. Under the pointer, a row or card has a bar at the left, a button is filled and text is underlined. Two exceptions: a card of the graph has a frame, since a bar there means ready, and the half of Repos and Filters that is not chosen has a tint, since the chosen one is filled. A touch screen has only the press, because hover would stay after a tap.
 - No text that explains how a list is sorted or chosen. No marks or words for the normal state ("ready", "task") in lists. The line below an issue's title always gives state and type, so it has them.
 
 ### Pages
@@ -313,6 +314,7 @@ These are not from the design of the pages.
 - Stack: FastAPI or Python's http.server; granian or Werkzeug's server; TypeScript with a compile step, htmx, Svelte or React; Sass or Tailwind; server-sent events; an optional `web` extra; oxlint without type checking; Playwright only locally, or only Flask's test client.
 - Reusing the look of another project: dogcat should have its own.
 - Other own designs: Line map, Territory, Two halves.
+- Hover: a darker background on everything; or a frame round rows, cards and buttons.
 - Start page with "For you" or priority first; repo groups or "new since last visit" on Latest.
 - Blue, graphite and a light repo column; system font and Overpass; softer, grey and nearly black dark modes.
 - Phone: tabs at the top, a menu, fixed Previous and Next.

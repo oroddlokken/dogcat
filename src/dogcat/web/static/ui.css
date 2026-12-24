@@ -141,7 +141,6 @@ mark { background: var(--sel); color: var(--ink); padding: 0 1px; }
 .done { position: sticky; top: 37px; z-index: 1; display: block; width: 100%; margin: 12px 0 6px; padding: 5px 10px; font: inherit; font-weight: 600; color: var(--on-g); background: var(--g2); border: 1px solid var(--g-line); border-radius: 6px; box-shadow: 0 0 0 6px var(--g); cursor: pointer; }
 @media (min-width: 1081px) { .done { top: 78px; } }
 .mid .pick { width: 100%; margin: 0; padding: 12px 18px; color: var(--acc); font-weight: 600; border-bottom: 1px solid var(--hair); border-radius: 0; }
-.mid .pick:hover { background: none; }
 .mid .choose label { padding: 12px 18px; border-bottom: 1px solid var(--hair); border-radius: 0; }
 .mid .done { top: 0; width: 100%; margin: 0; padding: 14px 18px; color: var(--paper); background: var(--acc); border: 0; border-radius: 0; box-shadow: none; }
 .keys { margin-top: auto; padding: 20px 10px 0; color: var(--on-g-dim); font-size: 13px; }
@@ -174,7 +173,6 @@ html.mac .off-mac, html:not(.mac) .on-mac { display: none; }
 .inc label { display: flex; align-items: center; gap: 6px; padding: 2px 0; }
 .inc input { accent-color: var(--acc); width: 15px; height: 15px; margin: 0; }
 .older { display: block; width: 100%; font: inherit; font-weight: 600; text-align: left; color: var(--acc); background: none; border: 0; border-bottom: 1px solid var(--hair); padding: 13px 18px; cursor: pointer; }
-.older:hover { text-decoration: underline; text-underline-offset: 3px; }
 .older:focus-visible { outline-offset: -2px; }
 .rp { display: flex; justify-content: space-between; padding: 12px 18px; border-bottom: 1px solid var(--hair); }
 
@@ -183,7 +181,7 @@ html.mac .off-mac, html:not(.mac) .on-mac { display: none; }
 .it.d1 { --d: 1; }
 .it.d2 { --d: 2; }
 .it.d3 { --d: 3; }
-.it:hover { background: var(--paper); text-decoration: none; }
+.it:hover { text-decoration: none; }
 .it :is(b, small) { display: block; }
 .it b { font-weight: 600; line-height: 1.35; overflow-wrap: anywhere; }
 .it small, .it .ex { font-size: 13px; color: var(--mut); }
@@ -245,7 +243,6 @@ html.mac .off-mac, html:not(.mac) .on-mac { display: none; }
 .mid .col h2 { position: static; display: block; padding: 0; border: 0; background: none; }
 .col h2 > * { display: flex; gap: 7px; }
 .col h2 button { width: 100%; font: inherit; color: inherit; background: none; border: 0; padding: 6px; border-radius: 5px; cursor: pointer; text-align: left; }
-.col h2 button:hover { color: var(--ink); }
 .cards .it { scroll-margin-top: 0; }
 .cards { flex: 1; min-height: 0; overflow-y: auto; padding: 3px 6px 30px; scrollbar-width: thin; }
 .col:is(.thin, .empty) { flex: 0 0 40px; min-width: 40px; }
@@ -254,7 +251,6 @@ html.mac .off-mac, html:not(.mac) .on-mac { display: none; }
 .col:is(.thin, .empty) h2 > * { writing-mode: vertical-rl; align-items: center; justify-content: flex-start; padding: 8px 0; white-space: nowrap; }
 .col.thin h2 button:hover { background: var(--paper); }
 .cards .it { padding: 9px 11px 10px; margin-bottom: 7px; background: var(--paper); border: 1px solid var(--hair); border-radius: 6px; }
-.cards .it:hover { border-color: var(--mut); }
 .cards .it b { font-size: 14px; }
 .cards .it[data-r]:not([hidden]) { display: flex; flex-wrap: wrap; align-items: center; gap: 3px 10px; }
 .cards .it[data-r] b { flex: 1 0 100%; }
@@ -311,7 +307,6 @@ html.mac .off-mac, html:not(.mac) .on-mac { display: none; }
   .place .it { height: 100%; }
   .head { height: 48px; margin: 0 -15px 4px; padding-top: 1px; }
   .graph .head .it, html.one .graph .head .it:not([hidden]) { grid-template-columns: minmax(0, auto) auto minmax(0, auto) minmax(0, 160px) minmax(max-content, 1fr); column-gap: 16px; align-items: center; align-content: center; height: 47px; padding: 0 15px; border: 0; border-radius: 8px; background: none; }
-  .graph .head .it:hover { background: var(--paper); }
   .graph .head .it[aria-current] { background: var(--selbg); }
   .graph .head .it > * { grid-row: 1; margin: 0; }
   .graph .head .it b { grid-column: 1; font-size: 14.5px; -webkit-line-clamp: 1; }
@@ -514,6 +509,23 @@ dialog::backdrop { background: rgb(0 0 0 / 35%); }
 
 @media (760px < width <= 1080px) { .board .hd { max-width: calc(var(--list-w, 340px) - 37px); } }
 
+/* Under the pointer: a bar at the left of a row, a filled button, underlined text. Not on a touch screen, where it stays after a tap. */
+:root { --press: color-mix(in srgb, var(--acc) 38%, var(--paper)); --top-press: color-mix(in srgb, #fff 22%, var(--g2)); }
+@media (hover: hover) {
+  .it:not([aria-current], .graph *):hover { background: color-mix(in srgb, var(--acc) 9%, var(--paper)); box-shadow: inset 5px 0 0 var(--acc); }
+  /* A bar on a card of the graph means that the issue is ready. */
+  .graph .it:not([aria-current], :focus-visible):hover { outline: 2px solid var(--acc); outline-offset: -2px; }
+  :is(.mid .view > summary, .shut-too, .board > .read ~ .unread):hover { background: var(--acc); border-color: var(--acc); color: var(--paper); }
+  :is(.topview > summary, .drawer, .rail .done):hover { background: var(--pill); border-color: var(--pill); color: var(--pill-ink); }
+  /* Filled is the chosen half. */
+  .halves button:not([aria-pressed="true"], :disabled):hover { background: color-mix(in srgb, #fff 10%, var(--g2)); color: #fff; }
+  :is(.fold > summary, .shut > summary, .sw a, .col h2 button, .ref):hover { color: var(--acc); }
+  .rail summary:hover { color: #fff; }
+  :is(.ord button, .read .every, .more, .older, .keygo, .lnk, .ref, .dmgs a, .md a, .sw a, .col h2 button, .mid :is(.pick, .done), .fold > summary, :is(.rail, .read) summary):hover { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 4px; }
+}
+:is(.it:not([aria-current]), .lnk, .ref, .dmgs a, .md a, .sw a, .back, :is(.mid, .read) button, .board > .read ~ .unread, :is(.mid, .read) summary):active { --mut: var(--ink); color: var(--ink); background: var(--press); }
+:is(.top nav a, .topview > summary, .drawer, .rail :is(a, summary, button):not([aria-pressed="true"])):active { color: #fff; background: var(--top-press); }
+
 /* Phone: tabs at the bottom, and the list and the issue are separate pages */
 @media (width <= 760px) {
   body { display: block; height: auto; padding-top: env(safe-area-inset-top); }
@@ -560,8 +572,7 @@ dialog::backdrop { background: rgb(0 0 0 / 35%); }
   .lnk { padding-block: 11px; }
   /* What is pressed answers before the server does. */
   .it.it, .lnk, .top nav a, .sw a, .back, .mid button, .read button, summary { -webkit-tap-highlight-color: transparent; }
-  .it.it:active, .lnk:active, .sw a:active, .back:active, :is(.mid, .read) button:active, :is(.mid, .read) summary:active { background: color-mix(in srgb, var(--acc) 16%, var(--paper)); }
-  .top nav a.ph:active, .top nav a:active { background: var(--g2); }
+  :root { --press: color-mix(in srgb, var(--acc) 16%, var(--paper)); --top-press: var(--g2); }
   .bar.on { display: flex; align-items: center; gap: 10px; position: fixed; z-index: 4; inset: 0 0 auto; padding: env(safe-area-inset-top) 20px 0; background: var(--paper); border-bottom: 1px solid var(--hair); }
   .bar .back { flex: none; margin: 0; }
   .bar span { font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
