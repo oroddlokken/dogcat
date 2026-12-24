@@ -44,10 +44,38 @@ function addressWith(link) {
     }
     return issue;
   }
-  const here = new URL(location.href);
+  return openAddress(issue, new URL(location.href));
+}
+
+/**
+ * The address of a list, board or graph with this issue open.
+ * @param {string | URL} link The address of the issue's own page.
+ * @param {URL} page
+ */
+function openAddress(link, page) {
+  const issue = new URL(link, location.href);
   const repo = decodeURIComponent(issue.pathname.slice("/i/".length));
-  here.searchParams.set("open", `${repo}/${issue.searchParams.get("id")}`);
-  return here;
+  page.searchParams.set("open", `${repo}/${issue.searchParams.get("id")}`);
+  return page;
+}
+
+// List, Board and Graph of a repo keep the open issue. The links get it when they are clicked, since
+// a live update makes them like the server's again.
+for (const click of ["click", "auxclick"]) {
+  document.addEventListener(
+    click,
+    ({ target }) => {
+      const link = target instanceof Element ? target.closest(".sw a") : null;
+      if (!(link instanceof HTMLAnchorElement) || !wide()) return;
+      const url = new URL(link.href);
+      const open = new URLSearchParams(location.search).get("open");
+      if (location.pathname.startsWith("/i/")) openAddress(location.href, url);
+      else if (open) url.searchParams.set("open", open);
+      else url.searchParams.delete("open");
+      link.setAttribute("href", url.pathname + url.search);
+    },
+    true,
+  );
 }
 
 /** Makes the answer to a click that has none yet void. */

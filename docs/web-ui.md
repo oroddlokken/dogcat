@@ -215,6 +215,7 @@ email = "me@work.example"
 - Several repos: "Choose repos" below "No open issues" replaces the repos in the left column with a checkbox for each, and has the number of hidden ones beside it, "2 hidden". Each click changes the page at once, and Done or Esc brings the repos back. On a phone it is on the Repos tab. A hidden repo is not in the lists, the search, Cmd+K, the line about damaged files or any count. Agents are not affected: those in a hidden repo are listed and counted, with their issues. A direct link to a hidden repo or its issue opens, and so does a link from an issue in another repo. The browser saves the names of the hidden repos, so a new repo is shown.
 - Changes made by agents appear at once and are yellow for a few seconds, in the list and in the open issue. They are not announced to screen readers.
 - Switching between Board, Issues and Graph, or a repo's List, Board and Graph, keeps the filter field's text and the chosen type, priority or label.
+- A repo's List, Board and Graph also keep the open issue. The tabs at the top do not, since the issue may not be in the list there.
 - Display is in the top bar. On a phone it is on the Repos tab and beside the filter.
 - Keyboard: Cmd+K or Ctrl+K opens one field for pages, repos and issues. j, k, / and d stay. While a row is selected, Space, Shift+Space, PageDown and PageUp scroll the issue. Esc leaves a text field before it closes anything.
 - Linked issues (parent, subtasks, blockers, related, duplicates) have the ID before the title, and the state.

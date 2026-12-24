@@ -152,6 +152,48 @@ def test_a_new_filter_starts_with_one_batch(page: Page, several_repos: str) -> N
     assert rows.count() > filtered
 
 
+def _view(page: Page, name: str) -> None:
+    page.locator(".sw a", has_text=name).click()
+    expect(page.locator(".sw a[aria-current=page]")).to_have_text(name)
+
+
+def test_the_views_of_a_repo_keep_the_open_issue(
+    page: Page, several_repos: str
+) -> None:
+    page.goto(several_repos + _ORCHARD)
+    page.locator(".mid .flt").fill("e")
+    _row(page, "Clean the press")
+    _heading(page, "Clean the press")
+    current = page.locator(".mid .it[aria-current]")
+    for name in ("Board", "Graph", "List"):
+        _view(page, name)
+        _heading(page, "Clean the press")
+        expect(current).to_have_count(1)
+        expect(current).to_contain_text("Clean the press")
+        expect(current).to_be_in_viewport()
+        expect(page.locator(".mid .flt")).to_have_value("e")
+
+
+def test_the_views_do_not_open_a_closed_issue(page: Page, several_repos: str) -> None:
+    page.goto(several_repos + _ORCHARD)
+    _row(page, "Clean the press")
+    _heading(page, "Clean the press")
+    _view(page, "Board")
+    _heading(page, "Clean the press")
+    page.locator(".unread").click()
+    _view(page, "Graph")
+    expect(page.locator(".read h1")).to_have_count(0)
+    assert "open=" not in page.url
+
+
+def test_the_views_open_the_issue_of_an_issue_page(
+    page: Page, several_repos: str
+) -> None:
+    page.goto(f"{several_repos}/i/orchard?id=orchard-pres")
+    _view(page, "Board")
+    _heading(page, "Clean the press")
+
+
 def test_a_failed_load_leaves_the_button(page: Page, several_repos: str) -> None:
     page.goto(several_repos + _ORCHARD)
     # An answer without rows. The browser logs an error for an aborted request, and the
