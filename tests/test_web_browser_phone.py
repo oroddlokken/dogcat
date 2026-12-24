@@ -6,8 +6,15 @@ from typing import TYPE_CHECKING
 
 import pytest
 from playwright.sync_api import expect
+from web_test_helpers import StoreFile, running
+
+from dogcat.models import Status
+from dogcat.storage import JSONLStorage
+from dogcat.web.stores import Stores
 
 if TYPE_CHECKING:
+    from pathlib import Path
+
     from playwright.sync_api import Locator, Page
 
 pytestmark = pytest.mark.browser
@@ -148,3 +155,46 @@ def test_a_pressed_row_and_tab_change(page: Page, several_repos: str) -> None:
         assert control.evaluate(colour) != before
         page.mouse.move(200, 5)
         page.mouse.up()
+
+
+def test_back_is_always_in_view(page: Page, several_repos: str) -> None:
+    page.goto(f"{several_repos}/i/orchard?id=orchard-pres")
+    height = page.evaluate("document.documentElement.scrollHeight")
+    for place in range(0, 400, 20):
+        page.evaluate("(y) => scrollTo(0, y)", place)
+        page.wait_for_timeout(30)
+        links = [x.bounding_box() for x in page.locator(".back").all()]
+        shown = [x for x in links if x and x["y"] + x["height"] > 0]
+        assert shown, place
+        assert all(x["height"] >= 44 for x in shown)
+        # The bar covers the page and moves nothing.
+        assert page.evaluate("document.documentElement.scrollHeight") == height
+
+
+def test_back_in_the_bar_returns_to_the_place(page: Page, several_repos: str) -> None:
+    page.goto(f"{several_repos}/closed")
+    place = _load_more(page)
+    page.locator(".mid .it").nth(102).click()
+    expect(page.locator(".read h1")).to_be_visible()
+    page.set_viewport_size({"width": 390, "height": 200})
+    page.evaluate("scrollTo(0, 400)")
+    page.locator(".bar .back").click()
+    page.wait_for_url(lambda url: "/closed" in url)
+    page.set_viewport_size({"width": 390, "height": 600})
+    page.wait_for_function("(y) => Math.abs(scrollY - y) < 3", arg=place)
+
+
+def test_back_leads_to_the_list_after_a_live_update(page: Page, tmp_path: Path) -> None:
+    store = StoreFile(tmp_path, "farm")
+    store.add("gate", "Mend the gate", status=Status.CLOSED)
+    folder = store.save()
+    with running(Stores([("farm", folder)])) as address:
+        page.goto(f"{address}/closed")
+        page.locator(".mid .it").click()
+        link = page.locator(".read > .back")
+        expect(link).to_have_attribute("href", "/closed")
+        JSONLStorage(str(folder / "issues.jsonl")).update(
+            "farm-gate", {"title": "Mend the big gate"}
+        )
+        expect(page.locator(".read h1")).to_have_text("Mend the big gate")
+        expect(link).to_have_attribute("href", "/closed")

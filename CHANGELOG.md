@@ -14,6 +14,7 @@
 
 ### Changed
 
+- **On a phone, Back stays at the top of an open issue in `dcat web`.** It used to scroll away with the text, and only the title stayed (closes dogcat-2qma).
 - **On a phone, each tab of `dcat web` returns to where it was left.** A tap on the current tab goes to the top. A tapped tab is marked at once, the tab of the list stays marked while an issue is open, and the links and buttons of an issue are easier to hit (closes dogcat-34dc).
 - **List, Board and Graph of a repo in `dcat web` keep the open issue.** Changing between them used to close it (closes dogcat-1g2m).
 - **dcat needs Python 3.11 or newer.** Python 3.10 is no longer supported or tested. The Homebrew formula installs its own Python and is not affected.
@@ -26,6 +27,7 @@
 - **j and k on a filtered graph in `dcat web` skip the dimmed cards** (closes dogcat-1b7w).
 - **Scrolling in `dcat web` is not cut short when an issue changes.** Smooth scrolling with the keyboard or mouse stopped at every update (closes dogcat-2ydu).
 - **Cards on the board of one repo in `dcat web` fit their column with one-line titles.** The title and the ID ran past the edge (closes dogcat-3c8b).
+- **On a phone, Back in `dcat web` leads to the list you came from, also after an issue has changed.** A change while the issue was open made it lead to the list of the repo.
 - **A choice in `dcat web` stays when an issue changes at the same moment.** "Show closed" or the order of the comments could go back to what it was (closes dogcat-4rry).
 - **An issue that changes while it is being opened in `dcat web` is up to date.** It could show the old text until the next change (closes dogcat-11lh).
 - **Pages of `dcat web` keep updating after a request that is never answered,** for example when the computer has been asleep. The page now says that `dcat web` does not answer, and tries again (closes dogcat-1weh).

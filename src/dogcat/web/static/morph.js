@@ -2,7 +2,7 @@
 // text and scroll positions are lost with the element they belong to, so elements are kept.
 
 /** Classes that the scripts set, which are not in the server's HTML. */
-const OWN_CLASSES = ["all", "on", "slow", "fresh"];
+const OWN_CLASSES = ["all", "on", "titled", "slow", "fresh"];
 /** Attributes that belong to the person or to a script once the element is there. */
 const OWN_ATTRIBUTES = ["class", "open", "aria-expanded", "data-fresh"];
 /** What a place in a scrolled part is measured by. */

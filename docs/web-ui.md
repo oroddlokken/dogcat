@@ -253,7 +253,7 @@ email = "me@work.example"
 - A tab returns to where it was left, also after an issue was opened, unless the filter is another one by then. The board still starts on what is in progress. A tap on the current tab goes to the top.
 - A tapped tab is marked before the server answers. While an issue is open, the tab of its list is marked, and none for a pasted address.
 - Links and buttons are at least 44 pixels high, and change colour while they are pressed.
-- Tabs at the bottom, search as a tab. The board is the first one, and these six always stay: Board, Ready, Latest, Closed, Repos, Search. Back is a link above the title, and it scrolls away with the text. Back returns to the list you came from. The issue's title stays at the top.
+- Tabs at the bottom, search as a tab. The board is the first one, and these six always stay: Board, Ready, Latest, Closed, Repos, Search. Back is a link above the title. When it scrolls out of view, a bar at the top has Back, and the title too once that is out of view. Back returns to the list you came from.
 
 ### Words
 
@@ -318,7 +318,7 @@ These are not from the design of the pages.
 - External references: only the ID, or the ID and title without words that say what they are; rows in the right column, or a box above the description; only on the issue that has the reference; only direct ones; every issue in a pair.
 - The same work in two repos: always two rows, or hiding one of the issues. Single repo: reading the other store for the title.
 - The ID in lists: first in the facts, or on a line above the title. One-line titles: without type and age, with a second line in a repo's list, or without the ID.
-- Phone: full-width columns, or column names as tabs; starting on blocked, or always on ready; fewer tabs; Back always visible, or only the gesture.
+- Phone: full-width columns, or column names as tabs; starting on blocked, or always on ready; fewer tabs; only the gesture in place of a link Back.
 - Copying the ID from a list, with a click or a key.
 - Linked issues: the ID below the title, or as a tooltip. Created date in the right column, or only in history. History: text changes line by line, or only the field name.
 - Rows: labels as a setting, on a line of their own, or only when the filter matches them; the title of the blocker, or no blocker; comments in words, or not at all; a filter for manual.

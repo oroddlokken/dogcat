@@ -15,7 +15,7 @@
 {% set closed = view.closed_subtasks | length -%}
 <a class="back" href="{{ url_for('repo', name=view.repo.name) }}">Back</a>
 <p class="sub">{% if not issue.full_id.startswith(view.repo.name ~ "-") %}<a href="{{ url_for('repo', name=view.repo.name) }}">{{ view.repo.name }}</a>, {% endif %}<button type="button" class="id" title="Copy the ID">{{ issue.full_id }}</button></p>
-<div class="bar" aria-hidden="true">{{ issue.title }}</div>
+<div class="bar"><a class="back" href="{{ url_for('repo', name=view.repo.name) }}">Back</a><span aria-hidden="true">{{ issue.title }}</span></div>
 <h1{% if issue.title | length > 90 %} class="lengthy"{% endif %}>{{ issue.title }}</h1>
 <p class="state"><span class="w s-{{ view.state }}">{{ view.state_text }}</span><span{% if issue.priority <= 1 %} class="p01"{% endif %}>P{{ issue.priority }}</span><span>{{ issue.issue_type.value }}</span>
 {%- if view.manual %}<span>manual</span>{% endif %}

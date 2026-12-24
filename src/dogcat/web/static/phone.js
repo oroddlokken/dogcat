@@ -1,5 +1,5 @@
 // On a phone the list and the issue are separate pages: Back returns to the same place in the
-// list, and the title of the issue stays at the top.
+// list, and Back and the title of the issue stay at the top.
 
 import { isPlainClick, listAddress } from "./list.js";
 
@@ -190,18 +190,20 @@ function restoreTab() {
   if (phone() && last && tapped === here()) goTo(last.place, { sideways: false });
 }
 
-/** The link Back leads to the list that this issue, or one that links to it, was opened from. */
+/** The links Back lead to the list that this issue, or one that links to it, was opened from. */
 function aimBack() {
-  const link = document.querySelector(".back");
+  const links = all(".back").filter((x) => x instanceof HTMLAnchorElement);
   const left = recall();
-  if (!(link instanceof HTMLAnchorElement) || !left) return;
+  if (!links.length || !left) return;
   const linked = document.referrer.startsWith(`${location.origin}/i/`);
   if (!linked && !left.rows.includes(here())) return;
-  link.href = left.from;
+  for (const link of links) link.setAttribute("href", left.from);
   if (!phone()) return;
-  const tab = tabs().find((x) => x.pathname === link.pathname);
+  const { pathname } = new URL(left.from, location.href);
+  const tab = tabs().find((x) => x.pathname === pathname);
   markTab(tab, "true");
 }
+document.addEventListener("dcat:replaced", aimBack); // a live update has the server's links
 
 document.addEventListener("click", (event) => {
   const link = event.target instanceof Element ? event.target.closest(".back") : null;
@@ -218,13 +220,22 @@ document.addEventListener("click", (event) => {
   }
 });
 
-function showTitle() {
-  const title = document.querySelector(".read > h1");
-  const gone = phone() && !!title && title.getBoundingClientRect().bottom < 0;
-  document.querySelector(".bar")?.classList.toggle("on", gone);
+/**
+ * Back is in the bar as soon as the link above the title is out of view, and the title joins it when
+ * that is out of view too.
+ */
+function showBar() {
+  /** @param {string} selector */
+  const gone = (selector) => {
+    const element = document.querySelector(selector);
+    return phone() && !!element && element.getBoundingClientRect().bottom <= 0;
+  };
+  const bar = document.querySelector(".bar");
+  bar?.classList.toggle("on", gone(".read > .back"));
+  bar?.classList.toggle("titled", gone(".read > h1"));
 }
-addEventListener("scroll", showTitle, { passive: true });
-addEventListener("resize", showTitle);
+addEventListener("scroll", showBar, { passive: true });
+addEventListener("resize", showBar);
 
 // Display is in the top bar, and on a phone in the list. Both show the same choices.
 document.addEventListener("change", ({ target }) => {
@@ -246,4 +257,4 @@ const current = marked?.getAttribute("aria-current") ?? "page";
 addEventListener("pageshow", ({ persisted }) => {
   if (persisted) markTab(marked, current);
 });
-showTitle();
+showBar();

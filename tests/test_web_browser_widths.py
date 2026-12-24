@@ -267,7 +267,7 @@ class TestPhone:
         expect(page.locator(".read h1")).to_have_text(title)
         expect(page.locator(".mid")).to_be_hidden()
         if way == "link":
-            page.locator(".back").click()
+            page.locator(".read > .back").click()
         else:
             page.go_back()
         expect(page.locator(".mid")).to_be_visible()
@@ -280,25 +280,26 @@ class TestPhone:
         page.locator(".mid .it", has_text="Clean the press").click()
         page.locator(".lnk", has_text="Repair the ladder").click()
         expect(page.locator(".read h1")).to_have_text("Repair the ladder")
-        page.locator(".back").click()
+        page.locator(".read > .back").click()
         expect(page.locator(".mid .it").first).to_be_visible()
         assert page.url == f"{several_repos}/ready"
 
     def test_back_without_a_list(self, page: Page, several_repos: str) -> None:
         """An issue from a pasted address leads to its repo."""
         page.goto(several_repos + _ISSUE)
-        page.locator(".back").click()
+        page.locator(".read > .back").click()
         expect(page.locator(".mid h1")).to_have_text("orchard")
 
     def test_title_stays_at_the_top(self, page: Page, several_repos: str) -> None:
-        """Back scrolls away with the text."""
+        """Back does too, from where the link above the title is out of view."""
         page.goto(several_repos + _ISSUE)
         bar = page.locator(".bar")
         expect(bar).to_be_hidden()
         page.evaluate("scrollTo(0, 500)")
         expect(bar).to_be_visible()
-        expect(bar).to_have_text("Clean the press")
-        expect(page.locator(".back")).not_to_be_in_viewport()
+        expect(bar.locator("span")).to_have_text("Clean the press")
+        expect(bar.locator("span")).to_be_visible()
+        expect(page.locator(".read > .back")).not_to_be_in_viewport()
         page.evaluate("scrollTo(0, 0)")
         expect(bar).to_be_hidden()
 
@@ -334,7 +335,7 @@ class TestPhone:
         _wait_for(page, f"Math.abs({_SIDEWAYS} - {left}) < 3", True)
         closed.locator(".cards").evaluate("(x) => { x.scrollTop = 300; }")
         closed.locator(".it").nth(5).click()
-        page.locator(".back").click()
+        page.locator(".read > .back").click()
         expect(closed).to_be_visible()
         _wait_for(page, f"Math.abs({_SIDEWAYS} - {left}) < 3", True)
         down = "document.querySelector('[data-col=closed] .cards').scrollTop"
