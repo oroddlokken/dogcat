@@ -1,7 +1,8 @@
 {# In place of the list of a repo whose file cannot be read. #}
 {% extends "list.html" %}
+{% import "parts.html" as parts with context %}
 {% block list %}
-{% if repo and not single %}<header><div class="hd"><h1>{{ repo.name }}</h1><nav class="sw" aria-label="View"><a href="{{ url_for('repo', name=repo.name) }}" aria-current="page">List</a><a href="{{ url_for('board', repo=repo.name) }}">Board</a></nav></div></header>
+{% if repo and not single %}<header>{{ parts.views(repo, "repo") }}</header>
 {% else %}<h1 class="vh">{{ heading }}</h1>{% endif %}
 {% include "damage.html" %}
 {% endblock %}

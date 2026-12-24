@@ -51,6 +51,12 @@ Linux.
 escapes its values. The Content-Security-Policy blocks inline
 scripts and `style` attributes, so use a file in `static/` and a class.
 
+### The graph
+
+`graph.py` puts the cards in lines and columns and calculates the arrows, which are one SVG behind the
+cards. The browser draws lines and columns of a fixed size, so the sizes in `graph.py` and under
+"Graph" in `ui.css` have to be the same. `test_arrows_end_at_the_cards` fails when they are not.
+
 ### Reading the stores again
 
 `/version` calls only stat, on the file of each store, and changes when one of them does. A request
@@ -153,8 +159,13 @@ email = "me@work.example"
 - Issue IDs in text are links that show the ID. Long comments are folded, except the newest one, and "Show all" opens all of them. Comments are oldest first, with a switch, as in Jira.
 - Board: one column per state, in this order: deferred (with snoozed and draft), blocked, ready, in progress, in review, closed. An issue with an unknown status, written by a newer dcat, is in the first column. Deferred is folded to a strip, and so is every column without issues; a column widens when an issue arrives. When no other column except closed has issues, deferred is open each time the board opens, and folding it there is not remembered. The phone has the same strips, and shows the edge of the next column. It starts on in progress when something is there, otherwise on ready; Back and Reload return to the column you left. Clicking a heading folds or opens a column, and that is remembered. Cards are read-only and cannot be dragged.
 - Board: a menu beside the filter field sorts the cards by Priority (the most recently updated first in each), Updated (newest first) or Created (oldest first). Priority is the default. Choosing the order in use again reverses it, and an arrow shows the direction: down for highest or newest first. One choice applies to every column, except that closed is always newest first. By Created, a card has the time since it was created. For a single repo on a phone the button has only the arrow.
-- Board tab: all repos, with the ID badge on the card. A repo's page has a List / Board switch, and its board names the epic on the card. The repo column stays on the board when another repo is chosen. Its first row is "All open", which stays at the top and is chosen on the pages for all repos; on a repo's pages the repo is chosen there, and no tab at the top is.
+- Board tab: all repos, with the ID badge on the card. A repo's page has a List / Board / Graph switch, and its board names the epic on the card. The repo column stays on the board when another repo is chosen. Its first row is "All open", which stays at the top and is chosen on the pages for all repos; on a repo's pages the repo is chosen there, and no tab at the top is.
 - Board: an issue opens beside the columns, and the address keeps it. Esc, Close or a click between the cards closes it. Another click on its card does so only with "Second click hides the issue" under Display, which is off by default. The columns keep their places meanwhile, and scroll sideways. A card that an agent moves goes to its new column and is yellow for a few seconds.
+- Graph: one repo at a time, never several together. It shows both what to start next and how the project fits together. A blocker is to the left of the issues it blocks. An epic is a box around its subtasks, with "3 of 8 closed" and a bar, so an arrow only ever means "blocks". Issues that are ready have a green edge and tint.
+- Graph: a dependency on a deferred issue is a dashed arrow, since dcat does not count it as blocking. "blocks 5" counts the open issues that wait for this one, directly or not. Closed issues are not drawn.
+- Graph: issues without a dependency, parent or subtask are always shown below, under "Not connected (13)". A filter dims the connected issues that do not match, so the others keep their places, and hides the ones below.
+- Graph: selecting an issue marks what is before and after it, and dims the other connected ones. The issue opens beside the graph, as on the board.
+- Graph: a dependency of or on an epic is written as "blocked by <ID>" and has no arrow, which would cross the cards in the box. The same goes for one of the arrows in a cycle. An epic in an epic is a card in the outer box.
 - An issue whose status is blocked, but with every dependency closed, has "No open blockers" in the "Blocked by" box.
 - The close reason is in a box like "Blocked by", above the description.
 - Opening an issue keeps the list and its address, so Reload and Back return to it. The filter's text is in the address too.
@@ -167,7 +178,7 @@ email = "me@work.example"
 - Empty pages state only the fact. A search that matches only closed issues also has "Show 5 closed".
 - Long lists load more rows while scrolling. Title matches in search have a "Show 50 more" button instead, so the matches in the text can be reached. If loading fails, the button stays.
 - A repo's closed issues are one folded group, "Closed (n)", newest first.
-- Single repo: tabs Board, Issues, Latest, Closed, the repo's name at the top left, and filters with counts in the left column. On a phone and below 1081 pixels they are in a Filters menu beside the filter field; its button names the filter in use.
+- Single repo: tabs Board, Issues, Graph, Latest, Closed, the repo's name at the top left, and filters with counts in the left column. On a phone and below 1081 pixels they are in a Filters menu beside the filter field; its button names the filter in use.
 - Several repos: a switch at the top of the left column, "Repos" and "Filters", changes only what the column shows, and the browser remembers it. Filters has the type, priority and label filters of a single repo, and the name of the one in use is on the switch. It is disabled on pages without these filters, such as Latest and Closed, and the column has the repos there. Below 1081 pixels the filters are the same menu as for a single repo.
 - The last filter under Label is "No label", for one repo and for several. It is there only when an open issue has no label.
 - Several repos: the counts of the filters are of the page: all repos on the board, the ready issues on Ready, one repo on its List and Board. The same work in two repos counts once, for the type, priority and labels of both. "All open" above the repos counts it once too. Board and Ready keep the filter between them, and so do a repo's List and Board. Choosing another repo removes it, since labels differ between repos.
@@ -196,6 +207,7 @@ email = "me@work.example"
 
 ### Phone
 
+- Not decided: what the graph is on a phone. For now it is a list, with subtasks indented below their epic and "blocked by <ID>" in place of the arrows.
 - Tabs at the bottom, search as a tab. The board is the first one, and all six stay: Board, Ready, Latest, Closed, Repos, Search. Back is a link above the title, and it scrolls away with the text. Back returns to the list you came from. The issue's title stays at the top.
 
 ### Words
@@ -242,6 +254,8 @@ These are not from the design of the pages.
 - Board: sorting under Display, or a menu in each column's heading; the browser's own menu for it; the oldest first in each priority.
 - Board: the tab second, last or before Closed; on a phone, empty columns at full width or hidden.
 - Latest, or the issue list of a single repo, as the start page.
+- Graph: a row "Start next" above it, or columns by the number of steps to wait with the epics in a row above; only around one issue, or a free-form map with related issues.
+- Graph: unconnected issues folded or left out; closed issues dimmed, or no count of them; the same arrow, or none, for a deferred blocker; hiding what a filter leaves out, or the groups without a match.
 - Tab icon: half cat and half dog, the letter d with an ear, a paw print.
 - Startup: the number of repos or a list of them; the next free port, or pointing to a server that already runs.
 - dogcatweb.toml: one list of folders, or separate lists of repos and parents; reading it only from the current folder, or only with --config.

@@ -38,7 +38,7 @@ def test_without_words(sources: list[tuple[str, Path]], tmp_path: Path) -> None:
 
 def test_pages_of_a_single_repo(sources: list[tuple[str, Path]]) -> None:
     found = _go(Stores(sources[:1], single=True), "")
-    names = ["Board", "Issues", "Latest", "Closed", "orchard"]
+    names = ["Board", "Issues", "Graph", "Latest", "Closed", "orchard"]
     assert [x["text"] for x in found] == names
 
 

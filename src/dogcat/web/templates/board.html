@@ -2,7 +2,7 @@
 {% import "parts.html" as parts with context %}
 {% import "filters.html" as filters with context %}
 {% block list %}
-<header>{% if repo and not single %}<div class="hd"><h1>{{ repo.name }}</h1><nav class="sw" aria-label="View"><a data-keep href="{{ url_for('repo', name=repo.name, **filter.address) }}">List</a><a data-keep href="{{ url_for('board', repo=repo.name, **filter.address) }}" aria-current="page">Board</a></nav></div>{% else %}<h1 class="vh">Board</h1>{% endif %}
+<header>{% if repo and not single %}{{ parts.views(repo, "board", filter) }}{% else %}<h1 class="vh">Board</h1>{% endif %}
 {% if filter.key or columns | sum(attribute="count") %}{{ filters.field() }}{% endif %}</header>
 <p class="none nohit" hidden>No match.</p>
 {% include "damage.html" %}

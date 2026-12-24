@@ -143,7 +143,7 @@ You can run `diff <(dcat prime) <(dcat prime --opinionated)` to see the differen
 
 ### Web page
 
-`dcat web` shows your issues in the browser: a board, lists, search and the open issue beside them. Changes appear while the page is open, and Cmd+K or Ctrl+K finds a page, a repo or an issue. It is read-only. Run it in a repo and open the address that it prints:
+`dcat web` shows your issues in the browser: a board, lists, a graph of the dependencies in a repo, search and the open issue beside them. Changes appear while the page is open, and Cmd+K or Ctrl+K finds a page, a repo or an issue. It is read-only. Run it in a repo and open the address that it prints:
 
 ```bash
 dcat web

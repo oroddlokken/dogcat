@@ -226,6 +226,55 @@ html.mac .off-mac, html:not(.mac) .on-mac { display: none; }
 .unread { display: none; }
 .board > .read:not(:empty) ~ .unread { display: block; grid-column: 3; justify-self: end; align-self: start; z-index: 1; margin: 12px 18px; font: inherit; font-weight: 600; color: var(--ink); background: var(--paper); border: 1px solid var(--mut); border-radius: 6px; padding: 5px 12px; cursor: pointer; }
 
+/* Graph. The sizes are the same as in graph.py, which calculates the arrows. */
+.graph.cards { overflow: auto; padding: 4px 18px 40px; }
+.graph:focus { outline: none; }
+.graph .places { display: grid; grid-template-columns: repeat(auto-fill, minmax(226px, 1fr)); gap: 12px; }
+.graph .it, html.one .graph .it:not([hidden]) { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-content: space-between; margin: 0; padding: 9px 11px; }
+.graph .it b { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; white-space: normal; }
+.graph .it small { grid-column: 1 / -1; max-width: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.graph .iid { grid-row: 3; }
+.graph .more-facts { grid-area: 3 / 1; display: flex; gap: 9px; min-width: 0; font-size: 13px; color: var(--mut); }
+.graph .ln { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.graph progress { grid-column: 1 / -1; width: 100%; height: 4px; margin-top: 6px; appearance: none; border: 0; border-radius: 2px; overflow: hidden; background: var(--hair); }
+.graph progress::-webkit-progress-bar { background: var(--hair); }
+.graph progress::-webkit-progress-value { background: var(--acc); }
+.graph progress::-moz-progress-bar { background: var(--acc); }
+.graph :is(.place, .places) .it.s-ready:not([aria-current]) { padding-left: 15px; border-color: var(--acc); box-shadow: inset 4px 0 0 var(--acc); background: color-mix(in srgb, var(--acc) 11%, var(--paper)); }
+.graph .it[aria-current] .more-facts { color: var(--on-g); }
+.graph .arrow { fill: none; stroke: var(--mut); stroke-width: 1.5; }
+.graph .arrow.later { stroke-dasharray: 4 4; }
+.graph .arrow.on { stroke: var(--acc); stroke-width: 2.5; }
+.graph marker path { fill: var(--mut); }
+.graph.chain .arrow:not(.on) { opacity: 0.2; }
+.graph.chain .place .it:not(.on) { opacity: 0.4; }
+.graph .loose { margin-top: 26px; }
+.mid .graph h2 { position: static; padding: 0; margin: 0 0 8px; border: 0; background: none; }
+/* A filter leaves the connected cards in their places */
+.mid .graph .drawing .it[hidden] { display: grid !important; }
+.graph .drawing .it:is(.dim, [hidden]):not([aria-current]) { opacity: 0.3; }
+@media (width > 760px) {
+  .drawing { position: relative; display: flex; flex-direction: column; gap: 20px; width: max-content; }
+  .drawing > svg { position: absolute; left: 0; top: 0; pointer-events: none; }
+  .box { display: flex; flex-direction: column; padding: 0 16px 4px; border-radius: 9px; }
+  .box.framed { box-shadow: inset 0 0 0 1px var(--hair); }
+  .line { display: flex; gap: 44px; height: 100px; margin-bottom: 12px; }
+  .line.apart { margin-top: 14px; }
+  .place { flex: 0 0 226px; }
+  .place .it { height: 100%; }
+  .head { height: 48px; margin: 0 -15px 4px; padding-top: 1px; }
+  .graph .head .it, html.one .graph .head .it:not([hidden]) { grid-template-columns: minmax(0, auto) auto minmax(0, auto) minmax(0, 160px) minmax(max-content, 1fr); column-gap: 16px; align-items: center; align-content: center; height: 47px; padding: 0 15px; border: 0; border-radius: 8px; background: none; }
+  .graph .head .it:hover { background: var(--paper); }
+  .graph .head .it[aria-current] { background: var(--selbg); }
+  .graph .head .it > * { grid-row: 1; margin: 0; }
+  .graph .head .it b { grid-column: 1; font-size: 14.5px; -webkit-line-clamp: 1; }
+  .graph .head .it small { grid-column: 2; }
+  .graph .head .more-facts { grid-column: 3; }
+  .graph .head progress { grid-column: 4; }
+  .graph .head .iid { grid-column: 5; }
+  .graph .ln.drawn { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); }
+}
+
 /* The selected issue. On a phone the issue is a page of its own, so nothing is selected there. */
 @media (width > 760px) {
   .it[aria-current], .cards .it[aria-current] { background: var(--selbg); border-color: var(--selbg); color: #fff; }
@@ -451,6 +500,14 @@ dialog::backdrop { background: rgb(0 0 0 / 35%); }
   .col { flex: 0 0 82vw; scroll-snap-align: start; }
   .cards .it { padding: 9px 11px 10px; }
   .said, .lost { bottom: 76px; }
+  .graph.cards { padding-inline: 12px; }
+  .drawing > svg, .place.free { display: none; }
+  .box + .box { margin-top: 18px; }
+  .drawing .it, .graph .places { margin-bottom: 8px; }
+  .framed .place { margin-left: 16px; }
+  .graph .places { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+  .graph .more-facts { display: block; }
+  .graph .ln { white-space: normal; }
 }
 @media (width > 760px) { .repos-view { display: none; } }
 @media (pointer: coarse) {

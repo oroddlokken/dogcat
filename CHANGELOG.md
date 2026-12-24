@@ -7,6 +7,7 @@
 - **`dcat wrapped` shows a recap of your last 12 months of issues.** It covers every repo up to three levels below the current folder, or the current repo, archived issues included. `--everyone` and `--by` choose whose issues count, `--year`, `--from` and `--to` choose the days, and `--hide-repos` leaves out repo names for screenshots. List your other git emails and usernames in the new global config key `my_identities` (closes dogcat-21j2).
 - **`dcat doctor --post-merge` lists the issues that the merge took out or kept.** It names issues that are gone because one branch archived, pruned or moved them, issues that stayed because the other branch had changed them, and dependencies or links that were lost with a removed issue. With `--json` they are in `merge_removals` (closes dogcat-4uf7).
 - **`dcat web` has the type, priority and label filters when it shows several repos.** The left column has a switch for repos or filters, also on the page of one repo. In narrow windows they are in a menu beside the filter field. "No label" finds the open issues without a label, also for a single repo (closes dogcat-4rn2).
+- **`dcat web` has a graph of one repo.** Arrows go from a blocker to the issues it blocks, an epic is a box around its subtasks with the number of closed ones, and issues that are ready are highlighted. Selecting an issue marks what is before and after it. It is beside List and Board on a repo's page, and a tab for a single repo (closes dogcat-2ho8).
 
 ### Changed
 

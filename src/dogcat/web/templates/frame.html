@@ -2,11 +2,13 @@
 {% import "damage_parts.html" as marks -%}
 {% macro flag() %}{% if damaged %}{{ marks.mark(damaged | length ~ " damaged") }}{% endif %}{% endmacro -%}
 {% macro current(on) %}{% if on %} aria-current="page"{% endif %}{% endmacro -%}
-{% macro repo_link(r) %}<a href="{{ url_for('board', repo=r.name) if columns else url_for('repo', name=r.name) }}"{{ current(repo and r.name == repo.name) }}><span>{{ r.name }}</span><span>{{ marks.repo_mark(r) }}{{ r.open | length or "" }}</span></a>{% endmacro -%}
+{% macro repo_link(r) %}<a href="{{ url_for('graph', repo=r.name) if graph else url_for('board', repo=r.name) if columns else url_for('repo', name=r.name) }}"{{ current(repo and r.name == repo.name) }}><span>{{ r.name }}</span><span>{{ marks.repo_mark(r) }}{{ r.open | length or "" }}</span></a>{% endmacro -%}
 {% set keys %}<div class="keys"><span><kbd>j</kbd> next issue</span><span><kbd>k</kbd> previous issue</span><span><kbd>space</kbd> scroll the issue</span><span><kbd>d</kbd> one-line titles</span><span><kbd>/</kbd> search</span><button class="keygo" type="button"><kbd><span class="on-mac">⌘ K</span><span class="off-mac">Ctrl K</span></kbd> go to</button></div>{% endset -%}
 {% import "filters.html" as filters with context -%}
 {# Latest and Closed have the text of the filter, but not its type, priority or label. -#}
-{% set chosen_on = ("start", "issues", "ready") -%}
+{% set chosen_on = ("start", "issues", "graph", "ready") -%}
+{# The board and the graph have the whole width, and an issue opens beside them. -#}
+{% set wide = columns or graph -%}
 <!doctype html>
 <html lang="en" data-version="{{ version }}"{% if theme %} data-theme="{{ theme }}"{% endif %}>
 <head>
@@ -24,13 +26,14 @@
 <script type="module" src="{{ url_for('static', filename='live.js') }}"></script>
 <script src="{{ url_for('static', filename='early.js') }}"></script>
 {% if filter %}<script type="module" src="{{ url_for('static', filename='filter.js') }}"></script>{% endif %}
-{% if columns %}<script type="module" src="{{ url_for('static', filename='board.js') }}"></script>{% endif %}
+{% if wide %}<script type="module" src="{{ url_for('static', filename='board.js') }}"></script>{% endif %}
+{% if graph %}<script type="module" src="{{ url_for('static', filename='graph.js') }}"></script>{% endif %}
 <script type="module" src="{{ url_for('static', filename='phone.js') }}"></script>
 {% if reload %}<script type="module" src="{{ url_for('static', filename='dev.js') }}"></script>{% endif %}
 </head>
 <body{% if single %} class="solo"{% endif %}>
 <header class="top">
-<a class="skip" href="{{ '#cards' if columns else '#read' }}">Go to the {{ "cards" if columns else "issue" }}</a>
+<a class="skip" href="{{ '#cards' if wide else '#read' }}">Go to the {{ "cards" if wide else "issue" }}</a>
 {% if not single %}<button type="button" class="drawer" aria-expanded="false">Repos{{ flag() }}</button>{% endif %}
 <a class="logo" href="{{ url_for('start') }}">{{ single.name if single else "dogcat" }}</a>
 <nav aria-label="Pages">
@@ -43,7 +46,7 @@
 {% include "display.html" %}
 </header>
 <aside class="dmgs" aria-label="Damaged files"{% if not damaged %} hidden{% endif %}>{{ marks.triangle() }}<div>{% for r in damaged %}<span>{% if not single %}<a href="{{ url_for('repo', name=r.name) }}">{{ r.name }}</a>: {% endif %}{{ r | damage_summary }}</span>{% endfor %}</div></aside>
-<main class="panes {{ 'board' if columns else 'one' if alone else 'list' }}">
+<main class="panes {{ 'board' if wide else 'one' if alone else 'list' }}">
 {% if single %}
 <nav class="rail" aria-label="Filters">{{ filters.links() }}{{ keys }}</nav>
 {% else %}
@@ -59,7 +62,7 @@
 </nav>
 {% endif %}
 <section class="mid" aria-label="Issues">{% block list %}{% endblock %}</section>
-{% if not columns %}<div class="grip" role="separator" aria-orientation="vertical" aria-label="Width of the list" aria-valuemin="260" aria-valuenow="430" tabindex="0"></div>{% endif %}
+{% if not wide %}<div class="grip" role="separator" aria-orientation="vertical" aria-label="Width of the list" aria-valuemin="260" aria-valuenow="430" tabindex="0"></div>{% endif %}
 <section class="read" aria-label="Issue" id="read" tabindex="-1"{% if view %} data-url="{{ url_for('issue', name=view.repo.name, id=view.issue.full_id) }}"{% endif %}>{% block issue %}{% endblock %}</section>
 {% block close %}{% endblock %}
 </main>

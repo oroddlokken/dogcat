@@ -1,0 +1,47 @@
+{# The graph of one repo. On a phone it is a list, without the arrows. #}
+{% extends "frame.html" %}
+{% import "parts.html" as parts with context %}
+{% import "filters.html" as filters with context %}
+{% macro card(x) %}
+{% set issue = x.row.issue %}
+<a class="it s-{{ x.row.state }}{% if x.dimmed %} dim{% endif %}" href="{{ url_for('issue', name=x.row.repo.name, id=x.id) }}" title="{{ issue.title }}" data-id="{{ x.id }}" data-f="{{ x.row.filter_text }}"{% if chosen and issue is sameas chosen.issue %} aria-current="true"{% endif %}><span class="iid">{{ x.id }}</span><b>{{ issue.title }}</b><small>
+{%- if x.row.state != "ready" %}<span class="w s-{{ x.row.state }}">{{ x.row.state | words }}</span>, {% endif -%}
+<span{% if issue.priority <= 1 %} class="p01"{% endif %}>P{{ issue.priority }}</span>
+{%- if issue.issue_type.value != "task" %}, {{ issue.issue_type.value }}{% endif -%}
+{%- if x.subtasks %}, {{ x.closed }} of {{ x.subtasks }} closed{% endif -%}
+{%- if x.blocks %}, blocks {{ x.blocks }}{% endif -%}
+</small>{% if x.row.epic or x.row.blocked_by %}<span class="more-facts">
+{%- if x.row.epic %}<span class="ln">in {{ x.row.epic }}</span>{% endif -%}
+{%- if x.row.blocked_by %}<span class="ln{% if x.arrows %} drawn{% endif %}">blocked by {{ x.row.blocked_by }}</span>{% endif -%}
+</span>{% endif %}{% if x.subtasks %}<progress max="{{ x.subtasks }}" value="{{ x.closed }}" aria-hidden="true"></progress>{% endif %}</a>
+{% endmacro %}
+{% block list %}
+<header>{% if single %}<h1 class="vh">Graph</h1>{% else %}{{ parts.views(repo, "graph", filter) }}{% endif %}
+{% if repo.open %}{{ filters.field() }}{% endif %}</header>
+<p class="none nohit" hidden>No match.</p>
+{% include "damage.html" %}
+{% if not repo.unreadable %}
+<div class="graph cards" id="cards" tabindex="-1" data-title="{{ heading }}">
+{% if graph.boxes %}
+<div class="drawing">
+<svg width="{{ graph.width }}" height="{{ graph.height }}" aria-hidden="true"><defs><marker id="tip" viewBox="0 0 8 8" refX="1" refY="4" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto"><path d="M0 0L8 4L0 8z"/></marker></defs>
+{% for x in graph.arrows %}<path class="arrow{% if not x.active %} later{% endif %}" data-from="{{ x.blocker }}" data-to="{{ x.blocked }}" d="{{ x.path }}" marker-end="url(#tip)"/>
+{% endfor %}</svg>
+{% for box in graph.boxes %}
+<div class="box{% if box.head %} framed{% endif %}">
+{% if box.head %}<div class="head">{{ card(box.head) }}</div>{% endif %}
+{% for line in box.lines %}<div class="line{% if line.apart %} apart{% endif %}">{% for x in line.cards %}<div class="place{% if not x %} free{% endif %}">{% if x %}{{ card(x) }}{% endif %}</div>{% endfor %}</div>
+{% endfor %}
+</div>
+{% endfor %}
+</div>
+{% endif %}
+{% if graph.loose %}
+<section class="grp loose" data-count="{{ graph.loose | length }}"><h2>Not connected ({{ graph.loose | length }})</h2><div class="places">{% for x in graph.loose %}{{ card(x) }}{% endfor %}</div></section>
+{% endif %}
+{% if not graph.boxes and not graph.loose %}<p class="none">{{ empty }}</p>{% endif %}
+</div>
+{% endif %}
+{% endblock %}
+{% block issue %}{% if view %}{% include "issue.html" %}{% endif %}{% endblock %}
+{% block close %}<button type="button" class="unread">Close</button>{% endblock %}

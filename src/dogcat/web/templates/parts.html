@@ -1,4 +1,14 @@
 {# Parts that several pages use. #}
+{# The name of a repo, and the links to its list, board and graph. #}
+{% macro views(repo, current, filter=none) %}
+{% set kept = filter.address if filter else {} %}
+<div class="hd"><h1>{{ repo.name }}</h1><nav class="sw" aria-label="View">
+{%- for name, text, url in (("repo", "List", url_for("repo", name=repo.name, **kept)), ("board", "Board", url_for("board", repo=repo.name, **kept)), ("graph", "Graph", url_for("graph", repo=repo.name, **kept))) -%}
+<a{% if filter %} data-keep{% endif %} href="{{ url }}"{% if name == current %} aria-current="page"{% endif %}>{{ text }}</a>
+{%- endfor -%}
+</nav></div>
+{% endmacro %}
+
 {% macro badge(r, issue) %}<span class="rn {{ hues[r.name] }}" title="{{ r.name }}"><span>{{ issue.namespace }}</span><span>-{{ issue.id }}</span></span>{% endmacro %}
 {# An issue that is filed in two repos has the ID in both. #}
 {% macro badges(x) %}{% if x.badges | length > 1 %}<span class="rns">{% for y in x.badges %}{{ badge(y.repo, y.issue) }}{% endfor %}</span>{% else %}{{ badge(x.repo, x.issue) }}{% endif %}{% endmacro %}

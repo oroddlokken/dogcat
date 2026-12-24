@@ -91,6 +91,7 @@ class TestTabs:
         assert _tabs(html) == [
             ("Board", False),
             ("Issues", True),
+            ("Graph", False),
             ("Latest", False),
             ("Closed", False),
         ]

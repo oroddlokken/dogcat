@@ -1,4 +1,5 @@
-// The board: folding and sorting columns, and opening and closing an issue beside them.
+// The board: folding and sorting columns. The board and the graph: opening and closing an issue
+// beside the cards.
 
 import {
   cancelOpen,
@@ -11,7 +12,7 @@ import {
 } from "./list.js";
 import { morphList, undisturbed } from "./morph.js";
 
-const columns = document.querySelector(".cols");
+const columns = document.querySelector("#cards"); // or the graph
 const wide = () => innerWidth > 760;
 
 // ---------- Columns ----------
@@ -66,7 +67,8 @@ document.addEventListener("click", ({ target }) => {
 /** Reload and Back return to the same place; a phone starts on what is in progress. */
 function placeColumns() {
   if (!columns) return;
-  const key = `dcat_board ${new URLSearchParams(location.search).get("repo") ?? ""}`;
+  const page = columns.matches(".graph") ? "graph" : "board";
+  const key = `dcat_${page} ${new URLSearchParams(location.search).get("repo") ?? ""}`;
   const [entry] = performance.getEntriesByType("navigation");
   const opened = entry instanceof PerformanceNavigationTiming && entry.type === "navigate";
   try {

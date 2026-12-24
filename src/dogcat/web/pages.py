@@ -14,6 +14,7 @@ from markupsafe import Markup
 from dogcat.web.board import SORT_ORDERS, build_columns, read_sort
 from dogcat.web.damage import damage_summary, describe_damage
 from dogcat.web.filters import Filter, filter_links, read_filter
+from dogcat.web.graph import build_graph
 from dogcat.web.issue_view import IssueView, build_issue
 from dogcat.web.latest import (
     CLOSED_PAGE_BATCH,
@@ -58,6 +59,7 @@ _TABS_MANY = (
 _TABS_SINGLE = (
     ("start", "Board"),
     ("issues", "Issues"),
+    ("graph", "Graph"),
     ("latest", "Latest"),
     ("closed", "Closed"),
 )
@@ -101,15 +103,15 @@ def add_pages(app: Flask, stores: Stores, version: Callable[[], str]) -> None:
         return found
 
     def filter_url(
-        tab: str, repo: Repo | None, *, board: bool
+        tab: str, repo: Repo | None, *, view: str
     ) -> Callable[[Mapping[str, str]], str]:
         """Return a function that gives the address of this page with a filter."""
         place: dict[str, Any] = {}
         if stores.single:
-            endpoint = "start" if board else "issues"
+            endpoint = {"board": "start", "graph": "graph"}.get(view, "issues")
         elif repo:
-            endpoint = "board" if board else "repo"
-            place = {"repo" if board else "name": repo.name}
+            endpoint = view or "repo"
+            place = {"repo" if view else "name": repo.name}
         else:
             endpoint = "ready" if tab == "ready" else "start"
 
@@ -127,6 +129,7 @@ def add_pages(app: Flask, stores: Stores, version: Callable[[], str]) -> None:
         repos = sorted(stores.repos(), key=_last_change, reverse=True)
         single = repos[0] if stores.single else None
         theme = request.cookies.get(THEME_COOKIE, "")
+        view = "board" if "columns" in values else "graph" if "graph" in values else ""
         defaults: dict[str, Any] = {
             "title": title,
             "tab": tab,
@@ -148,7 +151,7 @@ def add_pages(app: Flask, stores: Stores, version: Callable[[], str]) -> None:
             "pairs": "two" if _two_rows() else "one",
             "filter": None,
             "filter_sections": [],
-            "filter_url": filter_url(tab, repo, board="columns" in values),
+            "filter_url": filter_url(tab, repo, view=view),
             "side": request.cookies.get(SIDE_COOKIE, ""),
         }
         # Latest and Closed have only the text, so no link is marked there.
@@ -259,6 +262,24 @@ def add_pages(app: Flask, stores: Stores, version: Callable[[], str]) -> None:
             newest_first=_newest_first(),
         )
 
+    def graph_page(title: str, repo: Repo) -> str:
+        shown = _opened(stores)
+        asked = asked_filter()
+        found = "No open issues with this filter." if asked.key else "No open issues."
+        return page(
+            "graph.html",
+            shown.issue.title if shown else title,
+            "graph",
+            repo=repo,
+            heading=title,
+            graph=build_graph(repo, asked),
+            empty=found if repo.issues else "No issues.",
+            filter=asked,
+            chosen=shown,
+            view=view_of(shown),
+            newest_first=_newest_first(),
+        )
+
     @app.get("/repos.css")
     def colours() -> Response:
         return Response(rules, mimetype="text/css")
@@ -278,6 +299,16 @@ def add_pages(app: Flask, stores: Stores, version: Callable[[], str]) -> None:
             return missing(_no_repo(name))
         tab = "start" if stores.single else "board"
         return board_page(f"{name} board", tab, found)
+
+    @app.get("/graph")
+    def graph() -> str | tuple[str, int]:
+        if stores.single:
+            return graph_page("Graph", stores.repos()[0])
+        name = request.args.get("repo", "")
+        found = stores.get(name)
+        if not found:
+            return missing(_no_repo(name))
+        return graph_page(f"{name} graph", found)
 
     @app.get("/r/<path:name>")
     def repo(name: str) -> str | tuple[str, int]:

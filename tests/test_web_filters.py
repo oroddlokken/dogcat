@@ -183,7 +183,8 @@ class TestSingleRepo:
         assert f'href="/?{query}&amp;flt=e"' in tabs
         assert 'href="/latest?flt=e"' in tabs
         assert 'href="/closed?flt=e"' in tabs
-        assert tabs.count("data-keep") == 4
+        assert f'href="/graph?{query}&amp;flt=e"' in tabs
+        assert tabs.count("data-keep") == 5
 
     def test_no_issue_is_left(self, single: FlaskClient) -> None:
         """The field and the menu stay, so the filter can be changed."""

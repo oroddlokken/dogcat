@@ -146,7 +146,7 @@ class TestPhone:
     def test_tabs_of_a_single_repo(self, page: Page, single_repo: str) -> None:
         """Its own tabs, and Search."""
         page.goto(single_repo)
-        names = ["Board", "Issues", "Latest", "Closed", "Search"]
+        names = ["Board", "Issues", "Graph", "Latest", "Closed", "Search"]
         assert page.locator(".top nav a").all_inner_texts() == names
         expect(page.locator(".fm summary")).to_be_visible()
 
