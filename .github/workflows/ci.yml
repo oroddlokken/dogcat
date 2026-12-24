@@ -3,6 +3,8 @@ name: CI
 on:
   push:
     branches: [main]
+    # validate-issues.yml checks pushes that only change issues.
+    paths-ignore: ['.dogcats/**']
   pull_request:
     branches: [main]
 
