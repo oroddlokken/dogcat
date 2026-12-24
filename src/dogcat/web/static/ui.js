@@ -35,7 +35,7 @@ document.addEventListener("click", ({ target }) => {
 function drawer(show) {
   root.classList.toggle("railed", show);
   $(".drawer")?.setAttribute("aria-expanded", String(show));
-  if (show) setTimeout(() => ($('.rail a[aria-current="page"]') ?? $(".rail a"))?.focus(), 60);
+  if (show) ($('.rail a[aria-current="page"]') ?? $(".rail a"))?.focus();
 }
 
 document.addEventListener("click", ({ target }) => {

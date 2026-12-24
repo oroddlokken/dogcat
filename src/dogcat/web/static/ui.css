@@ -450,7 +450,8 @@ dialog::backdrop { background: rgb(0 0 0 / 35%); }
   .it { scroll-margin-top: 62px; }
   .read { padding-inline: 28px; }
   .rail { position: fixed; z-index: 6; left: 0; top: 54px; bottom: 0; width: 240px; translate: -100% 0; visibility: hidden; transition: translate 0.18s ease-out, visibility 0.18s; box-shadow: 0 12px 40px rgb(0 0 0 / 35%); }
-  .railed .rail { translate: 0 0; visibility: visible; }
+  /* Visible at once, since a hidden link cannot have the focus. */
+  .railed .rail { translate: 0 0; visibility: visible; transition-duration: 0.18s, 0s; }
   .mid .fm { display: block; }
   .fm > form { max-height: 62vh; overflow-y: auto; }
 }

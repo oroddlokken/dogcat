@@ -16,6 +16,7 @@
 
 ### Fixed
 
+- **Opening the repo column in a narrow `dcat web` window always moves the focus into it.** Sometimes the focus stayed on the page behind (closes dogcat-1eun).
 - **`dcat web` starts on Python 3.11.** It exited with `ValueError: mutable default` there since 0.16.0. CI now tests 3.11 instead of 3.10, so it finds errors like this one.
 - **An open menu in `dcat web` covers the Close button of the issue.** The button was drawn on top of the Display menu (closes dogcat-41sh).
 - **Merging an older branch no longer restores archived issues.** The same goes for pruned issues and the old IDs of moved ones. `dcat archive`, `dcat prune` and namespace changes now write a small removal event that stays in `issues.jsonl`, and the merge driver takes an issue out only if there is one. **Upgrade everyone who shares the store together:** a merge or `dcat prune` by an older dcat can still bring removed issues back. Issues archived before the upgrade have no such event, so an old branch can still restore them (closes dogcat-2z7e).

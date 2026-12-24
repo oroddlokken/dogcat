@@ -8,7 +8,7 @@ from __future__ import annotations
 import os
 import re
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Literal
 
 import pytest
 from playwright.sync_api import expect
@@ -110,6 +110,23 @@ def test_repo_column_slides_in_on_a_narrow_window(
     page.keyboard.press("Escape")
     expect(rail).to_be_hidden()
     expect(button).to_be_focused()
+
+
+@pytest.mark.parametrize("motion", ["no-preference", "reduce"])
+def test_repo_column_has_the_focus_as_soon_as_it_opens(
+    page: Page, several_repos: str, motion: Literal["no-preference", "reduce"]
+) -> None:
+    """A hidden link cannot have the focus, so the column is visible at once."""
+    page.emulate_media(reduced_motion=motion)
+    page.set_viewport_size({"width": 900, "height": 900})
+    page.goto(f"{several_repos}/r/orchard")
+    expect(page.locator(".rail")).to_be_hidden()
+    assert page.evaluate(
+        """() => {
+            document.querySelector(".drawer").click();
+            return document.activeElement.matches(".rail a[aria-current=page]");
+        }"""
+    )
 
 
 @pytest.mark.parametrize(
