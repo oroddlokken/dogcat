@@ -7,6 +7,8 @@ from typing import TYPE_CHECKING
 
 from flask import request, url_for
 
+from dogcat.web.hidden import without_hidden
+
 if TYPE_CHECKING:
     from collections.abc import Iterable, Sequence
 
@@ -24,7 +26,8 @@ def add_goto(app: Flask, stores: Stores, tabs: Sequence[tuple[str, str]]) -> Non
 
     @app.get("/go")
     def go() -> list[dict[str, str]]:
-        return find(stores.repos(), tabs, request.args.get("q", ""))
+        repos = without_hidden(stores, stores.repos())
+        return find(repos, tabs, request.args.get("q", ""))
 
 
 def find(

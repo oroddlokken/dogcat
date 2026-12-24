@@ -31,10 +31,27 @@ document.addEventListener("click", ({ target }) => {
     x.setAttribute("aria-pressed", String(x === button));
 });
 
+/**
+ * Shows the checkboxes of Choose repos in place of the repos.
+ * @param {boolean} show
+ */
+function choosing(show) {
+  root.classList.toggle("choosing", show);
+  const next = [...document.querySelectorAll(show ? ".choose input" : ".pick")];
+  const target = next.find((x) => x.checkVisibility());
+  if (target instanceof HTMLElement) target.focus();
+}
+
+document.addEventListener("click", ({ target }) => {
+  const button = target instanceof Element ? target.closest(".pick, .done") : null;
+  if (button) choosing(button.matches(".pick"));
+});
+
 // On narrow windows the repo column slides in over the list.
 /** @param {boolean} show */
 function drawer(show) {
   root.classList.toggle("railed", show);
+  if (!show) root.classList.remove("choosing");
   $(".drawer")?.setAttribute("aria-expanded", String(show));
   if (show) ($('.rail a[aria-current="page"]') ?? $(".rail a"))?.focus();
 }
@@ -61,6 +78,8 @@ document.addEventListener("keydown", (event) => {
     event.preventDefault(); // the browser would clear a search field
     field.blur();
     $(".mid .it[aria-current]")?.focus({ preventScroll: true });
+  } else if (root.classList.contains("choosing")) {
+    choosing(false);
   } else if (root.classList.contains("railed")) {
     drawer(false);
     $(".drawer")?.focus();

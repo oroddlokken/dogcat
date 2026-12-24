@@ -121,9 +121,10 @@ class TestFile:
             assert 'class="col' not in html
         html = _html(client, "/")
         assert _line(html) == "cellar : file cannot be read"
-        rail = _plain(html.split('<nav class="rail"')[1].split("</nav>")[0])
+        column = html.split('<nav class="rail"')[1].split("</nav>")[0]
+        rail = _plain(column)
         assert re.search(r"Cannot be read cellar Open issues attic 1", rail)
-        assert rail.count("cellar") == 1
+        assert column.count('href="/r/cellar"') + column.count("?repo=cellar") == 1
         phone = _plain(_html(client, "/repos").split('<h1 class="vh">Repos')[1])
         assert "Cannot be read cellar Open issues attic" in phone
 

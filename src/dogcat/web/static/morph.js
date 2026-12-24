@@ -31,7 +31,7 @@ function keyOf(node, prose) {
   const name = node.nodeName;
   if (prose || name === "LI") return `${name} ${node.textContent}`;
   if (node.hasAttribute("href")) return `${name} ${node.getAttribute("href")}`;
-  for (const mark of ["data-col", "data-list"]) {
+  for (const mark of ["data-col", "data-list", "data-repo"]) {
     if (node.hasAttribute(mark)) return `${mark} ${node.getAttribute(mark)}`;
   }
   if (node.matches(".cm")) {

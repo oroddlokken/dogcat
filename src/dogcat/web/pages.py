@@ -16,6 +16,7 @@ from dogcat.web.board import SORT_ORDERS, build_columns, read_sort
 from dogcat.web.damage import damage_summary, describe_damage
 from dogcat.web.filters import Filter, filter_links, read_filter
 from dogcat.web.graph import build_graph
+from dogcat.web.hidden import without_hidden
 from dogcat.web.issue_view import IssueView, build_issue
 from dogcat.web.latest import (
     CLOSED_PAGE_BATCH,
@@ -90,6 +91,10 @@ def add_pages(
     )
 
     references = ReferenceCache()
+
+    def shown_repos(*, history: bool = False) -> list[Repo]:
+        """Return the repos that are not hidden in this browser."""
+        return without_hidden(stores, stores.repos(history=history))
 
     def pairs() -> dict[Key, Key]:
         """Return the issues that are one row, none when each has its own."""
@@ -175,7 +180,8 @@ def add_pages(
     ) -> str:
         # Asked for before the stores, so that a change in between is not missed.
         shown = version()
-        repos = sorted(stores.repos(), key=_last_change, reverse=True)
+        every = sorted(stores.repos(), key=_last_change, reverse=True)
+        repos = without_hidden(stores, every)
         single = repos[0] if stores.single else None
         theme = request.cookies.get(THEME_COOKIE, "")
         view = "board" if "columns" in values else "graph" if "graph" in values else ""
@@ -196,6 +202,9 @@ def add_pages(
             "mixed_tabs": _MIXED_TABS,
             "busy": [r for r in repos if r.open],
             "idle": [r for r in repos if not r.open and not r.unreadable],
+            # Those with open issues first, as in the left column.
+            "choices": sorted(every, key=lambda r: not r.open),
+            "hidden": [r for r in every if r not in repos],
             "total": len({key for key, _ in counted(repos)}),
             "hues": hues,
             "groupings": GROUPINGS,
@@ -249,6 +258,8 @@ def add_pages(
         only = stores.repos()[0] if stores.single else repo
         if only and only.unreadable:
             template = "unreadable.html"
+        if empty and not repo and not shown_repos():
+            empty = "Every repo is hidden."
         first = next((group.rows[0] for group in groups if group.rows), None)
         shown = chosen or _opened(stores) or first
         return page(
@@ -292,7 +303,7 @@ def add_pages(
         shown = _opened(stores)
         sort = read_sort(request.cookies.get(SORT_COOKIE, ""))
         columns = build_columns(
-            [repo] if repo else stores.repos(),
+            [repo] if repo else shown_repos(),
             name_epics=repo is not None,
             batches=_batches(),
             chosen=asked_filter(),
@@ -384,7 +395,7 @@ def add_pages(
     @app.get("/latest")
     def latest() -> str:
         asked = read_filter(request.args, choices=False)
-        repos = stores.repos(history=True)
+        repos = shown_repos(history=True)
         shown = _closed_shown()
         days, left = latest_days(repos, _batches(), pairs(), asked, with_closed=shown)
         any_closed = any(repo.closed for repo in repos)
@@ -404,14 +415,14 @@ def add_pages(
     @app.get("/ready")
     def ready() -> str:
         asked = asked_filter()
-        groups = ready_groups(stores.repos(), pairs(), asked)
+        groups = ready_groups(shown_repos(), pairs(), asked)
         found = "No ready issues with this filter." if asked.key else "No ready issues."
         return listing("Ready", "ready", groups, empty=found, filter=asked)
 
     @app.get("/closed")
     def closed() -> str:
         asked = read_filter(request.args, choices=False)
-        days, left = closed_days(stores.repos(), _batches(), pairs(), asked)
+        days, left = closed_days(shown_repos(), _batches(), pairs(), asked)
         return listing(
             "Closed",
             "closed",
@@ -429,7 +440,7 @@ def add_pages(
         chosen = request.args.get("inc", request.cookies.get(INCLUDE_COOKIE, ""))
         include = read_include(chosen)
         batches = {"k": _batches(), "kt": _batches("kt")}
-        found = search_issues(stores.repos(), query, include, batches, pairs())
+        found = search_issues(shown_repos(), query, include, batches, pairs())
         many = len(query.split()) > 1
         start = "No issue contains all of" if many else "No issues contain"
         # The checkboxes leave out the matches that there are.

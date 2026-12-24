@@ -143,7 +143,7 @@ def test_the_current_repo_is_scrolled_into_view(
 def test_the_repos_without_open_issues_stay_unfolded(
     page: Page, several_repos: str
 ) -> None:
-    page.set_viewport_size({"width": 1440, "height": 460})
+    page.set_viewport_size({"width": 1440, "height": 500})
     page.goto(several_repos)
     rail = page.locator(".rail")
     groups = rail.locator("details")
@@ -185,6 +185,69 @@ def test_repo_column_slides_in_on_a_narrow_window(
     page.keyboard.press("Escape")
     expect(rail).to_be_hidden()
     expect(button).to_be_focused()
+
+
+def test_choosing_repos(page: Page, several_repos: str) -> None:
+    page.goto(several_repos)
+    page.evaluate("window.same = true")
+    cards = page.locator(".mid .it[data-r=orchard]", has_text="Clean the press")
+    link = page.locator(".rail a", has_text="orchard")
+    pick = page.locator(".rail .pick")
+    expect(cards).to_be_visible()
+    pick.click()
+    expect(link).to_be_hidden()
+    expect(page.locator(".rail .choose input").first).to_be_focused()
+    page.locator(".rail").get_by_label("orchard").uncheck()
+    expect(cards).to_have_count(0)
+    page.locator(".rail").get_by_label("teapot").uncheck()
+    expect(pick).to_have_text("Choose repos2 hidden")
+    page.locator(".rail .done").click()
+    expect(pick).to_be_focused()
+    expect(link).to_have_count(0)
+    assert page.evaluate("window.same")  # the page was not loaded again
+    page.reload()
+    expect(cards).to_have_count(0)
+    pick.click()
+    expect(page.locator(".rail").get_by_label("teapot")).not_to_be_checked()
+    page.locator(".rail").get_by_label("orchard").check()
+    expect(cards).to_be_visible()
+    page.keyboard.press("Escape")
+    expect(link).to_be_visible()
+    expect(pick).to_be_focused()
+
+
+def test_escape_while_choosing_keeps_the_issue_open(
+    page: Page, several_repos: str
+) -> None:
+    page.goto(f"{several_repos}/?open=orchard/orchard-pres")
+    page.locator(".rail .pick").click()
+    page.locator(".rail .done").focus()
+    page.keyboard.press("Escape")
+    expect(page.locator(".rail .choose")).to_be_hidden()
+    expect(page.locator(".read h1")).to_have_text("Clean the press")
+
+
+def test_choosing_repos_on_a_phone(page: Page, several_repos: str) -> None:
+    page.set_viewport_size({"width": 390, "height": 800})
+    page.goto(f"{several_repos}/repos")
+    page.locator(".mid .pick").click()
+    expect(page.locator(".mid h2").first).to_be_hidden()
+    page.locator(".mid").get_by_label("orchard").uncheck()
+    page.locator(".mid .done").click()
+    expect(page.locator(".mid .pick")).to_have_text("Choose repos1 hidden")
+    expect(page.locator(".mid .rp", has_text="orchard")).to_have_count(0)
+
+
+@pytest.mark.parametrize("scheme", ["light", "dark"])
+@pytest.mark.parametrize("width", [1440, 390])
+def test_accessibility_of_choosing_repos(
+    page: Page, several_repos: str, scheme: str, width: int
+) -> None:
+    page.emulate_media(color_scheme="dark" if scheme == "dark" else "light")
+    page.set_viewport_size({"width": width, "height": 800})
+    page.goto(f"{several_repos}/repos")
+    page.locator(".pick:visible").first.click()
+    check_accessibility(page)
 
 
 @pytest.mark.parametrize("motion", ["no-preference", "reduce"])

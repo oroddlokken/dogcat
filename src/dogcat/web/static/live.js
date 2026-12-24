@@ -8,7 +8,7 @@ const FRESH_SECONDS = 6;
 /** The parts of an open issue that are marked one by one. */
 const ISSUE_PARTS = ".read > h1, .state, .stop, .why, .txt, .cm, .aside .lnk";
 /** The parts besides the list and the issue. */
-const FRAME_PARTS = [".dmgs", ".drawer", ".tab-repos", ".tab-agents", ".rail"];
+export const FRAME_PARTS = [".dmgs", ".drawer", ".tab-repos", ".tab-agents", ".rail"];
 
 // With --reload the version also has a part about the code after a hyphen, for dev.js.
 /** @param {string} version */

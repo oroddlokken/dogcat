@@ -1,0 +1,5 @@
+{# The checkboxes that show and hide repos, and the button that opens them. ui.js opens and closes them, and repos.js remembers the choice. #}
+<button type="button" class="pick"><span>Choose repos</span><span>{% if hidden %}{{ hidden | length }} hidden{% endif %}</span></button>
+<div class="choose" role="group" aria-label="Repos to show"><button type="button" class="done">Done</button>
+{% for r in choices %}<label data-repo="{{ r.name }}"><input type="checkbox" name="repo" value="{{ r.name }}"{% if r not in hidden %} checked{% endif %}><span>{{ r.name }}</span><span>{{ r.open | length or "" }}</span></label>
+{% endfor %}</div>

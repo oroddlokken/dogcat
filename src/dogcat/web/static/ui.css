@@ -121,6 +121,22 @@ mark { background: var(--sel); color: var(--ink); padding: 0 1px; }
 .rail a span:last-child { flex: none; }
 .rail :is(summary, .unread-h) { padding: 14px 10px 6px; color: var(--on-g-dim); }
 .rail h2 { font-size: 13.5px; font-weight: 400; color: var(--on-g-dim); margin: 14px 10px 4px; }
+/* Choose repos: checkboxes in place of the repos, in the column and on the Repos tab of a phone. */
+.pick { display: flex; justify-content: space-between; gap: 8px; flex: none; margin-top: 9px; padding: 5px 10px; font: inherit; text-align: left; color: var(--on-g-dim); background: none; border: 0; border-radius: 6px; cursor: pointer; }
+.pick:hover, .rail .choose label:hover { background: var(--g2); }
+.choose { display: none; }
+.choosing .choose { display: block; }
+.choosing .rail > :is(details, .unread-h, .pick), .choosing .mid:has(> .choose) > :not(.choose, .vh) { display: none; }
+.choose label { display: flex; gap: 9px; align-items: center; padding: 5px 10px; border-radius: 6px; cursor: pointer; scroll-margin-top: 130px; }
+.choose label > :nth-child(2) { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.choose input { flex: none; width: 16px; height: 16px; margin: 0; accent-color: var(--acc); }
+.rail .choose input { accent-color: #8fe0c0; }
+.done { position: sticky; top: 37px; z-index: 1; display: block; width: 100%; margin: 12px 0 6px; padding: 5px 10px; font: inherit; font-weight: 600; color: var(--on-g); background: var(--g2); border: 1px solid var(--g-line); border-radius: 6px; box-shadow: 0 0 0 6px var(--g); cursor: pointer; }
+@media (min-width: 1081px) { .done { top: 78px; } }
+.mid .pick { width: 100%; margin: 0; padding: 12px 18px; color: var(--acc); font-weight: 600; border-bottom: 1px solid var(--hair); border-radius: 0; }
+.mid .pick:hover { background: none; }
+.mid .choose label { padding: 12px 18px; border-bottom: 1px solid var(--hair); border-radius: 0; }
+.mid .done { top: 0; width: 100%; margin: 0; padding: 14px 18px; color: var(--paper); background: var(--acc); border: 0; border-radius: 0; box-shadow: none; }
 .keys { margin-top: auto; padding: 20px 10px 0; color: var(--on-g-dim); font-size: 13px; }
 .keys > * { display: block; margin-top: 4px; text-align: left; }
 .keys kbd { font: inherit; border: 1px solid var(--g-line); border-radius: 4px; padding: 0 5px; color: #fff; }

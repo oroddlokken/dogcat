@@ -23,7 +23,7 @@ hidden folders, symlinked folders, `node_modules`, `venv` and build output (`SKI
 `src/dogcat/find_stores.py`). A folder with a `.dogcatrc` shows the store that the file names.
 
 The browser remembers the choices under Display, the side of the left column, the order of the cards and of comments, the folded columns of the
-board, whether Latest shows closed issues, the width of the list and the checkboxes of the search. These are cookies and local storage whose names start with `dcat_`.
+board, the hidden repos, whether Latest shows closed issues, the width of the list and the checkboxes of the search. These are cookies and local storage whose names start with `dcat_`.
 
 ## Developing
 
@@ -210,6 +210,7 @@ email = "me@work.example"
 - Clicking a repo or a filter in the left column keeps the scroll position of the column, so the link stays under the mouse. The column scrolls only when the current one is out of view, for example after Cmd+K. On the first page in a tab the current one is in the middle. "No open issues" stays folded or unfolded as you left it, and is always unfolded when the current repo is in it.
 - The last filter under Label is "No label", for one repo and for several. It is there only when an open issue has no label.
 - Several repos: the counts of the filters are of the page: all repos on the board, the ready issues on Ready, one repo on its List, Board and Graph. The same work in two repos counts once, for the type, priority and labels of both. "All open" above the repos counts it once too. Board and Ready keep the filter between them, and so do a repo's List, Board and Graph. Choosing another repo removes it, since labels differ between repos.
+- Several repos: "Choose repos" below "No open issues" replaces the repos in the left column with a checkbox for each, and has the number of hidden ones beside it, "2 hidden". Each click changes the page at once, and Done or Esc brings the repos back. On a phone it is on the Repos tab. A hidden repo is not in the lists, the search, Cmd+K, the line about damaged files or any count. Agents are not affected: those in a hidden repo are listed and counted, with their issues. A direct link to a hidden repo or its issue opens, and so does a link from an issue in another repo. The browser saves the names of the hidden repos, so a new repo is shown.
 - Changes made by agents appear at once and are yellow for a few seconds, in the list and in the open issue. They are not announced to screen readers.
 - Switching between Board, Issues and Graph, or a repo's List, Board and Graph, keeps the filter field's text and the chosen type, priority or label.
 - Display is in the top bar. On a phone it is on the Repos tab and beside the filter.
@@ -302,6 +303,7 @@ These are not from the design of the pages.
 - Repos with the same name: the full path, or an error at startup.
 - Numbers while filtering: "2 of 15", or the total. Single repo on narrow screens: filters in a column that slides in, or none.
 - Several repos: the filters only in a menu beside the filter field, or in the left column below or above the repos; "All repos 157" as the left half of the switch, or as the first row, which sounds like 157 repos.
+- Hiding a repo: "Choose repos" below "All open"; a button on each row of the left column, or on the repo's own page, the last two with a folded group "Hidden (2)" at the bottom of the column. A new repo that starts hidden, "not found" for a direct link, and leaving out the agents of a hidden repo.
 - Close reason: a Description heading, or the reason after the description. An issue page without "ready" and "task".
 - Blocked without open blockers: "blocked (set by hand)", or no explanation.
 - One-line titles in mixed lists: without type and age, or not at all. Switching view: keeping only the chosen filter, or nothing. Announcing changes to screen readers: the open issue, or a number.

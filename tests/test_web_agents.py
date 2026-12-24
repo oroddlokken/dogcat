@@ -544,6 +544,19 @@ class TestOnIssues:
         other = linked.html(f"/i/farm?id={linked.ready}", single=single)
         assert "by-agent" not in other
 
+    def test_hidden_repo(self, linked: _Harness) -> None:
+        """Hiding a repo leaves out its issues, but not its agents and what they do."""
+        linked.show("waiting")
+        client = linked.client()
+        client.set_cookie("dcat_hidden", "farm")
+        for path in ("/agents", "/repos"):
+            html = client.get(path).data.decode()
+            assert "<b>Gate work</b>" in html
+            assert "<b>Mend the gate</b>" in html
+        board = client.get("/").data.decode()
+        assert "1 waiting for you" in board
+        assert "Mend the gate" not in board
+
     def test_words(self, linked: _Harness) -> None:
         """Working has no word, and a finished turn has its time."""
 
