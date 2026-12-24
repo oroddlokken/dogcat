@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 import meteorjson as orjson
 import typer
 
@@ -45,7 +47,11 @@ def register(app: typer.Typer) -> None:
             "-c",
             help="Comment ID (for delete)",
         ),
-        author: str = typer.Option(None, "--by", help="Comment author name"),
+        author: str = typer.Option(
+            None,
+            "--by",
+            help="Who added or deleted the comment (default: auto-detected)",
+        ),
         json_output: JsonOpt = False,
         dogcats_dir: DogcatsDirOpt = ".dogcats",
     ) -> None:
@@ -76,7 +82,7 @@ def register(app: typer.Typer) -> None:
 
                 comment_author = author or get_default_operator()
 
-                def _add(current: Issue) -> dict[str, list[Comment]]:
+                def _add(current: Issue) -> dict[str, Any]:
                     new_comment = Comment(
                         id=next_comment_id(
                             current.full_id, (c.id for c in current.comments)
@@ -85,7 +91,10 @@ def register(app: typer.Typer) -> None:
                         author=comment_author,
                         text=text,
                     )
-                    return {"comments": [*current.comments, new_comment]}
+                    return {
+                        "comments": [*current.comments, new_comment],
+                        "updated_by": comment_author,
+                    }
 
                 issue = storage.update_with(issue_id, _add)
 
@@ -122,18 +131,22 @@ def register(app: typer.Typer) -> None:
                     raise typer.Exit(1)
 
                 matches: list[Comment] = []
+                deleted_by = author or get_default_operator()
 
                 # An older ``comment add`` could reuse a deleted number, so older
                 # stores may contain two comments with one id. Remove the oldest
                 # and print a warning, rather than picking one without a message or
                 # removing every comment that shares the id.
-                def _delete(current: Issue) -> dict[str, list[Comment]]:
+                def _delete(current: Issue) -> dict[str, Any]:
                     matches.extend(c for c in current.comments if c.id == comment_id)
                     if not matches:
                         msg = f"Comment {comment_id} not found"
                         raise ValueError(msg)
                     return {
-                        "comments": [c for c in current.comments if c is not matches[0]]
+                        "comments": [
+                            c for c in current.comments if c is not matches[0]
+                        ],
+                        "updated_by": deleted_by,
                     }
 
                 storage.update_with(issue_id, _delete)

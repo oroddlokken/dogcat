@@ -13,7 +13,7 @@ from dogcat.config import (
 )
 
 from ._completions import complete_namespaces
-from ._helpers import get_storage
+from ._helpers import get_default_operator, get_storage
 from ._json_state import echo_error, is_json, set_json
 from ._list_options import (
     ByOpt,
@@ -68,7 +68,9 @@ def register(app: typer.Typer) -> None:
 
             # Rename issues
             renamed_issues = storage.rename_namespace(
-                old_namespace, new_namespace, updated_by=by
+                old_namespace,
+                new_namespace,
+                updated_by=by if by is not None else get_default_operator(),
             )
 
             # Update config references

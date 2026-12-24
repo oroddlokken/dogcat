@@ -427,7 +427,7 @@ def register(app: typer.Typer) -> None:
                 issue.full_id,
                 depends_on=depends_on,
                 blocks=blocks,
-                created_by=created_by,
+                created_by=final_created_by,
             )
 
             if issue.status is Status.IN_PROGRESS:

@@ -12,7 +12,7 @@ from ._completions import (
     complete_link_types,
     complete_subcommands,
 )
-from ._helpers import get_storage, with_ns_shim
+from ._helpers import get_default_operator, get_storage, with_ns_shim
 from ._json_state import echo_error, is_json, set_json
 from ._list_options import (
     ByOpt,
@@ -70,7 +70,7 @@ def register(app: typer.Typer) -> None:
                     issue_id,
                     depends_on_id,
                     dep_type,
-                    created_by=by,
+                    created_by=by if by is not None else get_default_operator(),
                 )
                 typer.echo(
                     f"✓ Added dependency: {depends_on_id} "
@@ -165,7 +165,7 @@ def register(app: typer.Typer) -> None:
                     issue_id,
                     related_id,
                     link_type,
-                    created_by=by,
+                    created_by=by if by is not None else get_default_operator(),
                 )
                 typer.echo(
                     f"✓ Added link: {issue_id} {link.link_type} {related_id}",

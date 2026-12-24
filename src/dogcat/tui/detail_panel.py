@@ -922,6 +922,8 @@ class IssueDetailPanel(Widget, can_focus=True, can_focus_children=True):
         earlier steps on disk. Raises :class:`_PartialDepCommitError` naming the steps
         that were written, so the caller can report it instead of "Save failed".
         """
+        from dogcat.cli._helpers import get_default_operator
+
         # (description, add?, issue_id, depends_on_id) per storage write.
         steps: list[tuple[str, bool, str, str]] = [
             *((f"+blocked by {d}", True, issue_id, d) for d in plan.add_deps),
@@ -933,7 +935,12 @@ class IssueDetailPanel(Widget, can_focus=True, can_focus_children=True):
         for desc, add, src, dst in steps:
             try:
                 if add:
-                    self._storage.add_dependency(src, dst, DependencyType.BLOCKS.value)
+                    self._storage.add_dependency(
+                        src,
+                        dst,
+                        DependencyType.BLOCKS.value,
+                        created_by=get_default_operator(),
+                    )
                 else:
                     self._storage.remove_dependency(src, dst)
             except (ValueError, RuntimeError, OSError) as e:
@@ -1212,8 +1219,12 @@ class IssueDetailPanel(Widget, can_focus=True, can_focus_children=True):
         new_blocks: list[str],
     ) -> _SaveResult:
         """Write a new issue and its dependencies. Runs on a worker thread."""
+        from dogcat.cli._helpers import get_default_operator
+
         try:
-            issue = self._storage.create_issue(**fields)
+            issue = self._storage.create_issue(
+                **fields, created_by=get_default_operator()
+            )
         except (ValueError, RuntimeError, OSError) as e:
             return _SaveResult(error=f"Create failed: {e}")
 
@@ -1246,6 +1257,10 @@ class IssueDetailPanel(Widget, can_focus=True, can_focus_children=True):
         naming what was written, with the saved issue, rather than as "Save failed" over
         changes that are on disk.
         """
+        from dogcat.cli._helpers import get_default_operator
+
+        if updates:
+            updates = {**updates, "updated_by": get_default_operator()}
         try:
             if "metadata" in updates:
                 # The panel's copy of the metadata can be older than the store, so

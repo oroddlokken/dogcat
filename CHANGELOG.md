@@ -38,6 +38,7 @@
 - **Clicking a repo in the left column of `dcat web` no longer scrolls the column.** The repo stays under the mouse, and "No open issues" stays unfolded on the next page (closes dogcat-i2f2, dogcat-2loc).
 - **`dcat mark-manual` saves who made the change.** It ignored `--by` and saved no name, or the name of the previous editor in the history (closes dogcat-bcvs).
 - **`dcat label` and deleting an issue in the TUI save who made the change.** Without `--by`, a label change was saved under the name of the previous editor. A delete in the TUI saved no name (closes dogcat-3rcx).
+- **Comments, dependencies, links, `dcat rename-namespace` and the TUI save who made the change.** Without `--by`, `dcat dep add`, `dcat link add`, `dcat rename-namespace` and the dependencies of `dcat create` saved no name. A comment change and an edit in the TUI left the name of the previous editor, and an issue created in the TUI had no author (closes dogcat-26pn).
 
 ### Development
 
