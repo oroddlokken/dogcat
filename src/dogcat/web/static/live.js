@@ -55,6 +55,7 @@ function mark(changed) {
 /** Fetches the list and the open issue again, and shows what differs. */
 async function refresh() {
   const address = listAddress().href;
+  const choices = document.cookie;
   const read = document.querySelector(".read");
   const issue = read?.querySelector("h1") ? read.getAttribute("data-url") : null;
   const page = await fetchPage(address);
@@ -66,8 +67,9 @@ async function refresh() {
       () => null,
     );
   }
-  // More rows were loaded meanwhile. The version is still the old one, so this is done again.
-  if (listAddress().href !== address) return;
+  // More rows were loaded meanwhile, or something was chosen, such as the order of the comments.
+  // The version is still the old one, so this is done again.
+  if (listAddress().href !== address || document.cookie !== choices) return;
   const oldRows = new Set(rows().map(identity));
   const oldParts = new Set(issueParts().map(words));
   const same = issue && read?.isConnected && read.querySelector("h1") ? read : null;

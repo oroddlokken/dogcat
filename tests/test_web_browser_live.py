@@ -20,7 +20,7 @@ if TYPE_CHECKING:
     from collections.abc import Generator
     from pathlib import Path
 
-    from playwright.sync_api import Browser, Locator, Page
+    from playwright.sync_api import APIResponse, Browser, Locator, Page, Route
 
 pytestmark = pytest.mark.browser
 
@@ -263,6 +263,66 @@ def test_no_list_request_without_a_change(page: Page, farm: _Farm) -> None:
     with page.expect_response("**/version"):
         pass
     assert set(asked) == {f"{farm.address}/version"}
+
+
+class _HeldAnswer:
+    """The server's answer to the next request for an address, kept from the page."""
+
+    def __init__(self, page: Page, pattern: str) -> None:
+        self._page = page
+        self._held: tuple[Route, APIResponse] | None = None
+        page.route(pattern, self._hold)
+
+    def _hold(self, route: Route) -> None:
+        if self._held:
+            route.continue_()
+        else:
+            self._held = (route, route.fetch())
+
+    def wait(self) -> None:
+        """Return when the server has answered."""
+        for _ in range(100):
+            if self._held:
+                return
+            self._page.wait_for_timeout(50)
+        pytest.fail("The page did not ask")
+
+    def release(self) -> None:
+        """Give the page the answer."""
+        assert self._held
+        route, answer = self._held
+        route.fulfill(response=answer)
+
+
+def test_showing_closed_issues_during_an_update_stays(page: Page, farm: _Farm) -> None:
+    page.goto(f"{farm.address}/latest")
+    button = page.locator(".shut-too")
+    expect(button).to_have_text("Show closed")
+    held = _HeldAnswer(page, "**/latest")
+    farm.update("barn", title="Paint the big barn")
+    held.wait()
+    button.click()
+    expect(button).to_have_text("Hide closed")
+    held.release()
+    page.wait_for_timeout(300)
+    expect(button).to_have_text("Hide closed")
+    expect(_row(page, "Paint the big barn")).to_have_count(1)
+
+
+def test_turning_the_comments_during_an_update_stays(page: Page, farm: _Farm) -> None:
+    farm.comment("gate", "The hinge is new.")
+    page.goto(farm.address + _LIST)
+    _row(page, "Mend the gate").click()
+    chosen = page.locator(".ord button[aria-pressed=false]").inner_text()
+    held = _HeldAnswer(page, f"**{_LIST}*")
+    farm.update("barn", title="Paint the big barn")
+    held.wait()
+    page.locator(".ord button", has_text=chosen).click()
+    first = page.locator(".read .cm").first.inner_text()
+    held.release()
+    expect(_row(page, "Paint the big barn")).to_have_count(1)
+    expect(page.locator(".ord button[aria-pressed=true]")).to_have_text(chosen)
+    assert page.locator(".read .cm").first.inner_text() == first
 
 
 def test_a_hidden_tab_does_not_ask(page: Page, farm: _Farm) -> None:
