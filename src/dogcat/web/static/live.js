@@ -33,13 +33,64 @@ function words(element) {
   return copy.textContent?.replace(/\s+/g, " ").trim() ?? "";
 }
 
+/**
+ * The column or the group a row is in. Groups of days have none: "Today" changes at midnight.
+ * @param {Element} row
+ */
+function groupOf(row) {
+  const column = row.closest("[data-col]");
+  if (column) return column.getAttribute("data-col");
+  const group = row.closest(".grp");
+  if (!group || group.parentElement?.closest("[data-list]")) return "";
+  return group.querySelector("h2, summary")?.textContent?.replace(/\(\d+\)\s*$/, "") ?? "";
+}
+
 /** @param {Element} row */
-const identity = (row) =>
-  [row.getAttribute("href"), row.closest("[data-col]")?.getAttribute("data-col"), words(row)].join(
-    "|",
-  );
+const identity = (row) => [row.getAttribute("href"), groupOf(row), words(row)].join("|");
 
 const rows = () => [...document.querySelectorAll(".mid .it")];
+
+/**
+ * The rows of a list by issue. Latest can have an issue many times, and its rows are numbered.
+ * @param {Element} list
+ */
+function rowsByIssue(list) {
+  /** @type {Map<string, Element>} */
+  const found = new Map();
+  for (const row of list.querySelectorAll(".it")) {
+    let number = 1;
+    while (found.has(`${number} ${row.getAttribute("href")}`)) number += 1;
+    found.set(`${number} ${row.getAttribute("href")}`, row);
+  }
+  return found;
+}
+
+/** The issues in each list that has more to load. */
+function fullLists() {
+  const lists = [...document.querySelectorAll(".mid [data-list]")];
+  return new Map(
+    lists
+      .filter((list) => list.querySelector(".older"))
+      .map((list) => [list.getAttribute("data-list"), new Set(rowsByIssue(list).keys())]),
+  );
+}
+
+/**
+ * The rows that were next in a list, and moved up when another row left it.
+ * @param {ReturnType<typeof fullLists>} before
+ */
+function movedUp(before) {
+  /** @type {Set<Element>} */
+  const moved = new Set();
+  for (const list of document.querySelectorAll(".mid [data-list]")) {
+    const known = before.get(list.getAttribute("data-list"));
+    const now = [...rowsByIssue(list)];
+    const last = now.findLastIndex(([key]) => known?.has(key));
+    if (last >= 0) for (const [, row] of now.slice(last + 1)) moved.add(row);
+  }
+  return moved;
+}
+
 const issueParts = () => [...document.querySelectorAll(ISSUE_PARTS)];
 
 /** @type {WeakMap<Element, number>} */
@@ -80,6 +131,7 @@ async function refresh() {
   if (listAddress().href !== address || document.cookie !== choices) return;
   const oldRows = new Set(rows().map(identity));
   const oldParts = new Set(issueParts().map(words));
+  const full = fullLists();
   const same = issue && read?.isConnected && read.querySelector("h1") ? read : null;
   undisturbed(() => {
     for (const part of FRAME_PARTS) {
@@ -91,7 +143,8 @@ async function refresh() {
     if (same && next) morph(same, next);
   });
   watchEnd();
-  mark(rows().filter((row) => !oldRows.has(identity(row))));
+  const moved = movedUp(full);
+  mark(rows().filter((row) => !oldRows.has(identity(row)) && !moved.has(row)));
   if (same) mark(issueParts().filter((part) => !oldParts.has(words(part))));
   // An issue that was opened meanwhile can be from before the change, so this is done again.
   if (isOpening() || document.querySelector(".read") !== read) return;

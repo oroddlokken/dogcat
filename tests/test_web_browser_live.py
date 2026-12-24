@@ -377,6 +377,37 @@ def test_an_issue_whose_snooze_ends(page: Page, farm: _Farm) -> None:
     expect(page.locator(".it.fresh")).to_have_count(1)
 
 
+@pytest.mark.parametrize("path", ["/closed", _LIST])
+def test_a_row_that_moves_up_into_a_full_list(
+    page: Page, tmp_path: Path, path: str
+) -> None:
+    store = StoreFile(tmp_path, "farm")
+    store.add("gate", "Mend the gate")
+    for number in range(150):
+        name = f"c{number:03}"
+        store.add(name, f"Sow {number}", status=Status.CLOSED, days=5 + number)
+    folder = store.save()
+    with running(Stores([("farm", folder)])) as address:
+        page.goto(address + path)
+        page.locator("[data-closed] summary").click() if path == _LIST else None
+        rows = page.locator("[data-list] .it")
+        shown = rows.count()
+        following = f"Sow {shown}"
+        expect(page.locator(".older")).to_have_count(1)
+        # Nothing more is loaded, so that the list still has a next row.
+        page.evaluate("document.querySelector('.mid').scrollTop = 0")
+        _Farm(folder, address)._store.delete("farm-c001")
+        expect(rows.last.locator("b")).to_have_text(following)
+        expect(page.locator(".it.fresh")).to_have_count(0)
+
+
+def test_a_reopened_issue_is_marked(page: Page, farm: _Farm) -> None:
+    page.goto(farm.address + _LIST)
+    farm.update("c01", status="open")
+    expect(page.locator(".grp:not([data-closed]) .it.fresh b")).to_have_text("Sow 1")
+    expect(page.locator(".it.fresh")).to_have_count(1)
+
+
 def test_a_hidden_tab_does_not_ask(page: Page, farm: _Farm) -> None:
     page.goto(farm.address + _LIST)
     asked: list[str] = []
