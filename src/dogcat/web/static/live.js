@@ -1,7 +1,7 @@
 // Changes that agents make while the page is open. They are shown at once, and are yellow for a few
 // seconds.
 
-import { fetchPage, listAddress, watchEnd } from "./list.js";
+import { fetchPage, isOpening, listAddress, watchEnd } from "./list.js";
 import { morph, morphList, undisturbed } from "./morph.js";
 
 const FRESH_SECONDS = 6;
@@ -85,6 +85,8 @@ async function refresh() {
   watchEnd();
   mark(rows().filter((row) => !oldRows.has(identity(row))));
   if (same) mark(issueParts().filter((part) => !oldParts.has(words(part))));
+  // An issue that was opened meanwhile can be from before the change, so this is done again.
+  if (isOpening() || document.querySelector(".read") !== read) return;
   known = storesPart(page.documentElement.dataset.version ?? "");
 }
 

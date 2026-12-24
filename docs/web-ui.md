@@ -83,7 +83,8 @@ What is computed from a snapshot is kept with it, until its store changes:
 
 An open page asks `/version` every second, but not while its tab is hidden. `live.js` fetches the
 page again when the answer has changed, and `morph.js` replaces only the parts that differ.
-When something is chosen during the fetch, the answer is not used and the page is fetched again.
+When something is chosen or opened during the fetch, the answer is not used and the page is fetched
+again.
 
 With `--reload`, the answer has a second part after a hyphen, which changes when the code, a template
 or a static file does. `dev.js` then loads the page again. While the code cannot start, the parent

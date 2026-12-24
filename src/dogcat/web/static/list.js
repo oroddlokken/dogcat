@@ -19,6 +19,10 @@ export async function fetchPage(url) {
 }
 
 let turn = 0; // a newer click makes the answer to an older one void
+let opening = 0; // the turn of the click that waits for its answer, or 0
+
+/** Whether an issue has been clicked and is not shown yet. */
+export const isOpening = () => opening !== 0;
 
 /** @param {Element | null} row */
 export function select(row) {
@@ -47,6 +51,7 @@ function addressWith(link) {
 /** Makes the answer to a click that has none yet void. */
 export function cancelOpen() {
   turn += 1;
+  opening = 0;
 }
 
 /**
@@ -65,6 +70,7 @@ export function isPlainClick(event) {
  */
 export async function openIssue(url, { row, address = "replace" } = {}) {
   const mine = ++turn;
+  opening = mine;
   if (row) select(row);
   const slow = setTimeout(() => document.querySelector(".read")?.classList.add("slow"), 300);
   try {
@@ -87,6 +93,7 @@ export async function openIssue(url, { row, address = "replace" } = {}) {
     if (mine === turn) location.href = url;
   } finally {
     clearTimeout(slow);
+    if (opening === mine) opening = 0;
   }
 }
 

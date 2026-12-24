@@ -325,6 +325,31 @@ def test_turning_the_comments_during_an_update_stays(page: Page, farm: _Farm) ->
     assert page.locator(".read .cm").first.inner_text() == first
 
 
+def test_an_issue_that_changes_while_it_opens(page: Page, farm: _Farm) -> None:
+    page.goto(farm.address + _LIST)
+    held = _HeldAnswer(page, "**/i/farm?id=farm-barn")
+    _row(page, "Paint the barn").click()
+    held.wait()
+    farm.update("barn", title="Paint the big barn")
+    expect(_row(page, "Paint the big barn")).to_have_count(1)
+    held.release()
+    expect(page.locator(".read h1")).to_contain_text("Paint the big barn")
+
+
+def test_an_issue_that_opens_during_an_update(page: Page, farm: _Farm) -> None:
+    page.goto(farm.address + _LIST)
+    opened = _HeldAnswer(page, "**/i/farm?id=farm-barn")
+    _row(page, "Paint the barn").click()
+    opened.wait()
+    updated = _HeldAnswer(page, f"**{_LIST}")
+    farm.update("barn", title="Paint the big barn")
+    updated.wait()
+    opened.release()
+    expect(page.locator(".read h1")).to_contain_text("Paint the barn")
+    updated.release()
+    expect(page.locator(".read h1")).to_contain_text("Paint the big barn")
+
+
 def test_a_hidden_tab_does_not_ask(page: Page, farm: _Farm) -> None:
     page.goto(farm.address + _LIST)
     asked: list[str] = []
