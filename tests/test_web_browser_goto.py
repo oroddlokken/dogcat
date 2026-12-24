@@ -1,4 +1,4 @@
-"""Tests for Enter in the Cmd+K field before the answer of the server."""
+"""Tests for the Cmd+K field: a late answer, and the views of the current repo."""
 
 from __future__ import annotations
 
@@ -74,3 +74,21 @@ def test_enter_asks_again_after_a_broken_answer(page: Page, several_repos: str) 
     page.unroute_all()
     page.keyboard.press("Enter")
     expect(page.locator(".read h1")).to_have_text("Clean the press")
+
+
+@pytest.mark.parametrize("path", [_ORCHARD, "/graph?repo=orchard"])
+def test_switching_the_view(page: Page, several_repos: str, path: str) -> None:
+    """The name of a view is enough for the current repo."""
+    page.goto(several_repos + path)
+    page.keyboard.press("Control+k")
+    page.keyboard.type("board")
+    page.keyboard.press("Enter")
+    expect(page).to_have_url(f"{several_repos}/board?repo=orchard")
+
+
+def test_no_current_repo(page: Page, several_repos: str) -> None:
+    """On a page of all repos a view is the one of all repos."""
+    page.goto(several_repos + "/latest")
+    page.keyboard.press("Control+k")
+    page.get_by_role("combobox").fill("board")
+    expect(page.locator(".goto li")).to_have_text(["Boardpage"])

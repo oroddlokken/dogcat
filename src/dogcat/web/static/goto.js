@@ -15,6 +15,12 @@ function make(tag, attributes = {}, ...children) {
   return node;
 }
 
+/** The name of the repo whose page this is, "" on a page of all repos. */
+const currentRepo = () =>
+  document.querySelector(
+    ".rail > details > [aria-current] > span, .rail > [aria-current]:not(.every) > span",
+  )?.textContent ?? "";
+
 function openField() {
   const label = "Page, repo or issue";
   const field = make("input", {
@@ -62,7 +68,8 @@ function openField() {
     /** @type {Match[] | null} */
     let found = null;
     try {
-      const answer = await fetch(`/go?q=${encodeURIComponent(text)}`);
+      const asked = new URLSearchParams({ repo: currentRepo(), q: text });
+      const answer = await fetch(`/go?${asked}`);
       if (answer.ok) found = await answer.json();
     } catch {
       // The server does not answer.
