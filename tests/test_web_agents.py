@@ -1,0 +1,315 @@
+"""Tests for the running agents in ``dcat web``.
+
+Every session here is invented. No test runs the command of a real harness.
+"""
+
+from __future__ import annotations
+
+import json
+import subprocess
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+from typing import TYPE_CHECKING, Any
+
+import pytest
+from web_test_helpers import StoreFile
+
+from dogcat.agent_links import AgentLink
+from dogcat.models import Status
+from dogcat.web import agents as module
+from dogcat.web.agents import (
+    ADAPTERS,
+    Agents,
+    HarnessError,
+    Session,
+    parse_claude_code,
+    read_claude_code,
+)
+from dogcat.web.app import create_app
+from dogcat.web.config import (
+    HARNESSES,
+    ConfigError,
+    load_config,
+    resolve_agents,
+)
+from dogcat.web.stores import Stores
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
+
+    from flask.testing import FlaskClient
+
+
+class _Harness:
+    """A harness with sessions that a test sets, two repos, and a clock."""
+
+    def __init__(self, base: Path) -> None:
+        self.base = base
+        self.now = datetime.now(UTC)
+        self.sessions: list[Session] = []
+        self.error: Exception | None = None
+        farm = StoreFile(base / "farm", "farm")
+        self.issue = farm.add("gate", "Mend the gate", status=Status.IN_PROGRESS)
+        self.ready = farm.add("hens", "Feed the hens")
+        mill = StoreFile(base / "mill", "mill")
+        mill.add("sail", "Patch the sail")
+        self.sources = [("farm", farm.save()), ("mill", mill.save())]
+        self.agents = Agents(
+            ["claude-code"],
+            [(name, path.parent) for name, path in self.sources],
+            self.sources,
+            adapters={"claude-code": ("Claude Code", self.read)},
+            clock=lambda: self.now,
+        )
+
+    def read(self) -> list[Session]:
+        if self.error:
+            raise self.error
+        return self.sessions
+
+    def show(self, state: str, name: str = "Gate work", folder: str = "farm") -> None:
+        """Set the only session, and ask for it."""
+        self.sessions = [Session(f"id-{name}", name, self.base / folder, state)]
+        self.agents.poll()
+
+    def groups(self) -> dict[str, list[str]]:
+        return {
+            title: [x.name for x in found] for _, title, found in self.agents.grouped()
+        }
+
+    def client(self, *, single: bool = False) -> FlaskClient:
+        sources = self.sources[:1] if single else self.sources
+        stores = Stores(sources, single=single)
+        return create_app(stores, agents=self.agents).test_client()
+
+    def html(self, path: str = "/agents", *, single: bool = False) -> str:
+        return self.client(single=single).get(path).data.decode()
+
+
+@pytest.fixture
+def harness(tmp_path: Path) -> _Harness:
+    return _Harness(tmp_path)
+
+
+def _which(path: str | None) -> Callable[[str], str | None]:
+    """Return a ``shutil.which`` that finds every command at the path."""
+
+    def which(_: str) -> str | None:
+        return path
+
+    return which
+
+
+class TestClaudeCode:
+    """The output of ``claude agents --json``."""
+
+    def test_states(self) -> None:
+        """A background session has a state besides its status."""
+        rows: list[Any] = [
+            {"sessionId": "a", "cwd": "/x", "name": "One", "status": "busy"},
+            {"sessionId": "b", "cwd": "/x", "status": "waiting", "waitingFor": "y"},
+            {"sessionId": "c", "cwd": "/x", "status": "idle"},
+            {"sessionId": "d", "cwd": "/x", "status": "busy", "state": "blocked"},
+            {"sessionId": "e", "cwd": "/x", "status": "new"},
+            {"sessionId": "f", "cwd": "/x"},
+            {"sessionId": 7, "cwd": "/x"},
+            {"sessionId": "g"},
+            "text",
+        ]
+        found = parse_claude_code(json.dumps(rows).encode())
+        assert [(x.id, x.state) for x in found] == [
+            ("a", "working"),
+            ("b", "waiting"),
+            ("c", "idle"),
+            ("d", "waiting"),
+            ("e", "unknown"),
+            ("f", "unknown"),
+        ]
+        assert found[0] == Session("a", "One", Path("/x"), "working")
+
+    @pytest.mark.parametrize("output", [b"", b"{}", b"not json", b"\xff"])
+    def test_other_output(self, output: bytes) -> None:
+        """An older or newer version can print something else."""
+        with pytest.raises(HarnessError, match="JSON list"):
+            parse_claude_code(output)
+
+    def test_not_installed(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """The message names the command."""
+        monkeypatch.setattr(module.shutil, "which", _which(None))
+        with pytest.raises(HarnessError, match="not on PATH"):
+            read_claude_code()
+
+    @pytest.mark.parametrize(
+        ("result", "text"),
+        [
+            (subprocess.TimeoutExpired("claude", 1), "no answer"),
+            (PermissionError(13, "Permission denied"), "Permission denied"),
+            (subprocess.CompletedProcess([], 3, b"", b"secret"), "code 3"),
+        ],
+    )
+    def test_command_fails(
+        self, monkeypatch: pytest.MonkeyPatch, result: object, text: str
+    ) -> None:
+        """Every way to fail is a HarnessError, without what the command printed."""
+
+        def run(*_: object, **__: object) -> object:
+            if isinstance(result, Exception):
+                raise result
+            return result
+
+        monkeypatch.setattr(module.shutil, "which", _which("/bin/claude"))
+        monkeypatch.setattr(module.subprocess, "run", run)
+        with pytest.raises(HarnessError, match=text) as caught:
+            read_claude_code()
+        assert "secret" not in str(caught.value)
+
+
+class TestSetting:
+    """Which harnesses are turned on."""
+
+    def test_every_harness_has_an_adapter(self) -> None:
+        """The two lists are in different modules."""
+        assert set(HARNESSES) == set(ADAPTERS)
+
+    def test_option_then_variable_then_file(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """An empty option turns it off."""
+        monkeypatch.delenv("DCAT_WEB_AGENTS", raising=False)
+        assert resolve_agents(None) == []
+        assert resolve_agents(None, ["claude-code"]) == ["claude-code"]
+        monkeypatch.setenv("DCAT_WEB_AGENTS", "claude-code, claude-code")
+        assert resolve_agents(None) == ["claude-code"]
+        assert resolve_agents("", ["claude-code"]) == []
+
+    def test_unknown_name(self) -> None:
+        """The error has the known names."""
+        with pytest.raises(ConfigError, match=r"clod.*claude-code"):
+            resolve_agents("clod")
+
+    def test_file(self, tmp_path: Path) -> None:
+        """The key is a list."""
+        file = tmp_path / "dogcatweb.toml"
+        file.write_text('agents = ["claude-code"]\n')
+        assert load_config(file).agents == ("claude-code",)
+        assert not load_config(file).warnings
+        file.write_text('agents = "claude-code"\n')
+        with pytest.raises(ConfigError, match="agents is not a list"):
+            load_config(file)
+
+
+class TestAgents:
+    """The groups, the repos and the version."""
+
+    def test_repo_of_a_session(self, harness: _Harness) -> None:
+        """A folder below a repo belongs to it, and other folders are left out."""
+        harness.show("working", folder="farm/barn/loft")
+        assert [x.repo for x in harness.agents.grouped()[0][2]] == ["farm"]
+        for folder in (".", "farmhouse"):
+            harness.show("working", folder=folder)
+            assert not harness.groups()
+
+    def test_newly_idle_until_ten_minutes(self, harness: _Harness) -> None:
+        """The version changes when the time is up, although no status does."""
+        harness.show("working")
+        harness.show("idle")
+        harness.now += timedelta(minutes=9)
+        assert harness.groups() == {"Waiting for you": ["Gate work"]}
+        before = harness.agents.version()
+        harness.now += timedelta(minutes=2)
+        assert harness.groups() == {"Idle": ["Gate work"]}
+        assert harness.agents.version() != before
+
+    def test_idle_at_the_first_look(self, harness: _Harness) -> None:
+        """When it finished is not known, so it does not count as newly idle."""
+        harness.show("idle")
+        assert harness.groups() == {"Idle": ["Gate work"]}
+
+    def test_a_failure_keeps_the_times(self, harness: _Harness) -> None:
+        """The page has the reason, and a session is not new when it is back."""
+        harness.show("working")
+        harness.show("idle")
+        harness.error = HarnessError("no answer")
+        harness.agents.poll()
+        assert harness.agents.problems == ("Claude Code: no answer",)
+        assert "Claude Code: no answer" in harness.html()
+        harness.error = None
+        harness.now += timedelta(minutes=11)
+        harness.agents.poll()
+        assert harness.groups() == {"Idle": ["Gate work"]}
+
+    def test_an_error_in_an_adapter(self, harness: _Harness) -> None:
+        """It does not stop the polling, and its text is not shown."""
+        harness.error = KeyError("secret")
+        harness.agents.poll()
+        assert harness.agents.problems == ("Claude Code: KeyError",)
+
+
+class TestPages:
+    """The Agents tab."""
+
+    def test_off(self, harness: _Harness) -> None:
+        """Without the setting there is no tab, and no page."""
+        client = create_app(Stores(harness.sources)).test_client()
+        assert b"tab-agents" not in client.get("/").data
+        assert client.get("/agents").status_code == 404
+
+    @pytest.mark.parametrize("single", [False, True])
+    def test_without_an_issue(self, harness: _Harness, single: bool) -> None:
+        """It is listed, and the number is on every page."""
+        harness.show("waiting", name="<b>Gate</b>")
+        html = harness.html(single=single)
+        assert "Waiting for you (1)" in html
+        assert '<div class="ag"><b>&lt;b&gt;Gate' in html
+        assert "1 waiting for you" in harness.html("/", single=single)
+
+    def test_no_number_without_waiting(self, harness: _Harness) -> None:
+        """The tab is there without it."""
+        harness.show("working")
+        html = harness.html("/")
+        assert "tab-agents" in html
+        assert "agn" not in html
+
+    def test_no_agents(self, harness: _Harness) -> None:
+        """An empty page states only the fact."""
+        harness.agents.poll()
+        assert "No running agents." in harness.html()
+
+    def test_phone_has_them_on_repos(self, harness: _Harness) -> None:
+        """The Repos page lists them above the repos."""
+        harness.show("waiting")
+        html = harness.html("/repos")
+        assert html.index("Gate work") < html.index("<h2>Open issues")
+
+    def test_issue(self, harness: _Harness, monkeypatch: pytest.MonkeyPatch) -> None:
+        """The newest link to an issue in progress names it, and the page opens it."""
+
+        def links(path: Path) -> list[AgentLink]:
+            if path.parent.name != "farm":
+                return []
+            made = [(harness.issue, 1), (harness.ready, 2), ("farm-gone", 3)]
+            return [
+                AgentLink(
+                    "claude-code", "id-Gate work", issue_id, harness.now + n * hour
+                )
+                for issue_id, n in made
+            ]
+
+        hour = timedelta(hours=1)
+        monkeypatch.setattr(module, "read_links", links)
+        harness.show("working")
+        html = harness.html()
+        assert "<h1>Mend the gate</h1>" in html
+        assert "Feed the hens" not in html
+        assert harness.issue in html
+
+    def test_version(self, harness: _Harness) -> None:
+        """An open page is told about a change of status, but not of time."""
+        client = harness.client()
+        harness.show("working")
+        before = client.get("/version").data
+        harness.now += timedelta(minutes=5)
+        harness.agents.poll()
+        assert client.get("/version").data == before
+        harness.show("waiting")
+        assert client.get("/version").data != before

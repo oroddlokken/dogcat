@@ -15,6 +15,7 @@ Run `dcat web` in a repo and open the address that it prints. It runs until Ctrl
 | `--depth` | | `depth` in `[[folder]]` | | Show every repo in the current folder and up to this many levels below it. |
 | `--exclude` | | `exclude` in `[[folder]]` | | With `--depth`, leave out the folders that match this pattern. Can be repeated. |
 | `--allow-host` | | | | Also answer requests for this host name. Can be repeated. |
+| `--agents` | `DCAT_WEB_AGENTS` | `agents` | | Show the running agents of these harnesses, see "Running agents". Names with commas between them, or a list in the file. |
 | `--reload` | | | | For development, see below. `--help` does not list it. |
 
 An option takes precedence over its variable, and the variable over the file. The search for repos skips
@@ -87,11 +88,31 @@ With `--reload`, the answer has a second part after a hyphen, which changes when
 or a static file does. `dev.js` then loads the page again. While the code cannot start, the parent
 process answers `broken-` and a number.
 
+### Running agents
+
+With `--agents claude-code` there is an Agents tab with the live sessions whose folder is in one of the
+repos. `claude-code` is the only harness so far. Without the setting no command is run and there is no tab.
+
+- `agents.py` asks each harness in the background: every 2 seconds while a page is open, and otherwise
+  every 15 seconds, so that a session that finishes meanwhile is noticed.
+- For Claude Code it runs `claude agents --json`. The output does not say when a status changed, so the
+  time is from when `dcat web` first saw it. A session that was already in its status at the first look
+  has no time, also after a restart of the server.
+- The issue of an agent is from the links that `agent_links.py` saves. Only an issue in progress counts.
+  dcat commands save links only while the server runs with `--agents`, see
+  [agent sessions](sharing-a-database.md#agent-sessions).
+- `/version` also changes when an agent's name, status, group or issue does. It starts no command.
+- A harness that cannot be read has the reason on the page.
+
+To add a harness, write a function that returns its sessions, and add it to `ADAPTERS` in `agents.py` and
+its name to `HARNESSES` in `config.py`. Tests must not run a real harness.
+
 ## dogcatweb.toml
 
 ```toml
 host = "127.0.0.1"
 port = 48042
+agents = ["claude-code"]
 
 [[folder]]
 path = "~/src"
@@ -119,7 +140,7 @@ email = "me@work.example"
   two tables gets the `email` of the one whose `path` is closest to it.
 - An unknown key and a missing folder give a warning. Invalid TOML, a value of the wrong type and no
   repos are errors with exit code 1.
-- `host` and `port` are at the top of the file. A `port` in use is an error; another one is never chosen.
+- `host`, `port` and `agents` are at the top of the file. A `port` in use is an error; another one is never chosen.
 
 ## Decided
 
@@ -192,6 +213,10 @@ email = "me@work.example"
 - Rows and cards: "manual" and the labels are in the facts, "P1, bug, 5mo ago, cli, docs", and comments are a speech bubble with the number after them. One-line rows leave the labels out. A blocked issue has "blocked by <ID>" on a line below, and more than two are counted. One-line rows leave that line out; cards keep it.
 - Clicking the ID in the open issue copies it; in a list or on a card it opens the issue, like the rest of the row. Printing gives only the issue, with real dates.
 
+- Agents: a tab, grouped by Waiting for you, Working and Idle, with the number of those waiting on every page. The number has no colour of its own. An agent without an issue is listed with its repo. "Waiting for you" has the agents that are stopped until the user answers, and those that finished their turn less than 10 minutes ago.
+- Agents are off by default, and turned on with a list of harnesses. The same setting makes dcat record the issue of an agent; there is no separate config key.
+- An agent's issue is known only when the agent itself set it to in progress. The page never guesses it.
+
 ### Damaged files and names
 
 - A line below the top bar on every page names each damaged repo with a link, and says how many lines, or that the file, cannot be read. The repo has a warning triangle in the repo column, and on a phone the Repos tab has it.
@@ -208,6 +233,7 @@ email = "me@work.example"
 ### Phone
 
 - Not decided: what the graph is on a phone. For now it is a list, with subtasks indented below their epic and "blocked by <ID>" in place of the arrows.
+- Agents are on the Repos tab, above the repos, and Repos has the number. Not decided: their place for a single repo, which has no Repos tab. For now they are a seventh tab there.
 - Tabs at the bottom, search as a tab. The board is the first one, and all six stay: Board, Ready, Latest, Closed, Repos, Search. Back is a link above the title, and it scrolls away with the text. Back returns to the list you came from. The issue's title stays at the top.
 
 ### Words
@@ -276,4 +302,5 @@ These are not from the design of the pages.
 - Left out on purpose: snooze dates on rows, who deleted an issue and why, and comment IDs.
 - With an issue open on the board: folding the other columns, or a narrower issue. A "commented" row on Latest that opens at the comment, or has its first line. Search that shows closed matches at once.
 - Enter to move into the issue; Ready by repo, with only a total, or without a filter; epics last in each priority or left out of Ready; all changes counted on Latest, or no numbers; the close reason, in one line, three lines or as a setting; search only from the start of words; short IDs, or no type and age, in narrow windows; comments never folded; the open issue on top of the board; tabs at the top that follow the chosen repo.
+- Agents: every agent in the left column, or in a strip below the top bar; only on the board, with dashed cards for those without an issue. A yellow number. Counting only agents that are stopped, or all idle ones; 30 minutes, or no time limit. A plain on/off setting, or a choice under Display. On a phone, a seventh tab with several repos, or in place of Closed.
 - Many single-letter keys with a ? overview; only the four old keys.

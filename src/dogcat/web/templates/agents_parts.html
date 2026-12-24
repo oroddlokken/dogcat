@@ -1,0 +1,22 @@
+{# The running agents, in groups. An agent with an issue is a row that opens it. #}
+{% macro facts(agent) %}{{ agent.title }}{% if agent.since %}, {% if agent.state == "idle" %}finished {{ agent.since | ago }}{% else %}{{ agent.since | lasted }}{% endif %}{% endif %}{% endmacro %}
+
+{% macro groups(current) %}
+{% for text in agent_problems %}<p class="none">{{ text }}</p>{% endfor %}
+{% for key, title, found in agent_groups %}
+<div class="grp"><h2>{{ title }} ({{ found | length }})</h2>
+{% for agent, x in found %}
+{% if x %}
+<a class="it"{% if not single %} data-r="{{ x.repo.name }}"{% endif %} href="{{ url_for('issue', name=x.repo.name, id=x.issue.full_id) }}"{% if x.issue is sameas current %} aria-current="true"{% endif %}>
+{%- if single %}<span class="iid">{{ x.issue.full_id }}</span>{% else %}<span class="rn {{ hues[x.repo.name] }}" title="{{ x.repo.name }}"><span>{{ x.issue.namespace }}</span><span>-{{ x.issue.id }}</span></span>{% endif -%}
+<b>{{ agent.name }}</b><small>{{ facts(agent) }}<span class="ln">{{ x.issue.title }}</span></small></a>
+{% else %}
+<div class="ag"><b>{{ agent.name }}</b><small>{{ facts(agent) }}</small>{% if not single %}<span class="rn {{ hues[agent.repo] }}"><span>{{ agent.repo }}</span></span>{% endif %}</div>
+{% endif %}
+{% endfor %}
+</div>
+{% endfor %}
+{% endmacro %}
+
+{# The number of agents that wait for the user. #}
+{% macro waiting() %}{% for key, title, found in agent_groups if key == "waiting" %}<span class="agn" title="{{ found | length }} waiting for you">{{ found | length }}<span class="vh"> waiting for you</span></span>{% endfor %}{% endmacro %}

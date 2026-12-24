@@ -6,6 +6,7 @@ only the standard library, a TOML parser and ``dogcat.web.address``.
 
 from __future__ import annotations
 
+import os
 import tomllib
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -24,7 +25,11 @@ EXCLUDE_NEEDS_DEPTH = (
     f"--exclude needs --depth. For the folders of a {WEB_CONFIG_FILENAME}, "
     "use the exclude key in the file."
 )
-_KEYS = ("host", "port", "folder")
+AGENTS_VARIABLE = "DCAT_WEB_AGENTS"
+# The agent harnesses that can be turned on. Each has an adapter in agents.py, which the
+# parent process of --reload must not import.
+HARNESSES = ("claude-code",)
+_KEYS = ("host", "port", "agents", "folder")
 _FOLDER_KEYS = ("path", "depth", "exclude", "name", "email")
 
 
@@ -59,6 +64,7 @@ class WebConfig:
 
     host: str | None = None
     port: int | None = None
+    agents: tuple[str, ...] = ()
     folders: tuple[Folder, ...] = ()
     warnings: tuple[str, ...] = ()
 
@@ -80,6 +86,15 @@ class Choice:
     identities: dict[str, Identity]
     single: bool = False
     config: WebConfig = field(default_factory=WebConfig)
+
+    @property
+    def folders(self) -> list[tuple[str, Path]]:
+        """A repo name and a folder of that repo, for each folder that a repo has.
+
+        With a ``.dogcatrc`` the store is in another folder than the repo.
+        """
+        own = [(name, x.folder) for name, x in self.identities.items()]
+        return [*own, *((name, path.parent) for name, path in self.sources)]
 
 
 def load_config(path: Path) -> WebConfig:
@@ -110,6 +125,12 @@ def load_config(path: Path) -> WebConfig:
     host, port = data.get("host"), data.get("port")
     check(host is None or (isinstance(host, str) and bool(host)), "host is not a text")
     check(port is None or type(port) is int, "port is not a whole number")
+    agents: Any = data.get("agents", [])
+    check(
+        isinstance(agents, list)
+        and all(isinstance(x, str) for x in cast("list[Any]", agents)),
+        "agents is not a list of texts",
+    )
     tables = data.get("folder", [])
     is_list = isinstance(tables, list)
     check(
@@ -158,7 +179,33 @@ def load_config(path: Path) -> WebConfig:
                 email.strip() if email else None,
             )
         )
-    return WebConfig(host, port, tuple(folders), tuple(warnings))
+    return WebConfig(
+        host,
+        port,
+        tuple(cast("list[str]", agents)),
+        tuple(folders),
+        tuple(warnings),
+    )
+
+
+def resolve_agents(option: str | None, file_agents: Sequence[str] = ()) -> list[str]:
+    """Return the harnesses to show: the option, the variable or the file.
+
+    The option and the variable have names with commas between them. An empty option
+    turns off what the variable or the file turns on.
+
+    Raises:
+        ConfigError: For a name that is not in ``HARNESSES``.
+    """
+    text = os.environ.get(AGENTS_VARIABLE) if option is None else option
+    names = list(file_agents) if text is None else text.split(",")
+    chosen = list(dict.fromkeys(name.strip() for name in names if name.strip()))
+    for name in chosen:
+        if name not in HARNESSES:
+            known = ", ".join(HARNESSES)
+            msg = f"Unknown agent harness: {name}. Known: {known}."
+            raise ConfigError(msg)
+    return chosen
 
 
 def _find_config(depth: int | None) -> tuple[Path | None, FoundStore | None]:

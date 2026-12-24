@@ -293,6 +293,7 @@ def reload(
     depth: int | None = None,
     allowed: Sequence[str] = (),
     exclude: Sequence[str] = (),
+    agents: str | None = None,
 ) -> int:
     """Run ``dcat web`` with these options in a child that restarts on changes."""
     try:
@@ -311,6 +312,7 @@ def reload(
     command += ["--depth", str(depth)] if depth is not None else []
     # With "=", a pattern that starts with a hyphen is not read as an option.
     command += [f"--exclude={pattern}" for pattern in exclude]
+    command += [f"--agents={agents}"] if agents is not None else []
     for name in allowed:
         command += ["--allow-host", name]
     with sock:
@@ -347,6 +349,7 @@ def main() -> None:
     parser.add_argument("--depth", type=int)
     parser.add_argument("--exclude", action="append", default=[])
     parser.add_argument("--allow-host", action="append", default=[])
+    parser.add_argument("--agents")
     parser.add_argument("--reload", action="store_true", help=argparse.SUPPRESS)
     # The parent and the child both run in this folder, so the child does not get it.
     parser.add_argument("-C", "--repo", type=Path)
@@ -363,7 +366,12 @@ def main() -> None:
             sys.exit(1)
     sys.exit(
         reload(
-            chosen.host, chosen.port, chosen.depth, chosen.allow_host, chosen.exclude
+            chosen.host,
+            chosen.port,
+            chosen.depth,
+            chosen.allow_host,
+            chosen.exclude,
+            chosen.agents,
         )
     )
 

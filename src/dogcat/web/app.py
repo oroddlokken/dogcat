@@ -16,6 +16,7 @@ if TYPE_CHECKING:
 
     from werkzeug.exceptions import InternalServerError
 
+    from dogcat.web.agents import Agents
     from dogcat.web.stores import Stores
 
 # Issue text is Markdown and can contain a remote image, which the browser would
@@ -30,6 +31,7 @@ _CONTENT_SECURITY_POLICY = (
 def create_app(
     stores: Stores,
     *,
+    agents: Agents | None = None,
     folder: str = "",
     trusted_hosts: Sequence[str] | None = None,
     reload: bool = False,
@@ -38,6 +40,7 @@ def create_app(
 
     Args:
         stores: The stores to show.
+        agents: The running agents to show, or None when that is turned off.
         folder: What another ``dcat web`` names when it finds this one on its port.
         trusted_hosts: The Host headers to answer, or None to answer all.
         reload: Development mode: templates are read again when they change, open
@@ -79,6 +82,8 @@ def create_app(
     def current_version() -> str:
         # live.js uses the part before the hyphen, and dev.js the part after it.
         value = stores.version()
+        if agents:
+            value += agents.version()
         return f"{value}-{process}-{_files_version(app)}" if reload else value
 
     @app.get("/version")
@@ -88,8 +93,8 @@ def create_app(
     from dogcat.web.goto import add_goto
     from dogcat.web.pages import add_pages, tabs_for
 
-    add_pages(app, stores, current_version)
-    add_goto(app, stores, tabs_for(stores))
+    add_pages(app, stores, current_version, agents)
+    add_goto(app, stores, tabs_for(stores, agents))
     return app
 
 

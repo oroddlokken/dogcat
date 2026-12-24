@@ -188,6 +188,12 @@ html.mac .off-mac, html:not(.mac) .on-mac { display: none; }
 .epic > summary .it, .tree > .it { padding-left: 28px; }
 .epic > .in .it { --d: 1; padding-left: 46px; }
 
+/* An agent without an issue has nothing to open */
+.ag { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 12px; align-items: end; padding: 9px 18px 10px; border-bottom: 1px solid var(--hair); }
+.ag b { grid-column: 1 / -1; font-weight: 600; line-height: 1.35; overflow-wrap: anywhere; }
+.ag small { grid-area: 2 / 1; font-size: 13px; color: var(--mut); }
+.agn { margin-left: 6px; }
+
 /* Board */
 .panes.board { grid-template-columns: 220px minmax(0, 1fr); }
 .panes.board:has(> .read:not(:empty)) { grid-template-columns: 220px minmax(0, 1fr) minmax(400px, 44%); }
@@ -473,6 +479,7 @@ dialog::backdrop { background: rgb(0 0 0 / 35%); }
   .top nav { width: 100%; gap: 0; }
   .top nav a { flex: 1; text-align: center; padding: 14px 0; border-radius: 0; font-size: 13px; }
   .top nav .ph { display: block; }
+  body:not(.solo) .tab-agents { display: none; } /* on the Repos tab */
   .top nav a[aria-current] { background: none; color: #fff; font-weight: 700; box-shadow: inset 0 3px 0 #fff; }
   .mid { border: 0; }
   .mid h2 { position: static; }

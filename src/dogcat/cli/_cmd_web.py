@@ -8,6 +8,13 @@ from typing import Annotated
 import typer
 
 
+def complete_harnesses(incomplete: str) -> list[tuple[str, str]]:
+    """Return the harnesses for ``--agents``."""
+    from dogcat.web.config import HARNESSES
+
+    return [(x, "Agent harness") for x in HARNESSES if x.startswith(incomplete)]
+
+
 def register(app: typer.Typer) -> None:
     """Register the web UI command."""
 
@@ -47,6 +54,14 @@ def register(app: typer.Typer) -> None:
                 help="Also answer requests for this host name. Can be repeated.",
             ),
         ] = None,
+        agents: str | None = typer.Option(
+            None,
+            "--agents",
+            metavar="NAMES",
+            autocompletion=complete_harnesses,
+            help="Show the running agents of these harnesses, with commas between "
+            "them. Known: claude-code. Default: DCAT_WEB_AGENTS, dogcatweb.toml, none.",
+        ),
         reload: bool = typer.Option(
             False,
             "--reload",
@@ -65,20 +80,28 @@ def register(app: typer.Typer) -> None:
             resolve_address,
             trusted_hosts,
         )
-        from dogcat.web.config import EXCLUDE_NEEDS_DEPTH, ConfigError, choose
+        from dogcat.web.config import (
+            EXCLUDE_NEEDS_DEPTH,
+            ConfigError,
+            choose,
+            resolve_agents,
+        )
 
         if exclude and depth is None:
             echo_error(EXCLUDE_NEEDS_DEPTH)
             raise typer.Exit(1)
         if reload:
             raise typer.Exit(
-                reloader.reload(host, port, depth, allow_host or (), exclude or ())
+                reloader.reload(
+                    host, port, depth, allow_host or (), exclude or (), agents
+                )
             )
 
         def warn(text: str) -> None:
             if not os.environ.get(reloader.RESTART_VARIABLE):
                 typer.echo(f"Warning: {text}", err=True)
 
+        from dogcat.web.agents import Agents
         from dogcat.web.app import create_app
         from dogcat.web.server import serve
         from dogcat.web.stores import Stores
@@ -87,14 +110,19 @@ def register(app: typer.Typer) -> None:
             choice = choose(depth, warn, exclude or ())
             file = choice.config
             host, port = resolve_address(host, port, file.host, file.port)
+            harnesses = resolve_agents(agents, file.agents)
             inherited = reloader.inherited_socket()
             stores = Stores(
                 choice.sources,
                 single=choice.single,
                 identities=choice.identities,
             )
+            running = (
+                Agents(harnesses, choice.folders, choice.sources) if harnesses else None
+            )
             app = create_app(
                 stores,
+                agents=running,
                 folder=choice.scope,
                 trusted_hosts=trusted_hosts(host, allow_host or ()),
                 reload=inherited is not None,
@@ -107,4 +135,4 @@ def register(app: typer.Typer) -> None:
             if warning := exposure_warning(host):
                 warn(warning)
             print(format_url(host, sock.getsockname()[1]), flush=True)
-        serve(app, sock, stores)
+        serve(app, sock, stores, running)

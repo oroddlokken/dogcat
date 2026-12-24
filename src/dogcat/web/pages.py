@@ -39,6 +39,7 @@ if TYPE_CHECKING:
     from flask import Flask
 
     from dogcat.models import Issue
+    from dogcat.web.agents import Agent, Agents
     from dogcat.web.stores import Repo, Stores
 
 THEME_COOKIE = "dcat_theme"
@@ -68,9 +69,15 @@ _MIXED_TABS = ("start", "latest", "ready", "closed", "search")
 _UNITS = ((86400 * 365, "y"), (86400 * 30, "mo"), (86400, "d"), (3600, "h"), (60, "m"))
 
 
-def add_pages(app: Flask, stores: Stores, version: Callable[[], str]) -> None:
-    """Add the pages to the app."""
+def add_pages(
+    app: Flask,
+    stores: Stores,
+    version: Callable[[], str],
+    agents: Agents | None = None,
+) -> None:
+    """Add the pages to the app. ``agents`` is None when they are not shown."""
     app.add_template_filter(ago)
+    app.add_template_filter(lasted)
     app.add_template_filter(words)
     app.add_template_filter(damage_summary)
     # The golden angle gives neighbours distant hues.
@@ -121,6 +128,26 @@ def add_pages(app: Flask, stores: Stores, version: Callable[[], str]) -> None:
 
         return with_filter
 
+    def agent_groups() -> list[tuple[str, str, list[tuple[Agent, ListRow | None]]]]:
+        """Return the key, the heading, and the agents with their issue, per group."""
+        if not agents:
+            return []
+        repos = {repo.name: repo for repo in stores.repos()}
+        states_of = _remember_states()
+
+        def row(agent: Agent) -> ListRow | None:
+            for name, full_id in agent.links:
+                repo = repos.get(name)
+                issue = repo and repo.issues.get(full_id)
+                if repo and issue and states_of(repo)[full_id] == "in_progress":
+                    return ListRow(repo, issue, "in_progress")
+            return None
+
+        return [
+            (key, title, [(agent, row(agent)) for agent in found])
+            for key, title, found in agents.grouped()
+        ]
+
     def page(
         template: str, title: str, tab: str, *, repo: Repo | None = None, **values: Any
     ) -> str:
@@ -140,7 +167,9 @@ def add_pages(app: Flask, stores: Stores, version: Callable[[], str]) -> None:
             "single": single,
             "damaged": [r for r in repos if r.damaged],
             "damage": describe_damage(single if single and single.unreadable else repo),
-            "tabs": tabs_for(stores),
+            "tabs": tabs_for(stores, agents),
+            "agent_groups": agent_groups(),
+            "agent_problems": agents.problems if agents else (),
             "mixed_tabs": _MIXED_TABS,
             "busy": [r for r in repos if r.open],
             "idle": [r for r in repos if not r.open and not r.unreadable],
@@ -394,6 +423,22 @@ def add_pages(app: Flask, stores: Stores, version: Callable[[], str]) -> None:
             with_closed=".".join(dict.fromkeys([*include, "closed"])),
         )
 
+    if agents:
+
+        @app.get("/agents")
+        def running() -> str:
+            shown = _opened(stores)
+            rows = [row for _, _, found in agent_groups() for _, row in found if row]
+            chosen = shown or next(iter(rows), None)
+            return page(
+                "agents.html",
+                shown.issue.title if shown else "Agents",
+                "running",
+                chosen=chosen,
+                view=view_of(chosen),
+                newest_first=_newest_first(),
+            )
+
     if stores.single:
 
         @app.get("/issues")
@@ -407,9 +452,12 @@ def add_pages(app: Flask, stores: Stores, version: Callable[[], str]) -> None:
             return page("repos.html", "Repos", "repos")
 
 
-def tabs_for(stores: Stores) -> tuple[tuple[str, str], ...]:
+def tabs_for(
+    stores: Stores, agents: Agents | None = None
+) -> tuple[tuple[str, str], ...]:
     """Return the endpoint and the name of each tab."""
-    return _TABS_SINGLE if stores.single else _TABS_MANY
+    tabs = _TABS_SINGLE if stores.single else _TABS_MANY
+    return (*tabs, ("running", "Agents")) if agents else tabs
 
 
 def _newest_first() -> bool:
@@ -461,6 +509,14 @@ def ago(moment: datetime) -> Markup:
         if seconds >= size:
             text = f"{int(seconds // size)}{unit} ago"
             break
+    return Markup('<time title="{}">{}</time>').format(f"{moment:%Y-%m-%d %H:%M}", text)
+
+
+def lasted(moment: datetime) -> Markup:
+    """Return how long something has lasted, with its start as a tooltip."""
+    moment = moment.astimezone()
+    seconds = (datetime.now(UTC) - moment).total_seconds()
+    text = next((f"{int(seconds // n)}{u}" for n, u in _UNITS if seconds >= n), "<1m")
     return Markup('<time title="{}">{}</time>').format(f"{moment:%Y-%m-%d %H:%M}", text)
 
 

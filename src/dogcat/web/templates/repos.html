@@ -1,4 +1,5 @@
 {% extends "frame.html" %}
 {% import "damage_parts.html" as marks %}
+{% import "agents_parts.html" as running with context %}
 {% macro line(r) %}<a class="rp" href="{{ url_for('repo', name=r.name) }}"><span>{{ r.name }}</span><span>{{ marks.repo_mark(r) }}{{ r.open | length or "" }}</span></a>{% endmacro %}
-{% block list %}<h1 class="vh">Repos</h1><div class="repos-view">{% with place = "listview" %}{% include "display.html" %}{% endwith %}</div>{% if damaged | selectattr("unreadable") | list %}<h2>Cannot be read</h2>{% for r in damaged if r.unreadable %}{{ line(r) }}{% endfor %}{% endif %}<h2>Open issues</h2>{% for r in busy %}{{ line(r) }}{% endfor %}<h2>No open issues</h2>{% for r in idle %}{{ line(r) }}{% endfor %}{% endblock %}
+{% block list %}<h1 class="vh">Repos</h1><div class="repos-view">{% with place = "listview" %}{% include "display.html" %}{% endwith %}</div>{{ running.groups(none) }}{% if damaged | selectattr("unreadable") | list %}<h2>Cannot be read</h2>{% for r in damaged if r.unreadable %}{{ line(r) }}{% endfor %}{% endif %}<h2>Open issues</h2>{% for r in busy %}{{ line(r) }}{% endfor %}<h2>No open issues</h2>{% for r in idle %}{{ line(r) }}{% endfor %}{% endblock %}
