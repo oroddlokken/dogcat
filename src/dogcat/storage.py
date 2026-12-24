@@ -70,7 +70,7 @@ from dogcat.models_serde import precheck_issue_record
 from dogcat.write_hook import WriteHookRejectedError, run_pre_write_hook
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Generator
+    from collections.abc import Callable, Generator, Sequence
     from contextlib import AbstractContextManager
     from typing import Concatenate, ParamSpec
 
@@ -879,15 +879,22 @@ class JSONLStorage(EventEmitterMixin):
         created_by: str | None = None,
         metadata: dict[str, Any] | None = None,
         timestamp: datetime | None = None,
+        depends_on: Sequence[str] = (),
+        blocks: Sequence[str] = (),
     ) -> Issue:
         """Generate an ID, build an :class:`Issue`, and persist it.
 
         Does the whole construction step — namespace lookup, IDGenerator,
         ``generate_issue_id``, building the Issue, ``create`` — so a caller never
-        generates an id itself. Wiring dependencies and validating references stay with
+        generates an id itself. Validating ``parent`` and ``duplicate_of`` stays with
         the caller.
 
-        Every parameter maps onto the :class:`~dogcat.models.Issue` field of
+        ``depends_on`` and ``blocks`` are ids, partial or full, of the issues to add
+        dependencies on and from. They are checked before anything is written, and the
+        issue and its dependencies are saved in one write, so a refused dependency
+        leaves the store unchanged.
+
+        Every other parameter maps onto the :class:`~dogcat.models.Issue` field of
         the same name; see that class for field semantics and defaults
         (``status`` defaults to ``OPEN``, ``priority`` to 2 / Medium). Four
         parameters do more than a plain assignment: ``timestamp`` seeds both
@@ -902,10 +909,26 @@ class JSONLStorage(EventEmitterMixin):
             The created and persisted issue.
 
         Raises:
-            ValueError: Propagated from :meth:`create` when the generated ID
-                already exists or the built issue fails validation.
+            ValueError: If an issue in ``depends_on`` or ``blocks`` does not exist or
+                the two would create a dependency cycle. Also propagated from
+                :meth:`create` when the generated ID already exists or the built issue
+                fails validation.
         """
+        from dogcat.deps import would_create_cycle
         from dogcat.idgen import IDGenerator
+
+        dependency_ids = [self._resolve_or_raise(i) for i in depends_on]
+        blocked_ids = [self._resolve_or_raise(i) for i in blocks]
+        for blocked_id in blocked_ids:
+            for dependency_id in dependency_ids:
+                # The new issue connects the two, so there is a cycle if the one it
+                # depends on already depends on the one it blocks.
+                if would_create_cycle(self, blocked_id, dependency_id):
+                    msg = (
+                        f"Cannot create an issue that depends on {dependency_id} and "
+                        f"blocks {blocked_id}: it would create a dependency cycle"
+                    )
+                    raise ValueError(msg)
 
         ts = timestamp or datetime.now().astimezone()
         idgen = IDGenerator(existing_ids=self.get_issue_ids(), namespace=namespace)
@@ -935,7 +958,17 @@ class JSONLStorage(EventEmitterMixin):
             created_at=ts,
             updated_at=ts,
         )
-        return self.create(issue)
+        with self.batch():
+            created = self.create(issue)
+            for dependency_id in dependency_ids:
+                self.add_dependency(
+                    created.full_id, dependency_id, "blocks", created_by=created_by
+                )
+            for blocked_id in blocked_ids:
+                self.add_dependency(
+                    blocked_id, created.full_id, "blocks", created_by=created_by
+                )
+        return created
 
     def _refuse_parent_cycle(self, issue_id: str, parent_id: str) -> None:
         """Raise if making ``parent_id`` the parent of ``issue_id`` creates a cycle.

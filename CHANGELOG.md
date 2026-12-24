@@ -40,6 +40,7 @@
 - **`dcat mark-manual` saves who made the change.** It ignored `--by` and saved no name, or the name of the previous editor in the history (closes dogcat-bcvs).
 - **`dcat label` and deleting an issue in the TUI save who made the change.** Without `--by`, a label change was saved under the name of the previous editor. A delete in the TUI saved no name (closes dogcat-3rcx).
 - **Comments, dependencies, links, `dcat rename-namespace` and the TUI save who made the change.** Without `--by`, `dcat dep add`, `dcat link add`, `dcat rename-namespace` and the dependencies of `dcat create` saved no name. A comment change and an edit in the TUI left the name of the previous editor, and an issue created in the TUI had no author (closes dogcat-26pn).
+- **`dcat create` saves nothing when a dependency is refused.** It exited 1 but had already saved the issue, so running the corrected command again made a duplicate. The issue and its dependencies are now one write, also in the TUI, where the form stays open with the error (closes dogcat-2lge).
 
 ### Development
 

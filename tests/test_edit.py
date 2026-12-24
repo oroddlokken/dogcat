@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Any, cast
+from typing import TYPE_CHECKING, Any, cast
 from unittest.mock import MagicMock
 
 import pytest
@@ -24,6 +24,9 @@ from dogcat.tui.detail_panel import IssueDetailPanel
 from dogcat.tui.editor import IssueEditorApp
 from dogcat.tui.picker import IssuePickerApp
 from dogcat.tui.shared import make_issue_label
+
+if TYPE_CHECKING:
+    from collections.abc import Sequence
 
 
 def _make_issue(**kwargs: object) -> Issue:
@@ -57,7 +60,12 @@ def _make_storage() -> MagicMock:
     storage.get.return_value = None
     storage.get_issue_ids.return_value = set()
 
-    def _create_issue(**kwargs: Any) -> Issue:
+    def _create_issue(
+        *,
+        depends_on: Sequence[str] = (),  # noqa: ARG001 - not fields of an Issue
+        blocks: Sequence[str] = (),  # noqa: ARG001
+        **kwargs: Any,
+    ) -> Issue:
         issue = Issue(id="abcd", **kwargs)
         storage.create(issue)
         return issue

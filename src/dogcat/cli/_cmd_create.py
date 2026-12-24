@@ -96,7 +96,7 @@ def _resolve_create_references(
     Returns the resolved ``(duplicate_of, parent)`` strings (or ``None``
     when the original flag was not provided). ``depends_on`` and
     ``blocks`` are validated for existence but their resolved form isn't
-    needed by the caller (``add_dependency`` resolves again).
+    needed by the caller (``create_issue`` resolves again).
     """
     from ._helpers import require_resolved_id
 
@@ -111,31 +111,6 @@ def _resolve_create_references(
     if parent:
         parent = require_resolved_id(storage, parent, label="Parent issue")
     return duplicate_of, parent
-
-
-def _apply_create_dependencies(
-    storage: Any,
-    full_id: str,
-    *,
-    depends_on: str | None,
-    blocks: str | None,
-    created_by: str | None,
-) -> None:
-    """Add the post-create ``depends_on`` / ``blocks`` dependencies."""
-    if depends_on:
-        storage.add_dependency(
-            full_id,
-            depends_on,
-            "blocks",
-            created_by=created_by,
-        )
-    if blocks:
-        storage.add_dependency(
-            blocks,
-            full_id,
-            "blocks",
-            created_by=created_by,
-        )
 
 
 _CREATE_DOC = """\
@@ -392,7 +367,7 @@ def register(app: typer.Typer) -> None:
             )
 
             # Validate dependency / parent / duplicate references exist
-            # BEFORE creating the issue (atomic operation).
+            # before creating the issue.
             duplicate_of, parent = _resolve_create_references(
                 storage,
                 depends_on=depends_on,
@@ -420,14 +395,8 @@ def register(app: typer.Typer) -> None:
                 duplicate_of=duplicate_of,
                 created_by=final_created_by,
                 metadata=issue_metadata,
-            )
-
-            _apply_create_dependencies(
-                storage,
-                issue.full_id,
-                depends_on=depends_on,
-                blocks=blocks,
-                created_by=final_created_by,
+                depends_on=[depends_on] if depends_on else [],
+                blocks=[blocks] if blocks else [],
             )
 
             if issue.status is Status.IN_PROGRESS:

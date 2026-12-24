@@ -862,8 +862,8 @@ class IssueDetailPanel(Widget, can_focus=True, can_focus_children=True):
         caller refuse to half-apply a form (e.g. commit a title change but
         bail on a bad dep id).
 
-        Reads storage only, so it runs either on the event loop (update mode)
-        or on the worker thread after the issue exists (create mode).
+        Reads storage only, so it runs on the event loop. A new issue does not come
+        here: ``create_issue`` checks its dependencies.
         """
         from dogcat.deps import would_create_cycle
 
@@ -980,8 +980,8 @@ class IssueDetailPanel(Widget, can_focus=True, can_focus_children=True):
             self._do_create(title, type_val, status_val, priority_val, description)
         else:
             # Pre-validate the dep diff so a bad dep id never half-applies a
-            # form save (e.g. title commits, then deps fail). For create mode
-            # the issue doesn't exist yet, so we validate post-create instead.
+            # form save (e.g. title commits, then deps fail). In create mode
+            # ``create_issue`` checks them before it writes anything.
             errors, plan = self._compute_dep_plan(self._issue.full_id)
             if errors:
                 self.notify(
@@ -1218,30 +1218,22 @@ class IssueDetailPanel(Widget, can_focus=True, can_focus_children=True):
         new_depends_on: list[str],
         new_blocks: list[str],
     ) -> _SaveResult:
-        """Write a new issue and its dependencies. Runs on a worker thread."""
+        """Write a new issue and its dependencies. Runs on a worker thread.
+
+        They are one write, so a refused dependency creates nothing and the form
+        stays open.
+        """
         from dogcat.cli._helpers import get_default_operator
 
         try:
             issue = self._storage.create_issue(
-                **fields, created_by=get_default_operator()
+                **fields,
+                created_by=get_default_operator(),
+                depends_on=new_depends_on,
+                blocks=new_blocks,
             )
         except (ValueError, RuntimeError, OSError) as e:
             return _SaveResult(error=f"Create failed: {e}")
-
-        # Now that the new issue exists in storage we can validate dep IDs
-        # (cycle checks are vacuous — a fresh issue has no graph edges yet).
-        errors, plan = self._plan_deps(issue.full_id, new_depends_on, new_blocks)
-        if errors:
-            return _SaveResult(
-                issue=issue,
-                warning="Issue created, but dependency error:\n" + "\n".join(errors),
-            )
-        try:
-            self._apply_dep_plan(issue.full_id, plan)
-        except _PartialDepCommitError as e:
-            return _SaveResult(
-                issue=issue, warning=f"Issue created, but {e.describe()}"
-            )
         return _SaveResult(issue=issue)
 
     def _commit_update(
