@@ -36,7 +36,11 @@ below a folder. It is `dcat web --reload`, which `--help` does not list and whic
 Linux.
 
 - A change to a Python file below `src/dogcat` restarts the server. Templates, CSS and JavaScript are
-  read again without a restart. Open pages load again by themselves.
+  read again without a restart.
+- An open page shows an edit of `ui.css` or a template without a reload, so scroll, folds, focus and
+  typed text stay. It loads again after an edit of Python, JavaScript or the font, and of the head in
+  `frame.html`. Reload it yourself to see a changed attribute of an `input`, or a `<details>` that is
+  now open or closed at first: `morph.js` leaves those to the person.
 - Code that cannot start gives a page with the traceback until it is fixed. An error in one request
   gives a traceback on that page only. Without `--reload` the browser never gets a traceback.
 - The parent process (`src/dogcat/web/reloader.py`) has the port and starts the server as a child. At
@@ -102,9 +106,13 @@ page again when the answer has changed, and `morph.js` replaces only the parts t
 It also does so once a minute without a change, since times and snoozes depend on the clock. When
 something is chosen or opened during the fetch, the answer is not used and the page is fetched again.
 
-With `--reload`, the answer has a second part after a hyphen, which changes when the code, a template
-or a static file does. `dev.js` then loads the page again. While the code cannot start, the parent
-process answers `broken-` and a number.
+`version.js` makes the request, and gives the answer to `live.js` and `dev.js`.
+
+With `--reload`, the answer is `<stores>-<code>-<styles>-<templates>`, and `dev.js` compares the last
+three. For the styles it adds the stylesheet again with a query, and removes the old link when the new
+one has loaded. For the templates it fetches the page, and `refresh` in `live.js` makes the whole body
+like it. For the code, which is Python and every other file in `static/`, it loads the page again. While
+the code cannot start, the parent process answers `broken-` and a number, which is also other code.
 
 ### Running agents
 

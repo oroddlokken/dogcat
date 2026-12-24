@@ -62,6 +62,7 @@
 
 ### Development
 
+- **`just web` shows an edit of the CSS or a template without loading the page again.** Scroll, folds, focus and typed text stay. Python and JavaScript edits still load it again (closes dogcat-46s3).
 - **`just web-compare` shows design variants of `dcat web` in numbered panels.** `--check` opens every panel in a browser, reports problems and saves screenshots. The method is in `docs/comparing-designs.md` (closes dogcat-l6y8).
 
 ## 0.16.1 (2026-12-23)

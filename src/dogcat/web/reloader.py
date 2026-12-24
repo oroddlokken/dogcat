@@ -66,6 +66,7 @@ pre {{ font: 13px/1.5 ui-monospace, Menlo, monospace; white-space: pre-wrap }}
 <pre>{text}</pre>
 <script>
 setInterval(async () => {{
+  if (document.hidden) return;
   try {{
     const answer = await fetch("/version", {{ cache: "no-store" }});
     if ((await answer.text()) !== "{version}") location.reload();

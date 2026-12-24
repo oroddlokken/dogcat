@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import secrets
 import traceback
 from pathlib import Path
@@ -44,7 +45,7 @@ def create_app(
         folder: What another ``dcat web`` names when it finds this one on its port.
         trusted_hosts: The Host headers to answer, or None to answer all.
         reload: Development mode: templates are read again when they change, open
-            pages load again when the code changes, and errors show the traceback.
+            pages show changed code, and errors show the traceback.
     """
     app = Flask(__name__, static_folder=None)  # see add_static_files
     app.config["TEMPLATES_AUTO_RELOAD"] = reload
@@ -79,11 +80,11 @@ def create_app(
         return {"app": IDENTITY_APP, "folder": folder}
 
     def current_version() -> str:
-        # live.js uses the part before the hyphen, and dev.js the part after it.
+        # live.js uses the part before the first hyphen, and dev.js the others.
         value = stores.version()
         if agents:
             value += agents.version()
-        return f"{value}-{process}-{_files_version(app)}" if reload else value
+        return f"{value}-{process}{_files_version(app)}" if reload else value
 
     @app.get("/version")
     def version() -> Response:
@@ -99,11 +100,23 @@ def create_app(
     return app
 
 
-def _files_version(app: Flask) -> int:
-    """Return the time of the last change to a template or a static file."""
+def _files_version(app: Flask) -> str:
+    """Return a value each for the scripts, the CSS and the templates.
+
+    A value changes when one of the files does. dev.js shows the last two without a
+    reload. The font is among the scripts, since the browser has it cached.
+    """
     root = Path(app.root_path)
-    files = [path for x in ("templates", "static") for path in (root / x).rglob("*")]
-    return max((_changed(path) for path in files), default=0)
+    static = {path: _changed(path) for path in (root / "static").rglob("*")}
+    styles = {path: time for path, time in static.items() if path.suffix == ".css"}
+    scripts = {path: time for path, time in static.items() if path not in styles}
+    templates = {path: _changed(path) for path in (root / "templates").rglob("*")}
+    return "-".join(_short_hash(x) for x in (scripts, styles, templates))
+
+
+def _short_hash(times: dict[Path, int]) -> str:
+    text = "\n".join(f"{path} {time}" for path, time in sorted(times.items()))
+    return hashlib.sha256(text.encode()).hexdigest()[:8]
 
 
 def _changed(path: Path) -> int:

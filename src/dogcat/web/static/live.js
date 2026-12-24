@@ -3,10 +3,9 @@
 
 import { fetchPage, isOpening, listAddress, watchEnd } from "./list.js";
 import { morph, morphList, undisturbed } from "./morph.js";
+import { onVersion } from "./version.js";
 
 const FRESH_SECONDS = 6;
-/** Without it, a request that is never answered, for example after sleep, ends the updates. */
-const VERSION_TIMEOUT = 5000;
 /** Without a change in a store, times such as "2m ago" still change, and a snooze can end. */
 const REFRESH_AFTER = 60_000;
 /** The parts of an open issue that are marked one by one. */
@@ -20,7 +19,8 @@ const storesPart = (version) => version.split("-")[0] ?? "";
 
 let known = storesPart(document.documentElement.dataset.version ?? "");
 let refreshed = Date.now();
-let busy = false;
+/** What the server sent in the body. Scripts add a message or a dialog beside it. */
+let served = new Set(document.body.children);
 
 /**
  * What a part says, without times such as "2m ago", which change by themselves, and without what
@@ -108,8 +108,26 @@ function mark(changed) {
   }
 }
 
-/** Fetches the list and the open issue again, and shows what differs. */
-async function refresh() {
+/**
+ * Makes the whole body like that of a newer page.
+ * @param {Document} page
+ * @param {Node | null | undefined} read The open issue, when it is not the one of the page.
+ */
+function morphBody(page, read) {
+  if (read) page.querySelector(".read")?.replaceWith(read);
+  const own = [...document.body.children].filter((x) => !served.has(x));
+  page.body.append(...own.map((x) => x.cloneNode(true)));
+  morph(document.body, page.body);
+  served = new Set([...document.body.children].filter((x) => !own.includes(x)));
+}
+
+/**
+ * Fetches the list and the open issue again, and shows what differs.
+ * @param {{ everything?: boolean }} [options] everything: after an edit of a template, the parts
+ *   that no change in a store affects too, and nothing is marked.
+ * @returns {Promise<boolean>} Whether it is done. Otherwise it has to be done again.
+ */
+export async function refresh({ everything = false } = {}) {
   const address = listAddress().href;
   const choices = document.cookie;
   const read = document.querySelector(".read");
@@ -132,7 +150,8 @@ async function refresh() {
   }
   // More rows were loaded meanwhile, or something was chosen, such as the order of the comments.
   // The version is still the old one, so this is done again.
-  if (listAddress().href !== address || document.cookie !== choices) return;
+  if (listAddress().href !== address || document.cookie !== choices) return false;
+  if (everything && (isOpening() || document.querySelector(".read") !== read)) return false;
   const oldRows = new Set(rows().map(identity));
   const oldParts = new Set(issueParts().map(words));
   const full = fullLists();
@@ -145,16 +164,20 @@ async function refresh() {
     }
     morphList(page);
     if (same && next) morph(same, next);
+    if (everything) morphBody(page, issue ? (next ?? read?.cloneNode(true)) : null);
   });
   if (!issue || (same && next)) document.title = title;
   watchEnd();
-  const moved = movedUp(full);
-  mark(rows().filter((row) => !oldRows.has(identity(row)) && !moved.has(row)));
-  if (same) mark(issueParts().filter((part) => !oldParts.has(words(part))));
+  if (!everything) {
+    const moved = movedUp(full);
+    mark(rows().filter((row) => !oldRows.has(identity(row)) && !moved.has(row)));
+    if (same) mark(issueParts().filter((part) => !oldParts.has(words(part))));
+  }
   // An issue that was opened meanwhile can be from before the change, so this is done again.
-  if (isOpening() || document.querySelector(".read") !== read) return;
+  if (isOpening() || document.querySelector(".read") !== read) return false;
   known = storesPart(page.documentElement.dataset.version ?? "");
   refreshed = Date.now();
+  return true;
 }
 
 /** @param {boolean} lost */
@@ -169,24 +192,12 @@ function showLost(lost) {
   document.body.append(text);
 }
 
-async function check() {
-  if (document.hidden || busy) return;
-  busy = true;
-  try {
-    const signal = AbortSignal.timeout(VERSION_TIMEOUT);
-    const answer = await fetch("/version", { cache: "no-store", signal }).catch(() => null);
-    showLost(!answer);
-    if (!answer?.ok) return;
-    const version = storesPart(await answer.text());
-    // The parent process of --reload answers "broken-" while the code cannot start.
-    const old = version !== known || Date.now() - refreshed > REFRESH_AFTER;
-    if (version !== "broken" && old) await refresh();
-  } catch {
-    // The page could not be fetched. The version is still the old one, so this is tried again.
-  } finally {
-    busy = false;
-  }
-}
-
-setInterval(check, 1000);
-document.addEventListener("visibilitychange", check);
+onVersion(async (answer) => {
+  showLost(answer === null);
+  if (!answer) return;
+  const version = storesPart(answer);
+  // The parent process of --reload answers "broken-" while the code cannot start.
+  const old = version !== known || Date.now() - refreshed > REFRESH_AFTER;
+  // Without an answer the version is still the old one, so this is tried again.
+  if (version !== "broken" && old) await refresh();
+});
