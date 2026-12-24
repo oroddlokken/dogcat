@@ -350,6 +350,17 @@ def test_an_issue_that_opens_during_an_update(page: Page, farm: _Farm) -> None:
     expect(page.locator(".read h1")).to_contain_text("Paint the big barn")
 
 
+def test_a_request_that_is_never_answered(page: Page, farm: _Farm) -> None:
+    page.goto(farm.address + _LIST)
+    lost = page.get_by_role("status")
+    held = _HeldAnswer(page, "**/version")
+    held.wait()
+    farm.add("hens", "Feed the hens")
+    expect(lost).to_have_text("dcat web does not answer", timeout=8000)
+    expect(_row(page, "Feed the hens")).to_have_count(1)
+    expect(lost).to_have_count(0)
+
+
 def test_a_hidden_tab_does_not_ask(page: Page, farm: _Farm) -> None:
     page.goto(farm.address + _LIST)
     asked: list[str] = []

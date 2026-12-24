@@ -8,12 +8,14 @@ const wide = () => innerWidth > 760;
 const all = (selector, from = document) =>
   [...from.querySelectorAll(selector)].filter((x) => x instanceof HTMLElement);
 
+const PAGE_TIMEOUT = 10_000;
+
 /**
  * @param {string | URL} url
  * @returns {Promise<Document>}
  */
 export async function fetchPage(url) {
-  const answer = await fetch(url);
+  const answer = await fetch(url, { signal: AbortSignal.timeout(PAGE_TIMEOUT) });
   if (!answer.ok) throw new Error(`Status ${answer.status}`);
   return new DOMParser().parseFromString(await answer.text(), "text/html");
 }

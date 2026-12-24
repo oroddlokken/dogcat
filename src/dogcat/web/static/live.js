@@ -5,6 +5,8 @@ import { fetchPage, isOpening, listAddress, watchEnd } from "./list.js";
 import { morph, morphList, undisturbed } from "./morph.js";
 
 const FRESH_SECONDS = 6;
+/** Without it, a request that is never answered, for example after sleep, ends the updates. */
+const VERSION_TIMEOUT = 5000;
 /** The parts of an open issue that are marked one by one. */
 const ISSUE_PARTS = ".read > h1, .state, .stop, .why, .txt, .cm, .aside .lnk";
 /** The parts besides the list and the issue. */
@@ -64,7 +66,10 @@ async function refresh() {
     // Without an answer the issue is not in the store any more. What is shown then stays.
     next = await fetchPage(issue).then(
       (x) => x.querySelector(".read"),
-      () => null,
+      (error) => {
+        if (error.name === "TimeoutError") throw error; // this is done again
+        return null;
+      },
     );
   }
   // More rows were loaded meanwhile, or something was chosen, such as the order of the comments.
@@ -106,7 +111,8 @@ async function check() {
   if (document.hidden || busy) return;
   busy = true;
   try {
-    const answer = await fetch("/version", { cache: "no-store" }).catch(() => null);
+    const signal = AbortSignal.timeout(VERSION_TIMEOUT);
+    const answer = await fetch("/version", { cache: "no-store", signal }).catch(() => null);
     showLost(!answer);
     if (!answer?.ok) return;
     const version = storesPart(await answer.text());
