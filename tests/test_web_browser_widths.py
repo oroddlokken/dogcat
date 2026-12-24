@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING
 import pytest
 from playwright.sync_api import expect
 from test_web_browser import check_accessibility
-from web_test_helpers import StoreFile, running
+from web_test_helpers import StoreFile, running, show_closed
 
 from dogcat.models import Status
 from dogcat.web.stores import Stores
@@ -156,6 +156,7 @@ class TestPhone:
         self, page: Page, several_repos: str, path: str, way: str
     ) -> None:
         """Also below rows that were loaded, and in a group that was opened."""
+        show_closed(page, several_repos)
         page.goto(several_repos + path)
         if path == "/r/orchard":
             page.locator("[data-closed] summary").click()

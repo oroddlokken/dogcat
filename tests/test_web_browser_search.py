@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING
 import pytest
 from playwright.sync_api import expect
 from test_web_browser import check_accessibility
-from web_test_helpers import StoreFile, running
+from web_test_helpers import StoreFile, running, show_closed
 
 from dogcat.web.stores import Stores
 
@@ -93,6 +93,7 @@ def test_back_to_the_results(page: Page, several_repos: str) -> None:
 def test_long_lists_load_while_scrolling(
     page: Page, several_repos: str, path: str
 ) -> None:
+    show_closed(page, several_repos)
     page.goto(several_repos + path)
     rows = page.locator(".mid .it")
     before = rows.count()

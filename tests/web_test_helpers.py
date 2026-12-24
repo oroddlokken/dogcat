@@ -24,10 +24,17 @@ if TYPE_CHECKING:
     from collections.abc import Generator
     from pathlib import Path
 
+    from playwright.sync_api import Page
+
     from dogcat.web.stores import Stores
 
 CLOSED_ISSUES = 240
 _LONG_TEXT = "The lamp has to turn at the same speed all night. " * 20
+
+
+def show_closed(page: Page, address: str) -> None:
+    """Make Latest show closed issues, as its button does."""
+    page.context.add_cookies([{"name": "dcat_closed", "value": "show", "url": address}])
 
 
 class StoreFile:

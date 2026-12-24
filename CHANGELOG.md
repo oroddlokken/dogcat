@@ -14,6 +14,7 @@
 
 - **dcat needs Python 3.11 or newer.** Python 3.10 is no longer supported or tested. The Homebrew formula installs its own Python and is not affected.
 - **An issue in `dcat web` names its external references.** The line below the title has the words "External reference" and the title of the other issue. It had only the ID (closes dogcat-3gr9).
+- **Latest in `dcat web` hides closed issues by default.** The button "Show closed" beside the filter field shows them, and the browser remembers the choice (closes dogcat-2p3z).
 
 ### Fixed
 

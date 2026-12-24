@@ -143,6 +143,7 @@ html.mac .off-mac, html:not(.mac) .on-mac { display: none; }
 .tools { display: flex; gap: 8px; margin-top: 10px; }
 .flt { flex: 1; min-width: 0; padding: 6px 11px; border: 1px solid var(--mut); border-radius: 6px; background: var(--paper); }
 .flt::placeholder { color: var(--mut); }
+.shut-too { flex: none; font: inherit; color: inherit; background: var(--paper); border: 1px solid var(--mut); border-radius: 6px; padding: 6px 9px; white-space: nowrap; cursor: pointer; }
 .in-search { display: none; }
 .inc { display: flex; flex-wrap: wrap; gap: 2px 16px; padding: 10px 18px; border-bottom: 1px solid var(--hair); font-size: 13.5px; color: var(--mut); }
 .inc label { display: flex; align-items: center; gap: 6px; padding: 2px 0; }

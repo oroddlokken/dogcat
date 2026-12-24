@@ -172,3 +172,25 @@ def test_accessibility(page: Page, several_repos: str, scheme: str) -> None:
     page.emulate_media(color_scheme="dark" if scheme == "dark" else "light")
     page.goto(f"{several_repos}/i/orchard?id=orchard-pres")
     check_accessibility(page)
+
+
+def test_closed_issues_on_latest(page: Page, several_repos: str) -> None:
+    """The button shows them, keeps the focus, and the browser remembers the choice."""
+    page.goto(f"{several_repos}/latest")
+    crates = page.locator(".mid .it", has_text="Fill crate")
+    button = page.locator(".shut-too")
+    expect(button).to_have_text("Show closed")
+    expect(crates).to_have_count(0)
+    button.click()
+    expect(button).to_have_text("Hide closed")
+    expect(button).to_be_focused()
+    expect(crates).not_to_have_count(0)
+    page.reload()
+    expect(button).to_have_text("Hide closed")
+    button.click()
+    expect(crates).to_have_count(0)
+    page.locator(".mid .flt").fill("crate 199")
+    expect(page.locator(".nohit")).to_be_visible()
+    button.click()
+    expect(crates).to_have_count(1)
+    expect(page.locator(".nohit")).to_be_hidden()

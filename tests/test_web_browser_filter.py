@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING
 import pytest
 from playwright.sync_api import expect
 from test_web_browser import check_accessibility
-from web_test_helpers import StoreFile, running
+from web_test_helpers import StoreFile, running, show_closed
 
 from dogcat.models import Issue, Status
 from dogcat.storage import JSONLStorage
@@ -86,6 +86,7 @@ def test_a_closed_issue_that_is_not_loaded(
 
 @pytest.mark.parametrize("path", ["/latest", "/closed"])
 def test_latest_and_closed(page: Page, several_repos: str, path: str) -> None:
+    show_closed(page, several_repos)
     page.goto(several_repos + path)
     before = _headings(page)
     title = page.locator(".mid .it b", has_text="Fill crate 199")

@@ -75,8 +75,11 @@ class _Shop:
         who = {"shop": Identity(self.folder, ME)}
         return Stores([("shop", store)], identities=who)
 
-    def page(self, path: str) -> str:
-        answer = create_app(self.stores()).test_client().get(path)
+    def page(self, path: str, *, closed: str = "") -> str:
+        client = create_app(self.stores()).test_client()
+        if closed:
+            client.set_cookie("dcat_closed", closed)
+        answer = client.get(path)
         assert answer.status_code == 200
         html = answer.get_data(as_text=True)
         return html.split('class="mid"')[1].split('<section class="read"')[0]
@@ -173,6 +176,66 @@ class TestLatest:
             when = old + timedelta(minutes=number + 1)
             shop.event("busy", "updated", when, priority=number % 5)
         assert _rows(shop.page("/latest"))[-1].endswith("Title old1 started")
+
+    def _add_closed(self, shop: _Shop) -> None:
+        """Add a closed issue, one with a later comment, and a reopened one."""
+        early = NOON - timedelta(days=1)
+        shut: dict[str, Any] = {"status": Status.CLOSED, "closed_at": early}
+        shop.add("shut", at=early, **shut)
+        shop.event("shut", "closed", early + timedelta(minutes=1))
+        shop.add("late", at=NOON, comment="Thanks", **shut)
+        shop.add("back", at=early)
+        shop.event("back", "closed", early + timedelta(minutes=1))
+        shop.event("back", "reopened", NOON)
+
+    @pytest.mark.parametrize("cookie", ["", "hide", "nonsense"])
+    def test_closed_issues_are_hidden(self, shop: _Shop, cookie: str) -> None:
+        """Whatever their last change was, and also from the headings."""
+        self._add_closed(shop)
+        html = shop.page("/latest", closed=cookie)
+        assert _rows(html) == ["12:00 shop -back Title back reopened"]
+        assert _headings(html) == ["Today 1 reopened"]
+        assert _plain(html.split('class="shut-too"')[1].split("</button>")[0]).endswith(
+            "Show closed"
+        )
+
+    def test_closed_issues_are_shown(self, shop: _Shop) -> None:
+        """When the browser has that choice."""
+        self._add_closed(shop)
+        html = shop.page("/latest", closed="show")
+        assert sorted(row.split()[2] for row in _rows(html)) == [
+            "-back",
+            "-late",
+            "-shut",
+        ]
+        assert _headings(html) == [
+            "Today 1 commented, 1 reopened",
+            "Yesterday 1 closed",
+        ]
+        assert "Hide closed" in html
+
+    def test_only_closed_issues(self, shop: _Shop) -> None:
+        """The page does not say that there are none, and has the button."""
+        shop.add("shut", at=NOON, status=Status.CLOSED, closed_at=NOON)
+        html = shop.page("/latest")
+        assert "No open issues." in html
+        assert "Show closed" in html
+
+    def test_no_button_without_closed_issues(self, shop: _Shop) -> None:
+        """It would change nothing."""
+        shop.add("aaa1", at=NOON)
+        assert "shut-too" not in shop.page("/latest")
+
+    def test_hidden_rows_do_not_fill_a_batch(self, shop: _Shop) -> None:
+        """An open issue is shown although many closed ones are newer."""
+        shop.add("aaa1", at=NOON - timedelta(hours=9))
+        for number in range(LATEST_BATCH + 20):
+            when = NOON - timedelta(minutes=number)
+            shop.add(f"a{number:03}", at=when, status=Status.CLOSED, closed_at=when)
+        repos = shop.stores().repos(history=True)
+        days, left = latest_days(repos, with_closed=False)
+        assert [(x.count, len(x.rows)) for x in days] == [(1, 1)]
+        assert left == 0
 
     def test_batches(self, shop: _Shop) -> None:
         """The counts include the rows that are not shown yet."""

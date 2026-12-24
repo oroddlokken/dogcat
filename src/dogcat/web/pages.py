@@ -50,6 +50,7 @@ INCLUDE_COOKIE = "dcat_inc"
 PAIRS_COOKIE = "dcat_pairs"
 SORT_COOKIE = "dcat_sort"
 SIDE_COOKIE = "dcat_side"
+CLOSED_COOKIE = "dcat_closed"
 _MAX_BATCHES = 500
 
 _TABS_MANY = (
@@ -384,7 +385,9 @@ def add_pages(
     def latest() -> str:
         asked = read_filter(request.args, choices=False)
         repos = stores.repos(history=True)
-        days, left = latest_days(repos, _batches(), pairs(), asked)
+        shown = _closed_shown()
+        days, left = latest_days(repos, _batches(), pairs(), asked, with_closed=shown)
+        any_closed = any(repo.closed for repo in repos)
         return listing(
             "Latest",
             "latest",
@@ -392,6 +395,9 @@ def add_pages(
             template="latest.html",
             left=left,
             more=min(left, LATEST_BATCH),
+            empty="No open issues." if any_closed and not shown else "No issues.",
+            any_closed=any_closed,
+            closed_shown=shown,
             filter=asked,
         )
 
@@ -492,6 +498,10 @@ def _newest_first() -> bool:
 
 def _two_rows() -> bool:
     return request.cookies.get(PAIRS_COOKIE) == "two"
+
+
+def _closed_shown() -> bool:
+    return request.cookies.get(CLOSED_COOKIE) == "show"
 
 
 def _grouping() -> str:

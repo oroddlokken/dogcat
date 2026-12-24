@@ -23,7 +23,7 @@ hidden folders, symlinked folders, `node_modules`, `venv` and build output (`SKI
 `src/dogcat/find_stores.py`). A folder with a `.dogcatrc` shows the store that the file names.
 
 The browser remembers the choices under Display, the side of the left column, the order of the cards and of comments, the folded columns of the
-board, the width of the list and the checkboxes of the search. These are cookies and local storage whose names start with `dcat_`.
+board, whether Latest shows closed issues, the width of the list and the checkboxes of the search. These are cookies and local storage whose names start with `dcat_`.
 
 ## Developing
 
@@ -175,6 +175,7 @@ email = "me@work.example"
 ### Pages
 
 - Tabs: Board, Ready, Latest, Closed. The board is the start page, also for a single repo. Latest lists each issue once, at its last change, with the time and only that change ("closed"). The heading of a day counts its issues by kind, also those that are not loaded yet, and has the year when it is not this year. A name is shown only when someone else made the change.
+- Latest: closed issues are hidden until the button beside the filter field, "Show closed" or "Hide closed", shows them. That is every issue that is closed now, also one with a later comment. The browser remembers the choice. The headings count only what is shown, and there is no button without closed issues.
 - Closed: by day, like Latest, with the time each issue was closed on the left. The heading of a day counts every issue closed that day, also those that are not loaded yet.
 - Latest and Closed have the same filter field as Ready. It finds issues that are not loaded yet, and the headings then count only the matches. Its text is kept between Board, Ready, Latest and Closed. The type, priority and label filters do not apply to these two.
 - Ready: the issues whose state is ready, so not those in progress, which `dcat ready` includes. It has a heading with a count for each priority, and the same filter field as the board. The most recently updated is first in each priority. Epics are among the others and have their number of open subtasks. Subtasks name their epic.
@@ -283,6 +284,7 @@ These are not from the design of the pages.
 - Changes that wait for a click, or that are not marked.
 - Long lists that stop, or that only have a button.
 - Latest: a row for every change, or a row that lists several changes to an issue.
+- Latest: hiding closed issues under Display, where nothing on the page shows that they are hidden; hiding only the rows whose last change is "closed".
 - Narrow windows: a Repos tab, or three narrow columns.
 - Board: columns of equal width, since in progress and in review are usually empty; one row per repo or epic, which takes much more scrolling.
 - Board: remembering the folded columns per repo.

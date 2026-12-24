@@ -40,6 +40,7 @@ class _Town:
 
     def get(self, path: str, *, two: bool = False, single: bool = False) -> str:
         client = create_app(self.stores(single=single)).test_client()
+        client.set_cookie("dcat_closed", "show")  # Latest hides them otherwise
         if two:
             client.set_cookie("dcat_pairs", "two")
         answer = client.get(path)

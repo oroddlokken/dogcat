@@ -3,7 +3,7 @@
 {% import "filters.html" as filters with context %}
 {% block list %}
 <header><h1 class="vh">Latest</h1>
-{% if groups or filter.text %}<div class="tools">{{ filters.field() }}</div>{% endif %}</header>
+{% if groups or filter.text or any_closed %}<div class="tools">{{ filters.field() }}{% if any_closed %}<button type="button" class="shut-too" value="{{ "hide" if closed_shown else "show" }}">{{ "Hide" if closed_shown else "Show" }} closed</button>{% endif %}</div>{% endif %}</header>
 <p class="none nohit" hidden>No match.</p>
 <div data-list="k" data-hits="{{ groups | map(attribute="rows") | map("length") | sum + left }}">
 {% for day in groups %}

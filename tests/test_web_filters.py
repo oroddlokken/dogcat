@@ -127,6 +127,8 @@ class TestText:
         html = _html(several, "/closed?flt=fill+crate")
         assert "100 of 240" in html
         assert 'data-hits="240"' in html
+        assert "Fill crate 200" not in _html(several, "/latest?flt=crate+200")
+        several.set_cookie("dcat_closed", "show")
         html = _html(several, "/latest?flt=crate+200")
         rows = re.findall(r'<a class="it".*?</a>', html, re.DOTALL)
         assert ["Fill crate 200" in row for row in rows] == [True]

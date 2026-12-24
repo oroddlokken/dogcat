@@ -219,6 +219,13 @@ async function regroup() {
   watchEnd();
 }
 
+// Latest leaves out the closed issues on the server, since its rows load in batches.
+document.addEventListener("click", ({ target }) => {
+  if (!(target instanceof HTMLButtonElement) || !target.matches(".shut-too")) return;
+  document.cookie = `dcat_closed=${target.value}; path=/; max-age=31536000; samesite=strict`;
+  void regroup();
+});
+
 let search = 0; // a newer choice makes the answer to an older one void
 
 /**

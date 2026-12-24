@@ -56,14 +56,22 @@ def latest_days(
     batches: int = 1,
     pairs: Mapping[Key, Key] | None = None,
     chosen: Filter | None = None,
+    *,
+    with_closed: bool = True,
 ) -> tuple[list[Day], int]:
     """Return each issue once, at its last change, by day, and how many rows remain.
 
     The counts of a day include the rows that are not shown yet. Issues that are the
     same work are one row when the same happened to both on one day. The text of
-    ``chosen`` leaves out rows, also from the counts.
+    ``chosen`` leaves out rows, also from the counts. So does ``with_closed=False``,
+    for every issue that is closed now, whatever its last change was.
     """
-    rows = [row for repo in repos for row in _last_changes(repo)]
+    rows = [
+        row
+        for repo in repos
+        for row in _last_changes(repo)
+        if with_closed or row.state != "closed"
+    ]
     rows.sort(key=lambda row: row.at, reverse=True)
     rows = merge_pairs(rows, pairs or {}, lambda row: (row.at.date(), row.what))
     for row in rows:
