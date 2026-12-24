@@ -6,6 +6,7 @@ Every session here is invented. No test runs the command of a real harness.
 from __future__ import annotations
 
 import json
+import re
 import subprocess
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -313,3 +314,56 @@ class TestPages:
         assert client.get("/version").data == before
         harness.show("waiting")
         assert client.get("/version").data != before
+
+
+class TestOnIssues:
+    """The line on a card or row, and in the open issue."""
+
+    @pytest.fixture
+    def linked(self, harness: _Harness, monkeypatch: pytest.MonkeyPatch) -> _Harness:
+        """Return a harness whose session has started both issues of the farm."""
+
+        def links(path: Path) -> list[AgentLink]:
+            ids = [harness.issue, harness.ready] if path.parent.name == "farm" else []
+            return [
+                AgentLink("claude-code", "id-Gate work", x, harness.now) for x in ids
+            ]
+
+        monkeypatch.setattr(module, "read_links", links)
+        return harness
+
+    @pytest.mark.parametrize("single", [False, True])
+    def test_card_row_and_issue(self, linked: _Harness, single: bool) -> None:
+        """The issue that is not in progress has no line."""
+        linked.show("waiting")
+        board = linked.html("/", single=single)
+        assert board.count('class="ln agf"') == 1
+        assert '<span class="w">waiting for you</span>' in board
+        page = linked.html(f"/i/farm?id={linked.issue}", single=single)
+        assert page.count('class="ln agf"') == 1
+        assert '<p class="by-agent"><b>Gate work</b>' in page
+        other = linked.html(f"/i/farm?id={linked.ready}", single=single)
+        assert "by-agent" not in other
+
+    def test_words(self, linked: _Harness) -> None:
+        """Working has no word, and a finished turn has its time."""
+
+        def line() -> str:
+            text = linked.html("/").split('class="ln agf">')[1].split("</small>")[0]
+            return " ".join(re.sub(r"<[^>]*>", "", text).split())
+
+        linked.show("working")
+        assert line() == "Claude Code"
+        linked.show("idle")
+        assert line() == "Claude Code finished just now"
+        linked.now += timedelta(minutes=11)
+        assert line().startswith("Claude Code idle, ")
+        linked.show("unknown")
+        assert line().startswith("Claude Code unknown status, ")
+
+    def test_gone_with_the_session(self, linked: _Harness) -> None:
+        """A link alone shows nothing."""
+        linked.show("working")
+        linked.sessions = []
+        linked.agents.poll()
+        assert "agf" not in linked.html("/")

@@ -215,6 +215,8 @@ email = "me@work.example"
 
 - Agents: a tab, grouped by Waiting for you, Working and Idle, with the number of those waiting on every page. The number has no colour of its own. An agent without an issue is listed with its repo. "Waiting for you" has the agents that are stopped until the user answers, and those that finished their turn less than 10 minutes ago.
 - Agents are off by default, and turned on with a list of harnesses. The same setting makes dcat record the issue of an agent; there is no separate config key.
+- An issue shows its agents on the card or row, "Claude Code, 12m", and in the open issue below its state, with the name of the session. Working is the normal state and has no word; a waiting agent has "waiting for you". One-line rows leave the line out. The graph and Latest do not have it. An agent that has set several issues to in progress is on each of them, and the Agents tab names the newest.
+- The marks of agents have no yellow, and a card is not marked as changed when only its agent's state has changed, which happens at every turn.
 - An agent's issue is known only when the agent itself set it to in progress. The page never guesses it.
 
 ### Damaged files and names
@@ -233,7 +235,7 @@ email = "me@work.example"
 ### Phone
 
 - Not decided: what the graph is on a phone. For now it is a list, with subtasks indented below their epic and "blocked by <ID>" in place of the arrows.
-- Agents are on the Repos tab, above the repos, and Repos has the number. Not decided: their place for a single repo, which has no Repos tab. For now they are a seventh tab there.
+- Agents are on the Repos tab, above the repos, and Repos has the number. A single repo has no Repos tab, so Agents is a seventh tab there.
 - Tabs at the bottom, search as a tab. The board is the first one, and all six stay: Board, Ready, Latest, Closed, Repos, Search. Back is a link above the title, and it scrolls away with the text. Back returns to the list you came from. The issue's title stays at the top.
 
 ### Words
@@ -302,5 +304,5 @@ These are not from the design of the pages.
 - Left out on purpose: snooze dates on rows, who deleted an issue and why, and comment IDs.
 - With an issue open on the board: folding the other columns, or a narrower issue. A "commented" row on Latest that opens at the comment, or has its first line. Search that shows closed matches at once.
 - Enter to move into the issue; Ready by repo, with only a total, or without a filter; epics last in each priority or left out of Ready; all changes counted on Latest, or no numbers; the close reason, in one line, three lines or as a setting; search only from the start of words; short IDs, or no type and age, in narrow windows; comments never folded; the open issue on top of the board; tabs at the top that follow the chosen repo.
-- Agents: every agent in the left column, or in a strip below the top bar; only on the board, with dashed cards for those without an issue. A yellow number. Counting only agents that are stopped, or all idle ones; 30 minutes, or no time limit. A plain on/off setting, or a choice under Display. On a phone, a seventh tab with several repos, or in place of Closed.
+- Agents: every agent in the left column, or in a strip below the top bar; only on the board, with dashed cards for those without an issue. A yellow number. Counting only agents that are stopped, or all idle ones; 30 minutes, or no time limit. A plain on/off setting, or a choice under Display. On a phone, a seventh tab with several repos, or in place of Closed; for a single repo, at the top of the board, or in place of Graph.
 - Many single-letter keys with a ? overview; only the four old keys.

@@ -9,7 +9,7 @@
 {% if x %}
 <a class="it"{% if not single %} data-r="{{ x.repo.name }}"{% endif %} href="{{ url_for('issue', name=x.repo.name, id=x.issue.full_id) }}"{% if x.issue is sameas current %} aria-current="true"{% endif %}>
 {%- if single %}<span class="iid">{{ x.issue.full_id }}</span>{% else %}<span class="rn {{ hues[x.repo.name] }}" title="{{ x.repo.name }}"><span>{{ x.issue.namespace }}</span><span>-{{ x.issue.id }}</span></span>{% endif -%}
-<b>{{ agent.name }}</b><small>{{ facts(agent) }}<span class="ln">{{ x.issue.title }}</span></small></a>
+<b>{{ agent.name }}</b><small><span class="agf">{{ facts(agent) }}</span><span class="ln">{{ x.issue.title }}</span></small></a>
 {% else %}
 <div class="ag"><b>{{ agent.name }}</b><small>{{ facts(agent) }}</small>{% if not single %}<span class="rn {{ hues[agent.repo] }}"><span>{{ agent.repo }}</span></span>{% endif %}</div>
 {% endif %}
@@ -17,6 +17,11 @@
 </div>
 {% endfor %}
 {% endmacro %}
+
+{# What an agent does, for the issue that it works on. Working is the normal state, so it has no word. #}
+{% macro doing(key, agent) %}<i class="dot{% if key == "working" %} on{% endif %}" aria-hidden="true"></i>{{ agent.title }}
+{%- if agent.state == "waiting" %} <span class="w">waiting for you</span>{% elif agent.state != "working" and not (key == "waiting" and agent.since) %} {{ "idle" if key == "idle" else "unknown status" }}{% endif %}
+{%- if agent.since %}{% if key == "waiting" and agent.state == "idle" %} finished {{ agent.since | ago }}{% else %}, {{ agent.since | lasted }}{% endif %}{% endif %}{% endmacro %}
 
 {# The number of agents that wait for the user. #}
 {% macro waiting() %}{% for key, title, found in agent_groups if key == "waiting" %}<span class="agn" title="{{ found | length }} waiting for you">{{ found | length }}<span class="vh"> waiting for you</span></span>{% endfor %}{% endmacro %}

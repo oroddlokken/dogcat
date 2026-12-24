@@ -1,4 +1,5 @@
 {# Parts that several pages use. #}
+{% import "agents_parts.html" as running with context %}
 {# The name of a repo, and the links to its list, board and graph. #}
 {% macro views(repo, current, filter=none) %}
 {% set kept = filter.address if filter else {} %}
@@ -31,6 +32,7 @@
 {%- if issue.labels %}<span class="lb">, {{ issue.labels | join(", ") }}</span>{% endif -%}
 {%- if comments %}<span class="cc" title="{{ comments }} comment{{ '' if comments == 1 else 's' }}"><svg width="13" height="13" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 2.5h12v8.5H7.5L4 14v-3H2z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>{{ comments }}<span class="vh"> comment{{ "" if comments == 1 else "s" }}</span></span>{% endif -%}
 </span>
+{%- for y in [x] + x.pair %}{% for key, agent in agents_by_issue.get((y.repo.name, y.issue.full_id), ()) %}<span class="ln agf">{{ running.doing(key, agent) }}</span>{% endfor %}{% endfor -%}
 {%- if x.epic %}<span class="ln ep">in {{ x.epic }}</span>{% endif -%}
 {%- if x.blocked_by %}<span class="ln">blocked by {{ x.blocked_by }}</span>{% endif -%}
 </small>{% if x.excerpt %}<span class="ex">{{ x.excerpt }}</span>{% endif %}{% if timed %}</span></span>{% endif %}</a>

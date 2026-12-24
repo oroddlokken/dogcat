@@ -34,7 +34,7 @@ from dogcat.web.references import Key, ReferenceCache
 from dogcat.web.search import INCLUDE, read_include, search_issues
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Mapping, Sequence
+    from collections.abc import Callable, Iterator, Mapping, Sequence
 
     from flask import Flask
 
@@ -132,21 +132,41 @@ def add_pages(
         """Return the key, the heading, and the agents with their issue, per group."""
         if not agents:
             return []
+        rows = started_issues()
+        return [
+            (key, title, [(agent, next(rows(agent), None)) for agent in found])
+            for key, title, found in agents.grouped()
+        ]
+
+    def started_issues() -> Callable[[Agent], Iterator[ListRow]]:
+        """Return a function that gives the issues in progress of an agent."""
         repos = {repo.name: repo for repo in stores.repos()}
         states_of = _remember_states()
 
-        def row(agent: Agent) -> ListRow | None:
+        def rows(agent: Agent) -> Iterator[ListRow]:
             for name, full_id in agent.links:
                 repo = repos.get(name)
                 issue = repo and repo.issues.get(full_id)
                 if repo and issue and states_of(repo)[full_id] == "in_progress":
-                    return ListRow(repo, issue, "in_progress")
-            return None
+                    yield ListRow(repo, issue, "in_progress")
 
-        return [
-            (key, title, [(agent, row(agent)) for agent in found])
-            for key, title, found in agents.grouped()
-        ]
+        return rows
+
+    def agents_by_issue() -> dict[tuple[str, str], list[tuple[str, Agent]]]:
+        """Return the agents of each issue in progress, with the key of their group.
+
+        The key is the name of the repo and the ID.
+        """
+        if not agents:
+            return {}
+        rows = started_issues()
+        found: dict[tuple[str, str], list[tuple[str, Agent]]] = {}
+        for key, _, group in agents.grouped():
+            for agent in group:
+                for row in rows(agent):
+                    place = (row.repo.name, row.issue.full_id)
+                    found.setdefault(place, []).append((key, agent))
+        return found
 
     def page(
         template: str, title: str, tab: str, *, repo: Repo | None = None, **values: Any
@@ -169,6 +189,7 @@ def add_pages(
             "damage": describe_damage(single if single and single.unreadable else repo),
             "tabs": tabs_for(stores, agents),
             "agent_groups": agent_groups(),
+            "agents_by_issue": agents_by_issue(),
             "agent_problems": agents.problems if agents else (),
             "mixed_tabs": _MIXED_TABS,
             "busy": [r for r in repos if r.open],

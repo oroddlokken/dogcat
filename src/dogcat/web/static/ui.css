@@ -192,6 +192,10 @@ html.mac .off-mac, html:not(.mac) .on-mac { display: none; }
 .ag { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 12px; align-items: end; padding: 9px 18px 10px; border-bottom: 1px solid var(--hair); }
 .ag b { grid-column: 1 / -1; font-weight: 600; line-height: 1.35; overflow-wrap: anywhere; }
 .ag small { grid-area: 2 / 1; font-size: 13px; color: var(--mut); }
+.dot { display: inline-block; width: 8px; height: 8px; margin-right: 6px; border: 2px solid currentColor; border-radius: 50%; }
+.dot.on { background: currentColor; }
+.by-agent { display: flex; flex-wrap: wrap; gap: 0 12px; padding: 10px 0; border-bottom: 1px solid var(--hair); overflow-wrap: anywhere; }
+.by-agent .w { font-weight: 600; }
 .agn { margin-left: 6px; }
 
 /* Board */

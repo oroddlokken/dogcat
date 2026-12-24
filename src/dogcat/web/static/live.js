@@ -18,12 +18,13 @@ let known = storesPart(document.documentElement.dataset.version ?? "");
 let busy = false;
 
 /**
- * What a part says, without times such as "2m ago", which change by themselves.
+ * What a part says, without times such as "2m ago", which change by themselves, and without what
+ * an agent does, which changes at every turn.
  * @param {Element} element
  */
 function words(element) {
   const copy = document.importNode(element, true);
-  for (const x of copy.querySelectorAll("time, button")) x.remove();
+  for (const x of copy.querySelectorAll("time, button, .agf")) x.remove();
   return copy.textContent?.replace(/\s+/g, " ").trim() ?? "";
 }
 

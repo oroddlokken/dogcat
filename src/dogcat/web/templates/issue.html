@@ -1,4 +1,5 @@
 {# The open issue. "view" is an IssueView. -#}
+{% import "agents_parts.html" as running with context -%}
 {% macro linked(x) %}
 {% if x.issue %}<a class="lnk s-{{ x.state }}" href="{{ url_for('issue', name=view.repo.name, id=x.full_id) }}"><span><span class="iid">{{ x.full_id }}</span> {{ x.issue.title }}</span>{% if x.state != "ready" %}<span class="w s-{{ x.state }}">{{ x.state | words }}</span>{% endif %}</a>
 {% else %}<p>{{ x.full_id }}</p>
@@ -20,6 +21,8 @@
 {%- if view.manual %}<span>manual</span>{% endif %}
 {%- if issue.labels %}<span class="lab">{{ issue.labels | join(", ") }}</span>{% endif -%}
 <span class="lab">{% for name, when in view.dates %}{{ name }} {{ when | ago }}{% if not loop.last %}, {% endif %}{% endfor %}</span></p>
+{% for key, agent in agents_by_issue.get((view.repo.name, issue.full_id), ()) %}<p class="by-agent"><b>{{ agent.name }}</b><span>{{ running.doing(key, agent) }}</span></p>
+{% endfor %}
 {% include "connected.html" %}
 <div class="pg{% if view.has_side %} side{% endif %}"><div>
 {% if view.blocked_by is not none %}
