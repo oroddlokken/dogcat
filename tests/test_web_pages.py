@@ -46,7 +46,11 @@ def _tabs(html: str) -> list[tuple[str, bool]]:
     """Return the tabs at the top, and whether each one is marked."""
     nav = html.split('<nav aria-label="Pages">')[1].split("</nav>", maxsplit=1)[0]
     links = re.findall(r"<a( class=.*?)? href=\"[^\"]*\"(.*?)>(.*?)</a>", nav)
-    return [(text, "aria-current" in marks) for cls, marks, text in links if not cls]
+    return [
+        (re.sub(r"<[^>]+>", "", text), "aria-current" in marks)
+        for cls, marks, text in links
+        if not cls
+    ]
 
 
 def _marked_repos(html: str) -> list[str]:

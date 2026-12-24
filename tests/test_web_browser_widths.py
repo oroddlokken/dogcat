@@ -195,6 +195,45 @@ class TestPhone:
             gaps = [b[0] - a[1] for a, b in itertools.pairwise(texts)]
             assert min(gaps) >= 4, gaps
 
+    @pytest.mark.parametrize(
+        "path", ["/", "/ready", "/latest", "/closed", "/repos", "/search"]
+    )
+    def test_controls_at_the_top(
+        self, page: Page, several_repos: str, path: str
+    ) -> None:
+        """They have the same place and height on every page, and Display is last."""
+        page.goto(several_repos + path)
+        controls = page.locator(".mid").locator(
+            ".flt, .flt2, .shut-too, .view > summary"
+        )
+        boxes = [x.bounding_box() for x in controls.all() if x.is_visible()]
+        assert boxes
+        pane = page.locator(".mid").bounding_box()  # below the line on damaged files
+        assert pane
+        for box in boxes:
+            assert box
+            assert (round(box["y"] - pane["y"]), round(box["height"])) == (12, 44)
+        if path != "/search":
+            display = page.locator(".mid .listview > summary").bounding_box()
+            assert display
+            assert display["x"] == max(box["x"] for box in boxes if box)
+
+    @pytest.mark.parametrize("width", [320, 390])
+    def test_tabs_stay_in_place(
+        self, page: Page, several_repos: str, width: int
+    ) -> None:
+        """The chosen tab is bold, and the others do not move for it."""
+        page.set_viewport_size({"width": width, "height": 700})
+        page.goto(several_repos)
+        places: list[list[float]] = []
+        for name in ["Board", "Ready", "Latest", "Closed", "Repos", "Search"]:
+            _tab(page, name)
+            expect(page.locator(".top nav a[aria-current]")).to_contain_text(name)
+            tabs = page.locator(".top nav a").all()
+            boxes = [box for tab in tabs if (box := tab.bounding_box())]
+            places.append([round(box["x"], 1) for box in boxes])
+        assert all(place == places[0] for place in places), places
+
     def test_tabs_of_a_single_repo(self, page: Page, single_repo: str) -> None:
         """Its own tabs, and Search."""
         page.goto(single_repo)

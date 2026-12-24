@@ -232,5 +232,7 @@ def test_tab_of_a_single_repo(shop: StoreFile) -> None:
     shop.add("task", "Task", issue_type=IssueType.BUG)
     client = create_app(Stores([("shop", shop.save())], single=True)).test_client()
     html = _html(client, "/graph?type=bug")
-    assert re.search(r'href="/graph\?type=bug" aria-current="page"[^>]*>Graph', html)
+    assert re.search(
+        r'href="/graph\?type=bug" aria-current="page"[^>]*><span[^>]*>Graph', html
+    )
     assert 'class="sw"' not in html

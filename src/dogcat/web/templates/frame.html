@@ -2,6 +2,7 @@
 {% import "damage_parts.html" as marks -%}
 {% macro flag() %}{% if damaged %}{{ marks.mark(damaged | length ~ " damaged") }}{% endif %}{% endmacro -%}
 {% macro current(on) %}{% if on %} aria-current="page"{% endif %}{% endmacro -%}
+{% macro label(text) %}<span class="tx" data-text="{{ text }}">{{ text }}</span>{% endmacro -%}
 {% macro repo_link(r) %}<a href="{{ url_for('graph', repo=r.name) if graph else url_for('board', repo=r.name) if columns else url_for('repo', name=r.name) }}"{{ current(repo and r.name == repo.name) }}><span>{{ r.name }}</span><span>{{ marks.repo_mark(r) }}{{ r.open | length or "" }}</span></a>{% endmacro -%}
 {% set keys %}<div class="keys"><span><kbd>j</kbd> next issue</span><span><kbd>k</kbd> previous issue</span><span><kbd>space</kbd> scroll the issue</span><span><kbd>d</kbd> one-line titles</span><span><kbd>/</kbd> search</span><button class="keygo" type="button"><kbd><span class="on-mac">⌘ K</span><span class="off-mac">Ctrl K</span></kbd> go to</button></div>{% endset -%}
 {% import "filters.html" as filters with context -%}
@@ -39,10 +40,10 @@
 {% if not single %}<button type="button" class="drawer" aria-expanded="false">Repos{{ flag() }}</button>{% endif %}
 <a class="logo" href="{{ url_for('start') }}">{{ single.name if single else "dogcat" }}</a>
 <nav aria-label="Pages">
-{% for name, text in tabs %}{% set keeps = filter and (single or not repo) and name != "running" %}<a{% if name == "running" %} class="tab-agents"{% endif %} href="{{ url_for(name, **(filter.address if keeps and name in chosen_on else {'flt': filter.text} if keeps and filter.text else {})) }}"{{ current(name == tab and (single or not repo)) }}{% if keeps %} data-keep{% endif %}>{{ text }}{% if name == "running" %}{{ running.waiting() }}{% endif %}</a>
+{% for name, text in tabs %}{% set keeps = filter and (single or not repo) and name != "running" %}<a{% if name == "running" %} class="tab-agents"{% endif %} href="{{ url_for(name, **(filter.address if keeps and name in chosen_on else {'flt': filter.text} if keeps and filter.text else {})) }}"{{ current(name == tab and (single or not repo)) }}{% if keeps %} data-keep{% endif %}>{{ label(text) }}{% if name == "running" %}{{ running.waiting() }}{% endif %}</a>
 {% endfor %}
-{% if not single %}<a class="ph tab-repos" href="{{ url_for('repos') }}"{{ current(tab == "repos") }}>Repos{{ flag() }}</a>{% endif %}
-<a class="ph tab-search" href="{{ url_for('search') }}"{{ current(tab == "search") }}>Search</a>
+{% if not single %}<a class="ph tab-repos" href="{{ url_for('repos') }}"{{ current(tab == "repos") }}>{{ label("Repos") }}{{ flag() }}</a>{% endif %}
+<a class="ph tab-search" href="{{ url_for('search') }}"{{ current(tab == "search") }}>{{ label("Search") }}</a>
 </nav>
 <form action="{{ url_for('search') }}" role="search"><input type="search" name="q" value="{{ query }}" placeholder="Search all issues" aria-label="Search all issues"></form>
 {% include "display.html" %}

@@ -11,5 +11,6 @@
 <input class="flt" type="text" value="{{ filter.text }}" placeholder="Title, ID or label" aria-label="Filter" autocomplete="off" spellcheck="false">
 {% if columns %}{% include "sort.html" %}{% endif %}
 {% if filter_sections and tab not in ("latest", "closed") %}<details class="view fm"><summary>{{ filter.name or "Filters" }}</summary><form><nav aria-label="Choose a filter">{{ links() }}</nav></form></details>{% endif %}
+{% if tab == "latest" and any_closed %}<button type="button" class="shut-too" value="{{ "hide" if closed_shown else "show" }}">{{ "Hide" if closed_shown else "Show" }} closed</button>{% endif %}
 {% with place = "listview" %}{% include "display.html" %}{% endwith %}
 {% endmacro %}

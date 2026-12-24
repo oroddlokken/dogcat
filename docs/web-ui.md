@@ -245,6 +245,8 @@ email = "me@work.example"
 
 - Not decided: what the graph is on a phone. For now it is a list, with subtasks indented below their epic and "blocked by <ID>" in place of the arrows.
 - With `--agents`, Agents is a seventh tab, before Repos. It does not have the number of agents waiting for you there, only in wider windows.
+- The controls at the top of a page are 12 pixels from the edge and 44 pixels high, and Display is the last one. The Agents page has none.
+- The chosen tab is bold. Every tab is as wide as its bold label, so the tabs stay in place.
 - Tabs at the bottom, search as a tab. The board is the first one, and these six always stay: Board, Ready, Latest, Closed, Repos, Search. Back is a link above the title, and it scrolls away with the text. Back returns to the list you came from. The issue's title stays at the top.
 
 ### Words

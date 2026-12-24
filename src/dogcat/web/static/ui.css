@@ -501,17 +501,24 @@ dialog::backdrop { background: rgb(0 0 0 / 35%); }
   .top nav { width: 100%; gap: 0; }
   .top nav a { flex: auto; text-align: center; padding: 14px 0; border-radius: 0; font-size: 13px; }
   .top nav .ph { display: block; }
+  /* Every tab is as wide as its bold label, so no tab moves when another one is chosen. */
+  .tx { display: inline-grid; }
+  .tx::after { content: attr(data-text); height: 0; overflow: hidden; visibility: hidden; font-weight: 700; }
   .top nav .agn { display: none; }
   .top nav a[aria-current] { background: none; color: #fff; font-weight: 700; box-shadow: inset 0 3px 0 #fff; }
   .mid { border: 0; }
   .mid h2 { position: static; }
   .mid .view { display: block; }
+  .mid header { padding-top: 12px; }
+  .mid header > .vh + .tools { margin-top: 0; }
+  .mid :is(.flt, .flt2, .shut-too, .view > summary) { height: 44px; }
+  .mid .view > summary { display: flex; align-items: center; }
   .rowset { display: none; }
   .opt { padding: 9px 0; }
   .fm nav a { padding-block: 9px; }
   .in-search { display: block; padding: 12px 18px; border-bottom: 1px solid var(--hair); }
-  .flt2 { width: 100%; padding: 9px 12px; border: 1px solid var(--mut); border-radius: 6px; background: var(--paper); }
-  .repos-view { display: flex; justify-content: flex-end; padding: 10px 18px; }
+  .flt2 { width: 100%; padding: 6px 11px; border: 1px solid var(--mut); border-radius: 6px; background: var(--paper); }
+  .repos-view { display: flex; justify-content: flex-end; padding: 12px 18px 10px; }
   .it { padding-top: 11px; padding-bottom: 12px; }
   .it[aria-current]:not(.cards *) { background: none; }
   .read { padding: 16px clamp(20px, 4vw, 56px) 80px; }

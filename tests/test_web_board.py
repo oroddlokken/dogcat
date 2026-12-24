@@ -114,7 +114,7 @@ def test_single_repo_starts_on_its_board(stores: Stores) -> None:
     assert repo
     client = create_app(Stores([("orchard", repo.path)], single=True)).test_client()
     html = _html(client, "/")
-    assert re.search(r'href="/" aria-current="page"[^>]*>Board', html)
+    assert re.search(r'href="/" aria-current="page"[^>]*><span[^>]*>Board', html)
     assert 'class="rn ' not in html
     assert "in Harvest the apples" in html
 

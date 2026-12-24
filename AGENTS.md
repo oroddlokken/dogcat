@@ -57,6 +57,15 @@ These commands block until a human quits them and will hang the session: `dcat t
 `dcat edit`, `dcat stream`, `dcat web`, `just web`, `just web-compare` without `--check`. Verify that behavior with a test instead
 (see `docs/testing.md`), or ask the user to run the command when a visual check is needed.
 
+## Other repositories
+
+This repository is public, and `dcat web` shows the maintainer's private ones. Write nothing that
+identifies another repository in a tracked file, a dcat issue or a commit message: no repository name,
+issue ID, issue title, label or path. Describe the case instead: "an issue filed in two repos", "a
+row with 21 comments", "the shared project template". Do this before running `dcat create` or `dcat
+update`: the event log keeps the first text, so a later edit does not remove it. Name another
+repository only when the user asks for it in that text.
+
 ## Issue workflow
 
 Run `uv run dcat prime --opinionated` at the start of each session and again after any compaction
