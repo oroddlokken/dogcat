@@ -20,6 +20,7 @@
 
 ### Fixed
 
+- **j and k on a filtered graph in `dcat web` skip the dimmed cards** (closes dogcat-1b7w).
 - **A choice in `dcat web` stays when an issue changes at the same moment.** "Show closed" or the order of the comments could go back to what it was (closes dogcat-4rry).
 - **An issue that changes while it is being opened in `dcat web` is up to date.** It could show the old text until the next change (closes dogcat-11lh).
 - **Pages of `dcat web` keep updating after a request that is never answered,** for example when the computer has been asleep. The page now says that `dcat web` does not answer, and tries again (closes dogcat-1weh).

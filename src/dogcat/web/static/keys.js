@@ -10,8 +10,9 @@ const wide = () => innerWidth > 760;
 const typing = (target) =>
   target instanceof Element && target.matches("input:not([type=radio], [type=checkbox]), textarea");
 
+// On the graph, a card that a filter leaves out is dimmed and still visible.
 const visibleRows = () =>
-  [...document.querySelectorAll(".mid .it")].filter(
+  [...document.querySelectorAll(".mid .it:not(.dim, [hidden])")].filter(
     (row) => row instanceof HTMLAnchorElement && row.checkVisibility(),
   );
 

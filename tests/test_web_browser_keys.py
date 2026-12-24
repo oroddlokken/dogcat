@@ -3,13 +3,19 @@
 from __future__ import annotations
 
 import re
+from itertools import pairwise
 from typing import TYPE_CHECKING
 
 import pytest
 from playwright.sync_api import expect
 from test_web_browser import check_accessibility
+from web_test_helpers import StoreFile, running
+
+from dogcat.web.stores import Stores
 
 if TYPE_CHECKING:
+    from pathlib import Path
+
     from playwright.sync_api import Locator, Page
 
 pytestmark = pytest.mark.browser
@@ -62,6 +68,37 @@ class TestLetters:
         expect(page.locator(".read h1")).to_have_count(0)
         page.keyboard.press("j")
         _heading(page, titles[2])
+
+    def test_on_a_filtered_graph(self, page: Page, tmp_path: Path) -> None:
+        """Dimmed cards are skipped. Without a filter every card opens."""
+        store = StoreFile(tmp_path, "ship")
+        titles = ["Buy oak planks", "Lay the keel", "Cut more planks", "Build the deck"]
+        ids = [
+            store.add(f"par{n}", title, priority=1 if "planks" in title else 2)
+            for n, title in enumerate(titles)
+        ]
+        for blocker, blocked in pairwise(ids):
+            store.depend(blocked, blocker)
+        matches = (("j", titles[0]), ("j", titles[2]), ("k", titles[0]))
+        with running(Stores([("ship", store.save())])) as address:
+            page.goto(f"{address}/graph?repo=ship")
+            for title in titles:
+                page.keyboard.press("j")
+                _heading(page, title)
+            page.keyboard.press("Escape")
+            expect(page.locator(".read h1")).to_have_count(0)
+            page.locator(".mid .flt").fill("planks")
+            page.keyboard.press("Escape")
+            expect(page.locator(".graph .it:visible")).to_have_count(4)
+            for key, title in matches:
+                page.keyboard.press(key)
+                _heading(page, title)
+            # The filters in the left column dim cards in the server's HTML.
+            page.goto(f"{address}/graph?repo=ship&pri=1")
+            expect(page.locator(".graph .it.dim")).to_have_count(2)
+            for key, title in matches:
+                page.keyboard.press(key)
+                _heading(page, title)
 
     def test_ignored_while_typing_or_with_another_key(
         self, page: Page, several_repos: str
