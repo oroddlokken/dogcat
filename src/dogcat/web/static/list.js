@@ -274,7 +274,45 @@ document.addEventListener("change", ({ target }) => {
   }
 });
 addEventListener("pageshow", showChoices);
-if (wide()) {
-  for (const x of all(".mid .it[aria-current], .rail a[aria-current]"))
-    x.scrollIntoView({ block: "center" });
+
+const rail = document.querySelector(".rail");
+/** The repos and the filters have a place each, since the column shows one of them. */
+const railKey = () => `dcat_rail ${rail?.classList.contains("filters") ? "filters" : "repos"}`;
+
+/** A click in the left column loads a page. The link stays under the mouse on the new one. */
+function placeRail() {
+  // "All open" is always at the top of the column.
+  const link = all(".rail a[aria-current]:not(.every)").find((x) => x.checkVisibility());
+  let place = null;
+  try {
+    place = sessionStorage.getItem(railKey());
+  } catch {
+    // Storage can be turned off.
+  }
+  if (!rail || place === null) {
+    link?.scrollIntoView({ block: "center" });
+    return;
+  }
+  rail.scrollTop = Number(place);
+  if (!link) return;
+  const box = link.getBoundingClientRect();
+  const column = rail.getBoundingClientRect();
+  // The rows that stay at the top cover the links below them, with a margin of 6 pixels.
+  const covered = all(".halves, .every", rail).map((x) => x.getBoundingClientRect().bottom + 6);
+  const top = Math.max(column.top, ...covered);
+  if (box.top < top) rail.scrollTop -= Math.ceil(top - box.top);
+  else if (box.bottom > column.bottom) rail.scrollTop += Math.ceil(box.bottom - column.bottom);
 }
+
+if (wide()) {
+  for (const x of all(".mid .it[aria-current]")) x.scrollIntoView({ block: "center" });
+  placeRail();
+}
+addEventListener("pagehide", () => {
+  if (!rail?.checkVisibility()) return;
+  try {
+    sessionStorage.setItem(railKey(), String(rail.scrollTop));
+  } catch {
+    // Storage can be turned off.
+  }
+});

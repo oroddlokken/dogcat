@@ -14,7 +14,7 @@ import pytest
 from playwright.sync_api import expect
 
 if TYPE_CHECKING:
-    from playwright.sync_api import Page
+    from playwright.sync_api import Locator, Page
 
 pytestmark = pytest.mark.browser
 
@@ -94,6 +94,50 @@ def test_the_first_repo_row_stays_in_view(page: Page, several_repos: str) -> Non
     assert rail.evaluate("(node) => node.scrollTop") > 0
     expect(rail.locator(".every")).to_be_in_viewport()
     expect(rail.get_by_role("button", name="Filters")).to_be_in_viewport()
+
+
+def _top(link: Locator) -> float:
+    box = link.bounding_box()
+    assert box
+    return box["y"]
+
+
+def test_a_clicked_repo_stays_under_the_mouse(page: Page, several_repos: str) -> None:
+    page.set_viewport_size({"width": 1440, "height": 320})
+    page.goto(several_repos)
+    rail = page.locator(".rail")
+    rail.evaluate("(node) => { node.scrollTop = 20; }")
+    assert rail.evaluate("(node) => node.scrollTop") == 20
+    link = rail.locator("details[open] a").nth(1)
+    box = link.bounding_box()
+    assert box
+    # Not link.click(), which can scroll the column first.
+    page.mouse.click(box["x"] + 20, box["y"] + box["height"] / 2)
+    expect(link).to_have_attribute("aria-current", "page")
+    page.wait_for_load_state()
+    assert _top(link) == pytest.approx(box["y"], abs=1)
+
+
+@pytest.mark.parametrize("remembered", [True, False])
+def test_the_current_repo_is_scrolled_into_view(
+    page: Page, several_repos: str, remembered: bool
+) -> None:
+    page.set_viewport_size({"width": 1440, "height": 320})
+    page.goto(several_repos)
+    rail = page.locator(".rail")
+    links = rail.locator("details[open] a")
+    first, last = links.first, links.last
+    paths = [x.get_attribute("href") or "" for x in (first, last)]
+    for link, path, end in ((last, paths[1], 0), (first, paths[0], 9999)):
+        rail.evaluate("(node, top) => { node.scrollTop = top; }", end)
+        if not remembered:
+            page.add_init_script("sessionStorage.clear()")
+        page.goto(several_repos + path)
+        expect(link).to_have_attribute("aria-current", "page")
+        expect(link).to_be_in_viewport(ratio=1)
+        every = rail.locator(".every").bounding_box()
+        assert every
+        assert _top(link) >= every["y"] + every["height"]
 
 
 def test_repo_column_slides_in_on_a_narrow_window(
