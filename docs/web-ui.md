@@ -250,6 +250,9 @@ email = "me@work.example"
 - With `--agents`, Agents is a seventh tab, before Repos. It does not have the number of agents waiting for you there, only in wider windows.
 - The controls at the top of a page are 12 pixels from the edge and 44 pixels high, and Display is the last one. The Agents page has none.
 - The chosen tab is bold. Every tab is as wide as its bold label, so the tabs stay in place.
+- A tab returns to where it was left, also after an issue was opened, unless the filter is another one by then. The board still starts on what is in progress. A tap on the current tab goes to the top.
+- A tapped tab is marked before the server answers. While an issue is open, the tab of its list is marked, and none for a pasted address.
+- Links and buttons are at least 44 pixels high, and change colour while they are pressed.
 - Tabs at the bottom, search as a tab. The board is the first one, and these six always stay: Board, Ready, Latest, Closed, Repos, Search. Back is a link above the title, and it scrolls away with the text. Back returns to the list you came from. The issue's title stays at the top.
 
 ### Words

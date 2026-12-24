@@ -531,7 +531,17 @@ dialog::backdrop { background: rgb(0 0 0 / 35%); }
   .it { padding-top: 11px; padding-bottom: 12px; }
   .it[aria-current]:not(.cards *) { background: none; }
   .read { padding: 16px clamp(20px, 4vw, 56px) 80px; }
-  .back { display: inline-block; padding: 4px 0; margin-bottom: 10px; text-decoration: underline; }
+  .back { display: inline-flex; align-items: center; min-width: 44px; min-height: 44px; margin: -8px 0 3px; text-decoration: underline; }
+  /* 44 pixels to tap, in the same place as before: the margins take back what the padding adds. */
+  .ord button, .read .every { padding-block: 13px; margin-block: -13px; }
+  .cm .more { padding-block: 11px; margin-block: -3px -7px; }
+  .hist summary { padding-block: 12px; margin-block: -12px; }
+  .sw a { padding-block: 12px; margin-block: -12px; }
+  .lnk { padding-block: 11px; }
+  /* What is pressed answers before the server does. */
+  .it.it, .lnk, .top nav a, .sw a, .back, .mid button, .read button, summary { -webkit-tap-highlight-color: transparent; }
+  .it.it:active, .lnk:active, .sw a:active, .back:active, :is(.mid, .read) button:active, :is(.mid, .read) summary:active { background: color-mix(in srgb, var(--acc) 16%, var(--paper)); }
+  .top nav a.ph:active, .top nav a:active { background: var(--g2); }
   .bar.on { display: block; position: fixed; z-index: 4; inset: 0 0 auto; padding: calc(11px + env(safe-area-inset-top)) 20px 11px; background: var(--paper); border-bottom: 1px solid var(--hair); font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   body:has(.board) { display: flex; flex-direction: column; height: 100dvh; }
   .panes.board { flex: 1; min-height: 0; display: flex; flex-direction: column; }

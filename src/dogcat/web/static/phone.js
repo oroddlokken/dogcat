@@ -1,7 +1,7 @@
 // On a phone the list and the issue are separate pages: Back returns to the same place in the
 // list, and the title of the issue stays at the top.
 
-import { listAddress } from "./list.js";
+import { isPlainClick, listAddress } from "./list.js";
 
 const KEY = "dcat_phone";
 const phone = () => innerWidth <= 760;
@@ -48,6 +48,34 @@ function remember(left) {
 
 const groups = () => all(".mid details:not(.view)").filter((x) => x instanceof HTMLDetailsElement);
 
+/** @returns {Place} */
+const placeNow = () => ({
+  y: scrollY,
+  x: document.querySelector(".cols")?.scrollLeft ?? 0,
+  columns: all(".cards").map((column) => column.scrollTop),
+  open: groups().map((group) => group.open),
+});
+
+/**
+ * @param {Place} place
+ * @param {{ sideways?: boolean }} [options] sideways: also return to the column of the board.
+ */
+function goTo(place, { sideways = true } = {}) {
+  groups().forEach((group, number) => {
+    group.open = place.open[number] ?? group.open;
+  });
+  const scroll = () => {
+    const board = document.querySelector(".cols");
+    if (board && sideways) board.scrollLeft = place.x;
+    all(".cards").forEach((column, number) => {
+      column.scrollTop = place.columns[number] ?? 0;
+    });
+    scrollTo(0, place.y);
+  };
+  scroll();
+  addEventListener("load", scroll, { once: true });
+}
+
 // In the capture phase, so that the address is changed before the browser leaves the page.
 document.addEventListener(
   "click",
@@ -58,12 +86,7 @@ document.addEventListener(
     remember({
       from: here(),
       rows: all(".mid .it").map((row) => row.getAttribute("href") ?? ""),
-      place: {
-        y: scrollY,
-        x: document.querySelector(".cols")?.scrollLeft ?? 0,
-        columns: all(".cards").map((column) => column.scrollTop),
-        open: groups().map((group) => group.open),
-      },
+      place: placeNow(),
     });
   },
   true,
@@ -78,19 +101,93 @@ function restore() {
   const { place, back } = left;
   remember({ from: left.from, rows: left.rows });
   if (!phone() || !(returned || back)) return;
-  groups().forEach((group, number) => {
-    group.open = place.open[number] ?? group.open;
+  goTo(place);
+}
+
+const TABS_KEY = "dcat_tabs";
+/**
+ * Where each tab was left, by the path of its link, and the one that was tapped last.
+ * @typedef {{ left: Record<string, { address: string, place: Place }>, tapped?: string }} Tabs
+ */
+
+/** @returns {Tabs} */
+function recallTabs() {
+  try {
+    return JSON.parse(sessionStorage.getItem(TABS_KEY) ?? "null") ?? { left: {} };
+  } catch {
+    return { left: {} };
+  }
+}
+
+/** @param {Tabs} tabs */
+function rememberTabs(tabs) {
+  try {
+    sessionStorage.setItem(TABS_KEY, JSON.stringify(tabs));
+  } catch {
+    // Storage can be turned off. Each tab then starts at the top.
+  }
+}
+
+const tabs = () => all(".top nav a").filter((x) => x instanceof HTMLAnchorElement);
+
+/**
+ * Marks one tab, or none.
+ * @param {HTMLElement | undefined} tab
+ * @param {string} current "page", or "true" for the tab that the open issue belongs to.
+ */
+function markTab(tab, current) {
+  for (const other of tabs()) other.removeAttribute("aria-current");
+  tab?.setAttribute("aria-current", current);
+}
+
+/**
+ * Whether two addresses are the same list, whatever number of rows is loaded.
+ * @param {string} one
+ * @param {string} other
+ */
+function sameList(one, other) {
+  const [a, b] = [one, other].map((address) => {
+    const url = new URL(address, location.href);
+    for (const key of ["k", "kt"]) url.searchParams.delete(key);
+    url.searchParams.sort();
+    return url.pathname + url.search;
   });
-  const scroll = () => {
-    const board = document.querySelector(".cols");
-    if (board) board.scrollLeft = place.x;
-    all(".cards").forEach((column, number) => {
-      column.scrollTop = place.columns[number] ?? 0;
-    });
-    scrollTo(0, place.y);
-  };
-  scroll();
-  addEventListener("load", scroll, { once: true });
+  return a === b;
+}
+
+document.addEventListener("click", (event) => {
+  const tab = event.target instanceof Element ? event.target.closest(".top nav a") : null;
+  if (!(tab instanceof HTMLAnchorElement) || !phone() || !isPlainClick(event)) return;
+  if (sameList(tab.href, here())) {
+    event.preventDefault();
+    for (const column of all(".cards")) column.scrollTop = 0;
+    scrollTo(0, 0);
+    return;
+  }
+  markTab(tab, "page"); // the answer of the server can take a while
+  const { left } = recallTabs();
+  const last = left[tab.pathname];
+  if (!last || !sameList(tab.href, last.address)) return;
+  tab.setAttribute("href", last.address);
+  rememberTabs({ left, tapped: last.address });
+});
+
+addEventListener("pagehide", () => {
+  if (!phone() || !tabs().some((tab) => tab.pathname === location.pathname)) return;
+  const { left, tapped } = recallTabs();
+  const address = listAddress();
+  left[location.pathname] = { address: address.pathname + address.search, place: placeNow() };
+  rememberTabs({ left, tapped });
+});
+
+/** Returns to the place in this tab, when the page was opened with it. */
+function restoreTab() {
+  const { left, tapped } = recallTabs();
+  if (!tapped) return;
+  rememberTabs({ left });
+  const last = left[location.pathname];
+  // The board starts on what is in progress, as docs/web-ui.md says.
+  if (phone() && last && tapped === here()) goTo(last.place, { sideways: false });
 }
 
 /** The link Back leads to the list that this issue, or one that links to it, was opened from. */
@@ -99,7 +196,11 @@ function aimBack() {
   const left = recall();
   if (!(link instanceof HTMLAnchorElement) || !left) return;
   const linked = document.referrer.startsWith(`${location.origin}/i/`);
-  if (linked || left.rows.includes(here())) link.href = left.from;
+  if (!linked && !left.rows.includes(here())) return;
+  link.href = left.from;
+  if (!phone()) return;
+  const tab = tabs().find((x) => x.pathname === link.pathname);
+  markTab(tab, "true");
 }
 
 document.addEventListener("click", (event) => {
@@ -133,6 +234,16 @@ document.addEventListener("change", ({ target }) => {
   }
 });
 
+// Safari on iOS applies :active only on a page that listens for touches.
+document.addEventListener("touchstart", () => {}, { passive: true });
+
 restore();
+restoreTab();
 aimBack();
+const marked = tabs().find((tab) => tab.hasAttribute("aria-current"));
+const current = marked?.getAttribute("aria-current") ?? "page";
+// Back can show this page as it was left, with the tapped tab marked.
+addEventListener("pageshow", ({ persisted }) => {
+  if (persisted) markTab(marked, current);
+});
 showTitle();

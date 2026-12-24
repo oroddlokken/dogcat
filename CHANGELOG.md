@@ -14,6 +14,7 @@
 
 ### Changed
 
+- **On a phone, each tab of `dcat web` returns to where it was left.** A tap on the current tab goes to the top. A tapped tab is marked at once, the tab of the list stays marked while an issue is open, and the links and buttons of an issue are easier to hit (closes dogcat-34dc).
 - **List, Board and Graph of a repo in `dcat web` keep the open issue.** Changing between them used to close it (closes dogcat-1g2m).
 - **dcat needs Python 3.11 or newer.** Python 3.10 is no longer supported or tested. The Homebrew formula installs its own Python and is not affected.
 - **An issue in `dcat web` names its external references.** The line below the title has the words "External reference" and the title of the other issue. It had only the ID (closes dogcat-3gr9).
