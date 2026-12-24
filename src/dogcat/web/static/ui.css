@@ -64,6 +64,13 @@ mark { background: var(--sel); color: var(--ink); padding: 0 1px; }
 .top nav a { padding: 5px 12px; border-radius: 99px; white-space: nowrap; }
 .top nav a[aria-current] { background: var(--pill); color: var(--pill-ink); font-weight: 600; }
 .top nav .ph { display: none; }
+/* A tab and a link to a view are as wide as their bold label, so none moves when another is chosen. */
+@media (width > 760px) {
+  .top .tx, .sw a { display: inline-grid; }
+  .top .tx::after, .sw a::after { content: attr(data-text); height: 0; overflow: hidden; visibility: hidden; font-weight: 600; }
+  .sw a::after { font-weight: 700; }
+  .top nav a:hover .tx { text-decoration: inherit; }
+}
 .top form[role] { margin-left: auto; }
 .top input[type="search"] { background: var(--g2); border: 1px solid var(--g-line); border-radius: 99px; padding: 6px 14px; width: 240px; }
 .top input::placeholder { color: #c6dbd1; }
@@ -144,7 +151,7 @@ html.mac .off-mac, html:not(.mac) .on-mac { display: none; }
 
 /* List */
 .mid { background: var(--list); border-right: 1px solid var(--hair); padding-bottom: 40px; }
-.mid header { padding: 16px 18px 10px; }
+.mid header { padding: 14px 18px 10px; }
 .mid h1 { font-size: 19px; font-weight: 700; }
 .mid h2, .fold > summary { position: sticky; top: 0; z-index: 1; background: var(--list); font-size: 13.5px; font-weight: 700; padding: 9px 18px; border-bottom: 1px solid var(--hair); color: var(--mut); }
 .mid h2 { display: flex; justify-content: space-between; gap: 10px; }
@@ -154,9 +161,11 @@ html.mac .off-mac, html:not(.mac) .on-mac { display: none; }
 .limit { font-size: 13.5px; font-weight: 700; padding: 9px 18px; color: var(--mut); border-bottom: 1px solid var(--hair); }
 .hd { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
 .hd h1 { min-width: 0; overflow-wrap: anywhere; }
+@media (width > 760px) { .hd { justify-content: flex-start; gap: 20px; } }
 .sw { display: flex; gap: 14px; flex: none; color: var(--mut); }
 .sw a[aria-current] { color: var(--acc); font-weight: 700; text-decoration: underline; text-underline-offset: 4px; text-decoration-thickness: 2px; }
 .tools { display: flex; gap: 8px; margin-top: 10px; }
+.mid header > .vh + .tools { margin-top: 0; }
 .flt { flex: 1; min-width: 0; padding: 6px 11px; border: 1px solid var(--mut); border-radius: 6px; background: var(--paper); }
 .flt::placeholder { color: var(--mut); }
 .shut-too { flex: none; font: inherit; color: inherit; background: var(--paper); border: 1px solid var(--mut); border-radius: 6px; padding: 6px 9px; white-space: nowrap; cursor: pointer; }
@@ -222,10 +231,11 @@ html.mac .off-mac, html:not(.mac) .on-mac { display: none; }
 .panes.board { grid-template-columns: 220px minmax(0, 1fr); }
 .panes.board:has(> .read:not(:empty)) { grid-template-columns: 220px minmax(0, 1fr) minmax(400px, 44%); }
 .board > .mid { display: flex; flex-direction: column; overflow: clip; min-height: 0; padding: 0; border: 0; }
-.board .mid > header { display: flex; flex-wrap: wrap; align-items: center; gap: 20px; padding: 14px 18px; }
-.board .hd { gap: 20px; flex: none; max-width: 100%; }
-.board .flt { flex: 1 1 160px; max-width: 270px; }
-.board .hd ~ .flt { margin-left: auto; }
+.board .mid > header { flex: none; }
+/* As wide as above a list, so that a long name has as many lines there as here. */
+@media (width > 760px) { .board .hd { max-width: calc(var(--list-w, 430px) - 37px); } }
+/* An open issue leaves room for this width, so the button beside the field does not move. */
+.board .flt { flex: 0 1 240px; }
 .cols { flex: 1; min-height: 0; display: flex; overflow-x: auto; padding: 0 12px; scroll-padding: 0 12px; scrollbar-width: thin; }
 .cols:focus { outline: none; }
 .lanes { flex: 0 0 100%; min-width: 0; display: flex; gap: 4px; }
@@ -478,6 +488,7 @@ dialog::backdrop { background: rgb(0 0 0 / 35%); }
   .panes > :is(.mid, .grip) { grid-column: 1; }
   .panes > .read { grid-column: 2; }
   .panes.board { grid-template-columns: minmax(0, 1fr); }
+  .board .flt { flex-basis: 200px; }
   .panes.board:has(> .read:not(:empty)) .lanes { flex-basis: calc(100vw - 24px); }
   .panes.board:has(> .read:not(:empty)) { grid-template-columns: minmax(0, 1fr) minmax(400px, 58%); }
   .board > .read:not(:empty) ~ .unread { grid-column: 2; }
@@ -501,6 +512,8 @@ dialog::backdrop { background: rgb(0 0 0 / 35%); }
   html.one .it:not([data-r], .cards *) > small { flex: 1 1 0; max-width: none; }
 }
 
+@media (760px < width <= 1080px) { .board .hd { max-width: calc(var(--list-w, 340px) - 37px); } }
+
 /* Phone: tabs at the bottom, and the list and the issue are separate pages */
 @media (width <= 760px) {
   body { display: block; height: auto; padding-top: env(safe-area-inset-top); }
@@ -521,7 +534,6 @@ dialog::backdrop { background: rgb(0 0 0 / 35%); }
   .mid h2 { position: static; }
   .mid .view { display: block; }
   .mid header { padding-top: 12px; }
-  .mid header > .vh + .tools { margin-top: 0; }
   .mid :is(.flt, .flt2, .shut-too, .view > summary) { height: 44px; }
   .mid .view > summary { display: flex; align-items: center; }
   .rowset { display: none; }
@@ -557,9 +569,10 @@ dialog::backdrop { background: rgb(0 0 0 / 35%); }
   body:has(.board) { display: flex; flex-direction: column; height: 100dvh; }
   .panes.board { flex: 1; min-height: 0; display: flex; flex-direction: column; }
   .board > .mid { flex: 1; }
-  .board .mid > header { gap: 10px; padding: 12px 18px 8px; }
-  .board .hd { width: 100%; }
-  .board .flt { flex: 1 1 0; max-width: none; }
+  .board .mid > header { padding: 12px 18px 8px; }
+  .board .hd { gap: 20px; }
+  .board .tools { gap: 10px; }
+  .board .flt { flex: 1 1 0; }
   .sort button { padding-block: 9px; }
   .solo .sort > summary b { position: absolute; clip-path: inset(50%); }
   .panes.board .cols .lanes { flex: none; }

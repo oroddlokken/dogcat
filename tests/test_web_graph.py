@@ -201,7 +201,7 @@ def test_page_of_one_of_several_repos(client: FlaskClient) -> None:
     html = _html(client, "/graph?repo=orchard&open=orchard/orchard-pick")
     switch = html.split('<nav class="sw"')[1].split("</nav>")[0]
     assert re.findall(r">(\w+)</a>", switch) == ["List", "Board", "Graph"]
-    assert re.search(r'repo=orchard" aria-current="page">Graph', switch)
+    assert re.search(r'repo=orchard" aria-current="page"[^>]*>Graph', switch)
     rail = html.split('<nav class="rail')[1].split("</nav>")[0]
     assert 'href="/graph?repo=lighthouse"' in rail
     assert "<title>Pick the upper branches · dogcat</title>" in html

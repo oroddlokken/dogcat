@@ -266,6 +266,8 @@ email = "me@work.example"
 ### Narrow windows and widths
 
 - From 761 to 1080 pixels a Repos button slides the repo column in over the list.
+- From 761 pixels the tabs, a repo's List, Board and Graph links and the filter field have the same place on every page that has them, and opening an issue does not move them. For this the filter of a repo's board and graph is on a line below the name, as in its list. On pages for all repos there is no name, so the filter is on the first line.
+- `blocking="render"` on `list.js` and `board.js` in `frame.html` keeps the page from being drawn before the left column is scrolled and the columns are folded. A script that moves something when the page opens needs it too.
 - The line between the list and the issue can be dragged; double-click or Home resets it, and the arrow keys work.
 - More than five closed subtasks are folded. Titles over 90 characters get smaller type. History goes below the text when it is alone.
 
@@ -321,6 +323,7 @@ These are not from the design of the pages.
 - Latest: a row for every change, or a row that lists several changes to an issue.
 - Latest: hiding closed issues under Display, where nothing on the page shows that they are hidden; hiding only the rows whose last change is "closed".
 - Narrow windows: a Repos tab, or three narrow columns.
+- From 761 pixels: the filter above the name of the repo; a visible heading above it on the pages for all repos too; or the filter and List, Board and Graph on one line without the name.
 - Board: columns of equal width, since in progress and in review are usually empty; one row per repo or epic, which takes much more scrolling.
 - Board: remembering the folded columns per repo.
 - Board: sorting under Display, or a menu in each column's heading; the browser's own menu for it; the oldest first in each priority.

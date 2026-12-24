@@ -24,14 +24,15 @@
 <meta name="apple-mobile-web-app-title" content="dogcat">
 <script type="module" src="{{ url_for('static', filename='ui.js') }}"></script>
 <script type="module" src="{{ url_for('static', filename='issue.js') }}"></script>
-<script type="module" src="{{ url_for('static', filename='list.js') }}"></script>
+{# list.js scrolls the left column and board.js folds columns, so nothing is drawn before they have run. -#}
+<script type="module" blocking="render" src="{{ url_for('static', filename='list.js') }}"></script>
 <script type="module" src="{{ url_for('static', filename='keys.js') }}"></script>
 <script type="module" src="{{ url_for('static', filename='goto.js') }}"></script>
 <script type="module" src="{{ url_for('static', filename='live.js') }}"></script>
 {% if not single %}<script type="module" src="{{ url_for('static', filename='repos.js') }}"></script>{% endif %}
 <script src="{{ url_for('static', filename='early.js') }}"></script>
 {% if filter %}<script type="module" src="{{ url_for('static', filename='filter.js') }}"></script>{% endif %}
-{% if wide %}<script type="module" src="{{ url_for('static', filename='board.js') }}"></script>{% endif %}
+{% if wide %}<script type="module" blocking="render" src="{{ url_for('static', filename='board.js') }}"></script>{% endif %}
 {% if graph %}<script type="module" src="{{ url_for('static', filename='graph.js') }}"></script>{% endif %}
 <script type="module" src="{{ url_for('static', filename='phone.js') }}"></script>
 {% if reload %}<script type="module" src="{{ url_for('static', filename='dev.js') }}"></script>{% endif %}

@@ -3,7 +3,7 @@
 {% import "filters.html" as filters with context %}
 {% block list %}
 <header>{% if repo and not single %}{{ parts.views(repo, "board", filter) }}{% else %}<h1 class="vh">Board</h1>{% endif %}
-{% if filter.key or columns | sum(attribute="count") %}{{ filters.field() }}{% endif %}</header>
+{% if filter.key or columns | sum(attribute="count") %}<div class="tools">{{ filters.field() }}</div>{% endif %}</header>
 <p class="none nohit" hidden>No match.</p>
 {% include "damage.html" %}
 {% if not (repo and repo.unreadable) %}

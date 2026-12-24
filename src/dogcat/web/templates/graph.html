@@ -17,7 +17,7 @@
 {% endmacro %}
 {% block list %}
 <header>{% if single %}<h1 class="vh">Graph</h1>{% else %}{{ parts.views(repo, "graph", filter) }}{% endif %}
-{% if repo.open %}{{ filters.field() }}{% endif %}</header>
+{% if repo.open %}<div class="tools">{{ filters.field() }}</div>{% endif %}</header>
 <p class="none nohit" hidden>No match.</p>
 {% include "damage.html" %}
 {% if not repo.unreadable %}
