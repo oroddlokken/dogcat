@@ -5,7 +5,7 @@ serialization / classification rules could be exercised directly rather than
 only through the end-to-end archive command.
 """
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 import meteorjson as orjson
 
@@ -20,7 +20,7 @@ from dogcat._records import (
 from dogcat._version import version as _dcat_version
 from dogcat.models import Dependency, DependencyType, Link, LinkType
 
-_TS = datetime(2026, 7, 14, 12, 0, 0, tzinfo=timezone.utc)
+_TS = datetime(2026, 7, 14, 12, 0, 0, tzinfo=UTC)
 
 
 class TestDependencyToRecord:

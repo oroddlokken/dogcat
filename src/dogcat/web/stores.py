@@ -42,7 +42,6 @@ if TYPE_CHECKING:
     from dogcat.web.config import Identity
 
 _CONFLICT_MARKERS = (b"<<<<<<<", b"|||||||", b"=======", b">>>>>>>")
-_NO_ISSUES: Mapping[str, Issue] = MappingProxyType({})
 # How often to read a store again when it changes while its events are read.
 _EVENT_READS = 3
 
@@ -122,8 +121,8 @@ class Repo:
 
     name: str
     path: Path
-    issues: Mapping[str, Issue] = _NO_ISSUES
-    deleted: Mapping[str, Issue] = _NO_ISSUES
+    issues: Mapping[str, Issue] = field(default_factory=dict[str, "Issue"])
+    deleted: Mapping[str, Issue] = field(default_factory=dict[str, "Issue"])
     open: tuple[Issue, ...] = ()
     changed: datetime | None = None
     bad_lines: tuple[BadLine, ...] = ()

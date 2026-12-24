@@ -5,7 +5,7 @@ Every page is a list with an issue beside it, inside ``templates/frame.html``.
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any
 
 from flask import Response, render_template, request, url_for
@@ -424,7 +424,7 @@ def _remember_states() -> Callable[[Repo], dict[str, str]]:
 def ago(moment: datetime) -> Markup:
     """Return how long ago a time was, with the full time as a tooltip."""
     moment = moment.astimezone()
-    seconds = (datetime.now(timezone.utc) - moment).total_seconds()
+    seconds = (datetime.now(UTC) - moment).total_seconds()
     text = "just now"
     for size, unit in _UNITS:
         if seconds >= size:

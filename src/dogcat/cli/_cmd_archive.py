@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import contextlib
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 import meteorjson as orjson
@@ -144,11 +144,11 @@ def register(app: typer.Typer) -> None:
                     return
 
             if days is not None:
-                cutoff = datetime.now(timezone.utc) - timedelta(days=days)
+                cutoff = datetime.now(UTC) - timedelta(days=days)
                 closed_issues = [
                     i
                     for i in closed_issues
-                    if i.closed_at and i.closed_at.astimezone(timezone.utc) <= cutoff
+                    if i.closed_at and i.closed_at.astimezone(UTC) <= cutoff
                 ]
 
                 if not closed_issues:
@@ -203,7 +203,7 @@ def register(app: typer.Typer) -> None:
 
             archive_dir = Path(actual_dogcats_dir) / "archive"
             archive_dir.mkdir(exist_ok=True)
-            timestamp = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H-%M-%S")
+            timestamp = datetime.now(UTC).strftime("%Y-%m-%dT%H-%M-%S")
             archive_path = _reserve_archive_path(archive_dir, f"closed-{timestamp}")
 
             stats = storage.archive({i.full_id for i in archivable}, archive_path)

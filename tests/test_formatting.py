@@ -1,7 +1,7 @@
 """Tests for display and formatting functions."""
 
 import re
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 import pytest
 
@@ -32,8 +32,8 @@ def _wide_terminal(monkeypatch: pytest.MonkeyPatch) -> None:
 class TestCreatedDate:
     """Listings print the created date, or the closed date on closed issues."""
 
-    CREATED = datetime(2026, 3, 4, 5, 6, tzinfo=timezone.utc)
-    CLOSED = datetime(2026, 7, 8, 9, 10, tzinfo=timezone.utc)
+    CREATED = datetime(2026, 3, 4, 5, 6, tzinfo=UTC)
+    CLOSED = datetime(2026, 7, 8, 9, 10, tzinfo=UTC)
 
     def _issue(self, *, closed: bool = False, issue_id: str = "cd1") -> Issue:
         return Issue(

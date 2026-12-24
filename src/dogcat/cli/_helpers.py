@@ -198,7 +198,7 @@ def apply_to_each(
     for id_ in ids:
         try:
             op(id_)
-        except Exception as e:  # noqa: PERF203
+        except Exception as e:
             echo_error(f"{verb} {id_}: {e}")
             has_errors = True
     return has_errors

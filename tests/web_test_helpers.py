@@ -10,7 +10,7 @@ import json
 import socket
 import threading
 from contextlib import contextmanager
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any
 
 from werkzeug.serving import make_server
@@ -37,7 +37,7 @@ class StoreFile:
         self.folder = folder
         self.namespace = namespace
         self.records: list[dict[str, Any]] = []
-        self._now = datetime.now(timezone.utc)
+        self._now = datetime.now(UTC)
 
     def add(self, short_id: str, title: str, *, days: float = 1, **fields: Any) -> str:
         """Add an issue that was changed ``days`` ago, and return its full ID."""
@@ -120,7 +120,7 @@ def _orchard(folder: Path) -> Path:
     s.add(
         "snoz",
         "Order seeds",
-        snoozed_until=datetime.now(timezone.utc) + timedelta(days=30),
+        snoozed_until=datetime.now(UTC) + timedelta(days=30),
     )
     press = s.add(
         "pres",

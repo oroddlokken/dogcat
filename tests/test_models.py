@@ -1,7 +1,7 @@
 """Tests for Dogcat models."""
 
 from collections.abc import Callable
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from typing import Any, ClassVar
 
 import pytest
@@ -509,14 +509,14 @@ class TestCommentModel:
 
     def test_comment_created_at_default(self) -> None:
         """Test that created_at is auto-set."""
-        before = datetime.now(timezone.utc)
+        before = datetime.now(UTC)
         comment = Comment(
             id="comment-1",
             issue_id="issue-1",
             author="user@example.com",
             text="Test",
         )
-        after = datetime.now(timezone.utc)
+        after = datetime.now(UTC)
         slack = timedelta(seconds=1)
         assert before - slack <= comment.created_at <= after + slack
 
@@ -539,13 +539,13 @@ class TestDependencyModel:
 
     def test_dependency_created_at_default(self) -> None:
         """Test that created_at is auto-set."""
-        before = datetime.now(timezone.utc)
+        before = datetime.now(UTC)
         dep = Dependency(
             issue_id="issue-1",
             depends_on_id="issue-2",
             dep_type=DependencyType.PARENT_CHILD,
         )
-        after = datetime.now(timezone.utc)
+        after = datetime.now(UTC)
         slack = timedelta(seconds=1)
         assert before - slack <= dep.created_at <= after + slack
 
@@ -601,9 +601,9 @@ class TestIssueModel:
 
     def test_issue_datetime_auto_generated(self) -> None:
         """Test that created_at and updated_at are auto-generated."""
-        before = datetime.now(timezone.utc)
+        before = datetime.now(UTC)
         issue = Issue(id="issue-1", title="Test")
-        after = datetime.now(timezone.utc)
+        after = datetime.now(UTC)
         slack = timedelta(seconds=1)
         assert before - slack <= issue.created_at <= after + slack
         assert before - slack <= issue.updated_at <= after + slack
@@ -748,8 +748,8 @@ class TestSerialization:
             "namespace": "test",
             "id": "abc1",
             "title": "Test",
-            "created_at": datetime.now(timezone.utc).isoformat(),
-            "updated_at": datetime.now(timezone.utc).isoformat(),
+            "created_at": datetime.now(UTC).isoformat(),
+            "updated_at": datetime.now(UTC).isoformat(),
         }
         issue = dict_to_issue(data)
 
@@ -764,8 +764,8 @@ class TestSerialization:
         data = {
             "id": "dc-xyz9",  # Old format: namespace-id combined
             "title": "Test",
-            "created_at": datetime.now(timezone.utc).isoformat(),
-            "updated_at": datetime.now(timezone.utc).isoformat(),
+            "created_at": datetime.now(UTC).isoformat(),
+            "updated_at": datetime.now(UTC).isoformat(),
         }
         issue = dict_to_issue(data)
 
@@ -777,7 +777,7 @@ class TestSerialization:
 
     def test_dict_to_issue_with_datetimes(self) -> None:
         """Test that ISO datetime strings are deserialized correctly."""
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         data = {
             "namespace": "issue",
             "id": "1",
@@ -792,7 +792,7 @@ class TestSerialization:
 
     def test_dict_to_issue_with_comments(self) -> None:
         """Test deserializing issue with comments."""
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         data = {
             "id": "issue-1",
             "title": "Test",
@@ -930,8 +930,8 @@ class TestMetadata:
             "namespace": "test",
             "id": "abc1",
             "title": "Test",
-            "created_at": datetime.now(timezone.utc).isoformat(),
-            "updated_at": datetime.now(timezone.utc).isoformat(),
+            "created_at": datetime.now(UTC).isoformat(),
+            "updated_at": datetime.now(UTC).isoformat(),
         }
         issue = dict_to_issue(data)
         assert issue.id == "abc1"
@@ -943,8 +943,8 @@ class TestMetadata:
             "namespace": "test",
             "id": "abc1",
             "title": "Test",
-            "created_at": datetime.now(timezone.utc).isoformat(),
-            "updated_at": datetime.now(timezone.utc).isoformat(),
+            "created_at": datetime.now(UTC).isoformat(),
+            "updated_at": datetime.now(UTC).isoformat(),
         }
         issue = dict_to_issue(data)
         assert issue.id == "abc1"
@@ -1181,10 +1181,10 @@ class TestValidateIssueRecordConsistency:
                     issue_id="t-x1",
                     author="a@example.com",
                     text="hello",
-                    created_at=datetime(2024, 1, 2, tzinfo=timezone.utc),
+                    created_at=datetime(2024, 1, 2, tzinfo=UTC),
                 ),
             ],
-            snoozed_until=datetime(2024, 6, 1, tzinfo=timezone.utc),
+            snoozed_until=datetime(2024, 6, 1, tzinfo=UTC),
         )
         return issue_to_dict(issue)
 

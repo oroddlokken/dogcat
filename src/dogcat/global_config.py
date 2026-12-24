@@ -16,14 +16,10 @@ from __future__ import annotations
 import logging
 import os
 import sys
+import tomllib
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
-
-if sys.version_info >= (3, 11):
-    import tomllib
-else:
-    import tomli as tomllib
 
 from dogcat.constants import GLOBAL_CONFIG_DIRNAME, GLOBAL_CONFIG_FILENAME
 

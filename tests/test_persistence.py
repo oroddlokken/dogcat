@@ -9,7 +9,7 @@ buffer and a fixture source file — no storage instance, no advisory lock.
 from __future__ import annotations
 
 import io
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
 import meteorjson as orjson
@@ -29,7 +29,7 @@ from dogcat.models import (
 if TYPE_CHECKING:
     from pathlib import Path
 
-_TS = datetime(2026, 7, 14, 12, 0, 0, tzinfo=timezone.utc)
+_TS = datetime(2026, 7, 14, 12, 0, 0, tzinfo=UTC)
 
 
 def _issue(issue_id: str, namespace: str = "dc", title: str = "T") -> Issue:

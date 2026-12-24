@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import UTC
 from typing import TYPE_CHECKING, Any
 
 from dogcat.config import get_namespace_filter
@@ -239,9 +240,9 @@ def complete_durations(incomplete: str) -> list[tuple[str, str]]:
 
 def complete_dates(incomplete: str) -> list[tuple[str, str]]:
     """Complete recent date values for --closed-after / --closed-before."""
-    from datetime import datetime, timedelta, timezone
+    from datetime import datetime, timedelta
 
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     suggestions: list[tuple[str, str]] = []
     for label, delta in [
         ("today", timedelta(days=0)),

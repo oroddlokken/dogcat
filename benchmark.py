@@ -14,7 +14,7 @@ import shutil
 import statistics
 import tempfile
 import time
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -252,7 +252,7 @@ class DeterministicIssueGenerator:
         self.generated_ids: list[str] = []
 
         # Base timestamp for deterministic dates
-        self.base_time = datetime(2024, 1, 1, 9, 0, 0, tzinfo=timezone.utc)
+        self.base_time = datetime(2024, 1, 1, 9, 0, 0, tzinfo=UTC)
 
     def _generate_id(self) -> str:
         """Generate a deterministic issue ID."""

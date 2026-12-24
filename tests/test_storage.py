@@ -1,6 +1,7 @@
 """Tests for JSONL storage module."""
 
 import json
+from datetime import UTC
 from pathlib import Path
 
 import meteorjson as orjson
@@ -3068,9 +3069,9 @@ class TestCreateIssueFactory:
         Regression for dogcat-2wng: it was passed only to the ID generator, so a
         backdated import or test fixture was still stamped "now".
         """
-        from datetime import datetime, timezone
+        from datetime import datetime
 
-        when = datetime(2020, 5, 17, 9, 30, tzinfo=timezone.utc)
+        when = datetime(2020, 5, 17, 9, 30, tzinfo=UTC)
         issue = storage.create_issue(title="Backdated", namespace="t", timestamp=when)
         assert issue.created_at == when
         assert issue.updated_at == when

@@ -7,7 +7,7 @@ The ``TestRealMerge`` tests run ``dcat`` commands on two branches and a real
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any
 
 import meteorjson as orjson
@@ -398,8 +398,8 @@ def _removal(
     issue_id: str = "t-x", version: int = 9, comments: tuple[int, ...] = ()
 ) -> Record:
     """Return a removal event, for the version that was updated on day ``version``."""
-    updated_at = datetime(2026, 1, version, tzinfo=timezone.utc)
-    times = [datetime(2026, 1, day, tzinfo=timezone.utc) for day in comments]
+    updated_at = datetime(2026, 1, version, tzinfo=UTC)
+    times = [datetime(2026, 1, day, tzinfo=UTC) for day in comments]
     return build_removal_record(issue_id, updated_at, times, "archived")
 
 

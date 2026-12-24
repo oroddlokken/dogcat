@@ -1,6 +1,6 @@
 """Additional idgen tests to cover fallback paths."""
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from dogcat.idgen import IDGenerator, generate_hash_id
 
@@ -48,7 +48,7 @@ class TestIDGeneratorIssueFallback:
         """Test that generate_issue_id falls back to longer ID after max retries."""
         gen = IDGenerator(namespace="dc")
         gen.max_retries = 2  # Small retry count to force fallback quickly
-        timestamp = datetime(2026, 1, 1, 12, 0, 0, tzinfo=timezone.utc)
+        timestamp = datetime(2026, 1, 1, 12, 0, 0, tzinfo=UTC)
 
         # Pre-fill the IDs that the first attempts would generate
         base_input = f"Test:{timestamp.isoformat()}"
@@ -66,7 +66,7 @@ class TestIDGeneratorIssueFallback:
         """Test last-resort fallback using timestamp as nonce."""
         gen = IDGenerator(namespace="dc")
         gen.max_retries = 1
-        timestamp = datetime(2026, 1, 1, 12, 0, 0, tzinfo=timezone.utc)
+        timestamp = datetime(2026, 1, 1, 12, 0, 0, tzinfo=UTC)
 
         base_input = f"Test:{timestamp.isoformat()}"
 

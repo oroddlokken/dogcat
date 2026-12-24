@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import random
-from datetime import timezone
+from datetime import UTC
 from typing import TYPE_CHECKING, Any
 
 import meteorjson as orjson
@@ -264,11 +264,11 @@ def _apply_closed_date_filter(
         if closed_after:
             after_dt = dt.fromisoformat(closed_after)
             if after_dt.tzinfo is None:
-                after_dt = after_dt.replace(tzinfo=timezone.utc)
+                after_dt = after_dt.replace(tzinfo=UTC)
         if closed_before:
             before_dt = dt.fromisoformat(closed_before)
             if before_dt.tzinfo is None:
-                before_dt = before_dt.replace(tzinfo=timezone.utc)
+                before_dt = before_dt.replace(tzinfo=UTC)
     except ValueError as e:
         echo_error(f"parsing date: {e}")
         raise typer.Exit(1)

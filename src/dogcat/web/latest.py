@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections import Counter
 from dataclasses import dataclass
-from datetime import date, datetime, timezone
+from datetime import UTC, date, datetime
 from typing import TYPE_CHECKING
 
 from dogcat.web.lists import Group, ListRow, closed_rows
@@ -129,7 +129,7 @@ def closed_days(
     ``chosen`` leaves out rows, also from the counts.
     """
     closed = closed_rows(repos, CLOSED_PAGE_BATCH * batches, chosen=chosen, pairs=pairs)
-    times = [datetime.fromtimestamp(x, timezone.utc).astimezone() for x in closed.times]
+    times = [datetime.fromtimestamp(x, UTC).astimezone() for x in closed.times]
     counts = Counter(time.date() for time in times)
     days: dict[date, Day] = {}
     for row, time in zip(closed.rows, times, strict=False):

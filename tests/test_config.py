@@ -323,12 +323,7 @@ class TestLoadSaveConfig:
 
     def test_config_file_is_valid_toml(self, tmp_path: Path) -> None:
         """Saved config file is valid TOML."""
-        import sys
-
-        if sys.version_info >= (3, 11):
-            import tomllib
-        else:
-            import tomli as tomllib
+        import tomllib
 
         dogcats_dir = tmp_path / ".dogcats"
         dogcats_dir.mkdir()

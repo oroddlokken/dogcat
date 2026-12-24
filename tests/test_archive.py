@@ -1,7 +1,7 @@
 """Tests for the archive command."""
 
 import json
-from datetime import datetime, timezone, tzinfo
+from datetime import UTC, datetime, tzinfo
 from pathlib import Path
 
 import meteorjson as orjson
@@ -996,7 +996,7 @@ class TestArchivePreservesUnknownRecords:
         assert JSONLStorage(str(issues_path)).get(issue_id) is None
 
 
-FROZEN_ARCHIVE_TIME = datetime(2026, 8, 9, 2, 19, 58, tzinfo=timezone.utc)
+FROZEN_ARCHIVE_TIME = datetime(2026, 8, 9, 2, 19, 58, tzinfo=UTC)
 FROZEN_ARCHIVE_STAMP = "2026-08-09T02-19-58"
 
 

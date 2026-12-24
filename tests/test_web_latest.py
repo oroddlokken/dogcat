@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 import re
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from html import unescape
 from typing import TYPE_CHECKING, Any
 
@@ -272,7 +272,7 @@ class TestClosed:
                 name,
                 at=when,
                 status=Status.CLOSED,
-                closed_at=when.astimezone(timezone.utc) if known else None,
+                closed_at=when.astimezone(UTC) if known else None,
                 labels=["till"],
             )
         html = shop.page("/closed")

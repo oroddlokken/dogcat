@@ -216,7 +216,7 @@ from __future__ import annotations
 
 import logging
 import re
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from itertools import chain
 from typing import TYPE_CHECKING, Any, cast
 
@@ -371,7 +371,7 @@ def _parse_jsonl(path: Path) -> list[dict[str, Any]]:
     return parse_jsonl_bytes(path.read_bytes(), str(path))
 
 
-_MIN_AWARE = datetime.min.replace(tzinfo=timezone.utc)
+_MIN_AWARE = datetime.min.replace(tzinfo=UTC)
 
 
 def _parse_iso_ts(value: Any) -> datetime:
@@ -397,8 +397,8 @@ def _parse_iso_ts(value: Any) -> datetime:
     except ValueError:
         return _MIN_AWARE
     if dt.tzinfo is None:
-        dt = dt.replace(tzinfo=timezone.utc)
-    return dt.astimezone(timezone.utc)
+        dt = dt.replace(tzinfo=UTC)
+    return dt.astimezone(UTC)
 
 
 def _issue_full_id(record: dict[str, Any]) -> str:

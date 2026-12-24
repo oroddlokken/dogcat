@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import re
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 import meteorjson as orjson
 import typer
@@ -171,7 +171,7 @@ def register(app: typer.Typer) -> None:
             else:
                 threshold = timedelta(days=7)
 
-            now = datetime.now(timezone.utc)
+            now = datetime.now(UTC)
             cutoff = now - threshold
 
             storage = get_storage(dogcats_dir)
@@ -189,9 +189,7 @@ def register(app: typer.Typer) -> None:
             issues = [i for i in issues if i.status.value in active_statuses]
 
             # Filter to stale issues (updated_at before cutoff)
-            issues = [
-                i for i in issues if i.updated_at.astimezone(timezone.utc) < cutoff
-            ]
+            issues = [i for i in issues if i.updated_at.astimezone(UTC) < cutoff]
 
             issues = apply_common_filters(
                 issues,
@@ -245,7 +243,7 @@ def register(app: typer.Typer) -> None:
 
 def _format_age(now: datetime, updated_at: datetime) -> str:
     """Format the age of an issue as a human-readable string."""
-    delta = now - updated_at.astimezone(timezone.utc)
+    delta = now - updated_at.astimezone(UTC)
     total_hours = int(delta.total_seconds() // 3600)
     if total_hours < 24:
         return f"{total_hours}h ago"

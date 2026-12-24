@@ -1,6 +1,6 @@
 """Tests for snooze/unsnooze/snoozed CLI commands."""
 
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 from typer.testing import CliRunner
@@ -53,7 +53,7 @@ class TestSnooze:
     def test_snooze_with_iso_date(self, tmp_path: Path) -> None:
         """Test snoozing an issue until an ISO date."""
         dogcats_dir, issue_id = _init_and_create(tmp_path)
-        future = (datetime.now(timezone.utc) + timedelta(days=30)).strftime("%Y-%m-%d")
+        future = (datetime.now(UTC) + timedelta(days=30)).strftime("%Y-%m-%d")
         result = runner.invoke(
             app, ["snooze", issue_id, future, "--dogcats-dir", dogcats_dir]
         )
@@ -225,7 +225,7 @@ class TestSnoozeFiltering:
         """Test that expired snoozes show up in list again."""
         dogcats_dir, issue_id = _init_and_create(tmp_path)
         # Snooze with a date in the past
-        past = (datetime.now(timezone.utc) - timedelta(days=1)).isoformat()
+        past = (datetime.now(UTC) - timedelta(days=1)).isoformat()
         runner.invoke(
             app,
             [

@@ -1,7 +1,7 @@
 """Tests for ID generation module."""
 
 import math
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 import pytest
 
@@ -186,22 +186,22 @@ class TestGenerateIssueId:
 
     def test_issue_id_deterministic(self) -> None:
         """The same title and timestamp yield the same hash."""
-        timestamp = datetime(2026, 1, 1, 12, 0, 0, tzinfo=timezone.utc)
+        timestamp = datetime(2026, 1, 1, 12, 0, 0, tzinfo=UTC)
         hash1 = generate_issue_id("Test issue", timestamp=timestamp)
         hash2 = generate_issue_id("Test issue", timestamp=timestamp)
         assert hash1 == hash2
 
     def test_different_timestamps_different_ids(self) -> None:
         """A one-second timestamp difference changes the hash."""
-        t1 = datetime(2026, 1, 1, 12, 0, 0, tzinfo=timezone.utc)
-        t2 = datetime(2026, 1, 1, 12, 0, 1, tzinfo=timezone.utc)
+        t1 = datetime(2026, 1, 1, 12, 0, 0, tzinfo=UTC)
+        t2 = datetime(2026, 1, 1, 12, 0, 1, tzinfo=UTC)
         hash1 = generate_issue_id("Test issue", timestamp=t1)
         hash2 = generate_issue_id("Test issue", timestamp=t2)
         assert hash1 != hash2
 
     def test_issue_id_with_nonce(self) -> None:
         """A nonce changes the hash so collisions can be broken."""
-        timestamp = datetime(2026, 1, 1, 12, 0, 0, tzinfo=timezone.utc)
+        timestamp = datetime(2026, 1, 1, 12, 0, 0, tzinfo=UTC)
         hash1 = generate_issue_id("Test", timestamp=timestamp, nonce="")
         hash2 = generate_issue_id("Test", timestamp=timestamp, nonce="1")
         assert hash1 != hash2
@@ -275,7 +275,7 @@ class TestIDGenerator:
 
     def test_generated_id_uses_scaled_length(self) -> None:
         """A generated hash's length matches the current count band."""
-        timestamp = datetime(2026, 1, 1, 12, 0, 0, tzinfo=timezone.utc)
+        timestamp = datetime(2026, 1, 1, 12, 0, 0, tzinfo=UTC)
 
         # Small store: 4 chars
         gen_small = IDGenerator(existing_ids={f"dc-{i:04d}" for i in range(100)})
@@ -297,7 +297,7 @@ class TestIDGenerator:
     def test_generate_unique_issue_id(self) -> None:
         """Repeat titles get distinct hashes via collision retry."""
         gen = IDGenerator()
-        timestamp = datetime(2026, 1, 1, 12, 0, 0, tzinfo=timezone.utc)
+        timestamp = datetime(2026, 1, 1, 12, 0, 0, tzinfo=UTC)
 
         # Generate multiple IDs with collision detection
         hash1 = gen.generate_issue_id("Test", timestamp=timestamp)
@@ -315,7 +315,7 @@ class TestIDGenerator:
         # Add a collision manually
         gen.add_existing_id("dc-aaaa")
 
-        timestamp = datetime(2026, 1, 1, 12, 0, 0, tzinfo=timezone.utc)
+        timestamp = datetime(2026, 1, 1, 12, 0, 0, tzinfo=UTC)
         new_hash = gen.generate_issue_id("Test", timestamp=timestamp)
 
         # Should get a different ID
@@ -342,7 +342,7 @@ class TestIDGenerator:
     def test_fallback_to_longer_id(self) -> None:
         """A saturated short space still yields a unique registered ID."""
         gen = IDGenerator()
-        timestamp = datetime(2026, 1, 1, 12, 0, 0, tzinfo=timezone.utc)
+        timestamp = datetime(2026, 1, 1, 12, 0, 0, tzinfo=UTC)
 
         # Create a collision scenario by filling the collision space
         # This is hard to trigger with short IDs, but the code should handle it
@@ -362,7 +362,7 @@ class TestIDGeneratorIntegration:
     def test_workflow_with_multiple_issues(self) -> None:
         """Three same-title issues get three distinct registered hashes."""
         gen = IDGenerator()
-        timestamp = datetime(2026, 1, 1, 12, 0, 0, tzinfo=timezone.utc)
+        timestamp = datetime(2026, 1, 1, 12, 0, 0, tzinfo=UTC)
 
         # Generate multiple issues with same title but different times
         hash1 = gen.generate_issue_id("Test issue", timestamp=timestamp)

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import copy
 import logging
-import sys
+import tomllib
 from collections import Counter
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -14,12 +14,6 @@ if TYPE_CHECKING:
     from collections.abc import Callable, Iterator
 
 import meteorjson as orjson
-
-if sys.version_info >= (3, 11):
-    import tomllib
-else:
-    import tomli as tomllib
-
 import tomli_w
 
 from dogcat.constants import DEFAULT_NAMESPACE, DOGCATRC_FILENAME

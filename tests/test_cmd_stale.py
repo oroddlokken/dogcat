@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import json
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING
 
 from typer.testing import CliRunner
@@ -64,36 +64,36 @@ class TestFormatAge:
 
     def test_hours(self) -> None:
         """Format age in hours."""
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         updated = now - timedelta(hours=5)
         assert _format_age(now, updated) == "5h ago"
 
     def test_one_day(self) -> None:
         """Format age as singular day."""
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         updated = now - timedelta(days=1, hours=1)
         assert _format_age(now, updated) == "1 day ago"
 
     def test_multiple_days(self) -> None:
         """Format age as plural days."""
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         updated = now - timedelta(days=10)
         assert _format_age(now, updated) == "10 days ago"
 
     def test_zero_delta(self) -> None:
         """Zero delta renders as 0h ago."""
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         assert _format_age(now, now) == "0h ago"
 
     def test_exactly_24h(self) -> None:
         """Exactly 24h crosses the day boundary and renders as 1 day."""
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         updated = now - timedelta(hours=24)
         assert _format_age(now, updated) == "1 day ago"
 
     def test_negative_delta_clock_skew(self) -> None:
         """A future updated_at (clock skew) renders without crashing."""
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         updated = now + timedelta(hours=2)
         # Negative total_hours floors toward minus infinity; we just
         # require the call to not raise. Concrete output (e.g. -2h ago)
@@ -488,9 +488,7 @@ def _backdate_issue(
     jsonl_path = dogcats_dir / "issues.jsonl"
     lines = jsonl_path.read_bytes().splitlines()
     new_lines: list[bytes] = []
-    old_time = (
-        datetime.now(timezone.utc) - timedelta(days=days, hours=hours)
-    ).isoformat()
+    old_time = (datetime.now(UTC) - timedelta(days=days, hours=hours)).isoformat()
 
     for line in lines:
         if not line.strip():

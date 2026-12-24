@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import re
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING
 
 import pytest
@@ -139,7 +139,7 @@ def test_unreadable_repo(tmp_path: Path) -> None:
 )
 def test_orders_of_the_cards(tmp_path: Path, cookie: str, ids: list[str]) -> None:
     store = StoreFile(tmp_path, "shop")
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     for name, priority, updated, created in (
         ("oldp", 2, 9, 20),
         ("newp", 2, 1, 30),

@@ -7,7 +7,7 @@ dicts/lists without a constructed store.
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from dogcat._queries import children_of, dangling_dependencies, filter_issues
 from dogcat.models import (
@@ -19,7 +19,7 @@ from dogcat.models import (
     Status,
 )
 
-_TS = datetime(2026, 7, 14, tzinfo=timezone.utc)
+_TS = datetime(2026, 7, 14, tzinfo=UTC)
 
 
 def _issue(issue_id: str, **kw: object) -> Issue:

@@ -21,7 +21,7 @@ Team members:
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any
 
 from dogcat.config import get_namespace
@@ -1307,7 +1307,7 @@ def generate_demo_issues(storage: JSONLStorage, dogcats_dir: str) -> list[str]:
     )
     _update(
         snoozed1_id,
-        {"snoozed_until": datetime.now(timezone.utc) + timedelta(days=25)},
+        {"snoozed_until": datetime.now(UTC) + timedelta(days=25)},
         updated_by="eve@example.com",
     )
 
@@ -1338,7 +1338,7 @@ def generate_demo_issues(storage: JSONLStorage, dogcats_dir: str) -> list[str]:
     )
     _update(
         snoozed2_id,
-        {"snoozed_until": datetime.now(timezone.utc) + timedelta(days=6)},
+        {"snoozed_until": datetime.now(UTC) + timedelta(days=6)},
         updated_by="charlie@example.com",
     )
 
@@ -1363,7 +1363,7 @@ def generate_demo_issues(storage: JSONLStorage, dogcats_dir: str) -> list[str]:
     )
     _update(
         snoozed3_id,
-        {"snoozed_until": datetime.now(timezone.utc) + timedelta(days=14)},
+        {"snoozed_until": datetime.now(UTC) + timedelta(days=14)},
         updated_by="alice@example.com",
     )
 

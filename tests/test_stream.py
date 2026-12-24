@@ -1,7 +1,7 @@
 """Tests for event streaming and change detection."""
 
 import json
-from datetime import timezone
+from datetime import UTC
 from pathlib import Path
 from typing import Any
 
@@ -28,7 +28,7 @@ class TestStreamEvent:
         event = StreamEvent(
             event_type="created",
             issue_id="issue-1",
-            timestamp=datetime.now(timezone.utc),
+            timestamp=datetime.now(UTC),
             by="user@example.com",
             changes={"title": FieldChange(old=None, new="Test")},
         )
@@ -41,7 +41,7 @@ class TestStreamEvent:
         """Test converting event to dict."""
         from datetime import datetime
 
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         event = StreamEvent(
             event_type="updated",
             issue_id="issue-1",
@@ -257,7 +257,7 @@ class TestStreamWatcher:
                 StreamEvent(
                     event_type="updated",
                     issue_id=f"issue-{n}",
-                    timestamp=datetime.now(timezone.utc),
+                    timestamp=datetime.now(UTC),
                 ),
             )
 

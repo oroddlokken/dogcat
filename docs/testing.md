@@ -30,7 +30,7 @@ Get the real id with `uv run pytest --collect-only -q <file>`.
 
 ## Where local runs diverge from CI
 
-CI runs `uv run pytest --timeout 30 -n 8 tests` on Python 3.10 and 3.14
+CI runs `uv run pytest --timeout 30 -n 8 tests` on Python 3.11 and 3.14
 (`.github/workflows/ci.yml`). Three gaps follow:
 
 - `just test-all` uses `--timeout 60` plus coverage, so a test taking between 30 and 60 seconds
@@ -39,7 +39,7 @@ CI runs `uv run pytest --timeout 30 -n 8 tests` on Python 3.10 and 3.14
   before committing. When a schema change breaks a fixture, regenerate it with
   `just generate-fixture <tag>` rather than editing the fixture by hand.
 - No interpreter is pinned, so the local `.venv` is whatever uv resolved and a green local run
-  proves neither CI leg. For a version-sensitive change run `uv run --python 3.10 pytest -n 8 tests`.
+  proves neither CI leg. For a version-sensitive change run `uv run --python 3.11 pytest -n 8 tests`.
 
 `just test-changed` selects tests through pytest-testmon, which consults `.testmondata`, a gitignored
 SQLite cache of per-test file dependencies. A fresh clone runs the whole suite once to build it.

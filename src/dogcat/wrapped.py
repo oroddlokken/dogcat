@@ -335,8 +335,7 @@ def _parse_local(text: object) -> datetime | None:
     if not isinstance(text, str):
         return None
     try:
-        # Python 3.10 does not parse the Z.
-        return _local(datetime.fromisoformat(text.replace("Z", "+00:00")))
+        return _local(datetime.fromisoformat(text))
     except ValueError:
         return None
 

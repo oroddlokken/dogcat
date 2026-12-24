@@ -6,7 +6,7 @@ invariants documented in src/dogcat/merge_driver.py module docstring.
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from hypothesis import given
@@ -73,7 +73,7 @@ def _link_record(**kwargs: Any) -> dict[str, Any]:
 def timestamp_strategy(draw: Any) -> str:
     """Generate ISO 8601 timestamps with varying dates."""
     days_offset = draw(st.integers(min_value=0, max_value=365))
-    dt = datetime(2026, 1, 1, tzinfo=timezone.utc) + timedelta(days=days_offset)
+    dt = datetime(2026, 1, 1, tzinfo=UTC) + timedelta(days=days_offset)
     return dt.isoformat()
 
 
@@ -99,7 +99,7 @@ def unique_event_list_strategy(draw: Any) -> list[dict[str, Any]]:
     """Generate lists of events with unique timestamps."""
     num_events = draw(st.integers(min_value=0, max_value=5))
     events: list[dict[str, Any]] = []
-    base_dt = datetime(2026, 1, 1, tzinfo=timezone.utc)
+    base_dt = datetime(2026, 1, 1, tzinfo=UTC)
     for i in range(num_events):
         timestamp = (base_dt + timedelta(seconds=i)).isoformat()
         issue_id = f"test-{i}"

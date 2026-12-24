@@ -1,6 +1,7 @@
 """Tests for dcat CLI commands."""
 
 import json
+from datetime import UTC
 from pathlib import Path
 
 from typer.testing import CliRunner
@@ -458,12 +459,12 @@ class TestFormatIssueBriefMetadataColors:
 
     def test_closed_tag_is_styled_bright_black(self) -> None:
         """Test that [closed ...] tag uses bright_black styling."""
-        from datetime import datetime, timezone
+        from datetime import datetime
 
         from dogcat.cli import format_issue_brief
         from dogcat.models import Issue, Status
 
-        closed_time = datetime(2025, 6, 15, 10, 30, tzinfo=timezone.utc)
+        closed_time = datetime(2025, 6, 15, 10, 30, tzinfo=UTC)
         issue = Issue(
             id="abc2",
             title="Closed issue",
