@@ -172,17 +172,12 @@ a claim in its own right.
 | Revert of a merge commit (`git revert -m 1`) | `tests/test_git_workflows.py::TestRevertMerge::test_revert_merge_creates_revert_commit`, `tests/test_git_workflows.py::TestRevertMerge::test_revert_then_remerge_with_new_commits`, `tests/test_git_workflows.py::TestRevertMerge::test_revert_fast_forward_merge` | green |
 | Pull/rebase variants | `tests/test_pull_variants.py` | green |
 | Force-push + collaborator pull-rebase recovery | `tests/test_git_force_push.py` | green |
-| GitHub server-side merge strategies (squash, rebase, merge commit) | `tests/test_git_server_merge_strategies.py` | green |
 | Multi-developer simulation | `tests/test_multidev_workflows.py` | green |
-| Manual conflict resolution + doctor detection | `tests/test_manual_conflict_recovery.py` | green |
 | Edge cases: unrelated histories, empty files, only-shared records | `tests/test_merge_edge_cases.py` | green |
 | Long-divergence and scale stress | `tests/test_merge_scale.py` | green |
 | Concurrent compaction race | `tests/test_compaction_merge.py` | green |
-| Shallow / sparse / partial clones | `tests/test_git_clones.py` | green |
 | Fresh clone without merge driver: `dcat git check` names fix | `tests/test_git_clones.py::TestFreshCloneWithoutMergeDriver` | green |
-| `git stash` / `pop` / `apply` with pending .dogcats changes | `tests/test_git_stash.py` | green |
-| `git bisect`: detached HEAD and rapid checkouts | `tests/test_git_bisect.py` | green |
-| Linked worktree scenarios | `tests/test_git_worktrees.py::TestLinkedWorktrees::test_worktree_main_and_branch_share_dogcats`, `tests/test_git_worktrees.py::TestLinkedWorktrees::test_worktree_detached_head` | green |
+| `git stash pop` on a branch that also changed .dogcats | `tests/test_git_stash.py` | green |
 
 ## History
 

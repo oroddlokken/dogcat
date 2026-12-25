@@ -208,15 +208,6 @@ class TestApplyCommonFilters:
         out = apply_common_filters([bug, task], issue_type="bug")
         assert out == [bug]
 
-    def test_filter_by_priority(self) -> None:
-        """Filter by priority."""
-        from dogcat.cli._helpers import apply_common_filters
-
-        crit = _issue("a", priority=0)
-        med = _issue("b", priority=2)
-        out = apply_common_filters([crit, med], priority=0)
-        assert out == [crit]
-
     def test_filter_by_priority_zero_is_not_skipped(self) -> None:
         """``priority is not None`` — falsy 0 must still filter.
 

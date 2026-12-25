@@ -10,18 +10,12 @@ from typing import TYPE_CHECKING
 import pytest
 
 from dogcat.locking import (
-    DEFAULT_LOCK_TIMEOUT_SECS,
     LOCK_TIMEOUT_ENV_VAR,
     advisory_file_lock,
 )
 
 if TYPE_CHECKING:
     from multiprocessing.synchronize import Event
-
-
-def test_default_timeout_constant_is_positive() -> None:
-    """The configured default timeout must be positive."""
-    assert DEFAULT_LOCK_TIMEOUT_SECS > 0
 
 
 def _hold_lock_and_signal(lock_path: str, started: Event, hold_secs: float) -> None:

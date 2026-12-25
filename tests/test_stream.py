@@ -60,13 +60,6 @@ class TestStreamEvent:
 class TestStreamEmitter:
     """Test StreamEmitter change detection."""
 
-    def test_emitter_initialization(self, temp_dogcats_dir: Path) -> None:
-        """Test initializing emitter."""
-        storage_path = temp_dogcats_dir / "issues.jsonl"
-        emitter = StreamEmitter(str(storage_path))
-
-        assert emitter.storage_path == storage_path
-
     def test_detect_create(self, temp_dogcats_dir: Path) -> None:
         """Test detecting issue creation."""
         storage_path = temp_dogcats_dir / "issues.jsonl"

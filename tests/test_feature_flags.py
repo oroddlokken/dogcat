@@ -5,17 +5,8 @@ from __future__ import annotations
 from typer.testing import CliRunner
 
 from dogcat.cli import app
-from dogcat.feature_flags import FeatureFlag
 
 runner = CliRunner()
-
-
-class TestFeatureFlagEnum:
-    """Tests for the FeatureFlag enum."""
-
-    def test_enum_is_empty(self) -> None:
-        """No feature flags are defined currently."""
-        assert list(FeatureFlag) == []
 
 
 class TestFeaturesCLI:

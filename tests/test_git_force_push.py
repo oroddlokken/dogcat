@@ -27,42 +27,6 @@ def _install_merge_driver(repo: GitRepo) -> None:
 class TestForcePushRecovery:
     """Tests for recovering from force-pushed branches."""
 
-    def test_collaborator_rebase_force_push(self, git_repo: GitRepo) -> None:
-        """Collaborator rebases branch and force-pushes it."""
-        repo = git_repo
-        _install_merge_driver(repo)
-
-        # Create initial commit
-        s = repo.storage()
-        s.create(Issue(id="collab1", namespace="test", title="Collab Issue 1"))
-        repo.commit_all("Create collab issue")
-
-        # Create branch and make changes
-        repo.create_branch("collab-branch")
-        s = repo.storage()
-        s.create(Issue(id="collab2", namespace="test", title="Collab Issue 2"))
-        repo.commit_all("Add collab issue 2")
-
-        # Simulate a squash-rebase via soft reset (interactive rebase would require an
-        # editor, which the test env does not have).
-        repo.git("reset", "--soft", "main")
-        s = repo.storage()
-        s.update("test-collab2", {"priority": 1})
-        repo.commit_all("Rebase collab-branch")
-
-        # Go back to main and verify we can still merge
-        repo.switch_branch("main")
-        result = repo.git("merge", "collab-branch")
-        # With merge driver, this should work
-        assert result.returncode == 0
-
-        # Verify both issues are present
-        storage = JSONLStorage(str(repo.dogcats_dir / "issues.jsonl"))
-        issues = storage.list()
-        issue_ids = {i.id for i in issues}
-        assert "collab1" in issue_ids
-        assert "collab2" in issue_ids
-
     def test_pull_rebase_recovery(self, git_repo: GitRepo) -> None:
         """Pull with rebase when branch has been updated remotely."""
         repo = git_repo

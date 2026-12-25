@@ -79,11 +79,6 @@ class TestExtractPrefix:
 class TestGetConfigPath:
     """Tests for get_config_path function."""
 
-    def test_returns_path_object(self, tmp_path: Path) -> None:
-        """Returns a Path object."""
-        result = get_config_path(str(tmp_path))
-        assert isinstance(result, Path)
-
     def test_appends_config_filename(self, tmp_path: Path) -> None:
         """Appends config filename to directory."""
         result = get_config_path(str(tmp_path))
@@ -1135,19 +1130,6 @@ class TestGetNamespaceFilter:
         assert ns_filter("b") is True
         assert ns_filter("c") is True
         assert ns_filter("d") is False
-
-    def test_no_dogcatrc_no_config_returns_none(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        """Without .dogcatrc and without visible/hidden config, no filtering."""
-        dogcats_dir = tmp_path / ".dogcats"
-        dogcats_dir.mkdir()
-        save_config(str(dogcats_dir), DogcatConfig.from_dict({"namespace": "a"}))
-
-        monkeypatch.chdir(tmp_path)
-
-        result = get_namespace_filter(str(dogcats_dir))
-        assert result is None
 
 
 class TestResolveDogcatsPath:

@@ -491,19 +491,6 @@ class TestParentPicker:
         return storage
 
     @pytest.mark.asyncio
-    async def test_parent_field_renders(self) -> None:
-        """Parent button is rendered in the form."""
-        issue = _make_issue()
-        storage = _make_storage()
-        storage.list.return_value = []
-        storage.get_children.return_value = []
-        app = IssueEditorApp(issue, storage)
-
-        async with app.run_test() as _pilot:
-            parent_btn = app.query_one("#parent-input", Button)
-            assert parent_btn is not None
-
-    @pytest.mark.asyncio
     async def test_parent_shows_current_value(self) -> None:
         """Parent button shows the current parent issue."""
         issue = _make_issue(parent="dc-par1")

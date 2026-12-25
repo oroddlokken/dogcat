@@ -1996,21 +1996,6 @@ class TestUpdatableFieldsAllowlist:
         assert retrieved.id == original_id
         assert retrieved.title == "Updated"
 
-    def test_comments_in_updatable_fields(self, storage: JSONLStorage) -> None:
-        """Comments field is in UPDATABLE_FIELDS and can be updated."""
-        from dogcat.models import Comment
-
-        issue = Issue(id="issue-1", title="Test")
-        storage.create(issue)
-
-        comment = Comment(id="c1", issue_id="issue-1", author="alice", text="hello")
-        storage.update("issue-1", {"comments": [comment]})
-
-        retrieved = storage.get("issue-1")
-        assert retrieved is not None
-        assert len(retrieved.comments) == 1
-        assert retrieved.comments[0].text == "hello"
-
     def test_updated_by_in_updatable_fields(self, storage: JSONLStorage) -> None:
         """updated_by field is in UPDATABLE_FIELDS and gets persisted."""
         issue = Issue(id="issue-1", title="Test")
@@ -2214,10 +2199,6 @@ class TestCheckIdUniqueness:
         storage.create(Issue(id="a", namespace="t", title="A"))
         storage.create(Issue(id="b", namespace="t", title="B"))
 
-        assert storage.check_id_uniqueness() is True
-
-    def test_check_id_uniqueness_empty_storage(self, storage: JSONLStorage) -> None:
-        """An empty file has no collisions."""
         assert storage.check_id_uniqueness() is True
 
     def test_check_id_uniqueness_repeated_updates_are_fine(

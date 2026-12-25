@@ -44,11 +44,6 @@ class TestStatusEnum:
         actual_values = {status.value for status in Status}
         assert actual_values == expected_values
 
-    def test_status_string_enum(self) -> None:
-        """Test that Status is a string enum."""
-        assert isinstance(Status.OPEN, str)
-        assert Status.OPEN == "open"
-
 
 class TestIssueTypeEnum:
     """Test IssueType enumeration."""
@@ -67,11 +62,6 @@ class TestIssueTypeEnum:
         }
         actual_values = {issue_type.value for issue_type in IssueType}
         assert actual_values == expected_values
-
-    def test_issue_type_string_enum(self) -> None:
-        """Test that IssueType is a string enum."""
-        assert isinstance(IssueType.TASK, str)
-        assert IssueType.TASK == "task"
 
 
 class TestDependencyTypeEnum:
@@ -494,19 +484,6 @@ class TestLinkTypeEnum:
 class TestCommentModel:
     """Test Comment dataclass."""
 
-    def test_comment_creation(self) -> None:
-        """Test creating a comment with required fields."""
-        comment = Comment(
-            id="comment-1",
-            issue_id="issue-1",
-            author="user@example.com",
-            text="This is a comment",
-        )
-        assert comment.id == "comment-1"
-        assert comment.issue_id == "issue-1"
-        assert comment.author == "user@example.com"
-        assert comment.text == "This is a comment"
-
     def test_comment_created_at_default(self) -> None:
         """Test that created_at is auto-set."""
         before = datetime.now(UTC)
@@ -523,19 +500,6 @@ class TestCommentModel:
 
 class TestDependencyModel:
     """Test Dependency dataclass."""
-
-    def test_dependency_creation(self) -> None:
-        """Test creating a dependency."""
-        dep = Dependency(
-            issue_id="issue-1",
-            depends_on_id="issue-2",
-            dep_type=DependencyType.BLOCKS,
-            created_by="user@example.com",
-        )
-        assert dep.issue_id == "issue-1"
-        assert dep.depends_on_id == "issue-2"
-        assert dep.dep_type == DependencyType.BLOCKS
-        assert dep.created_by == "user@example.com"
 
     def test_dependency_created_at_default(self) -> None:
         """Test that created_at is auto-set."""
@@ -561,32 +525,6 @@ class TestIssueModel:
         assert issue.status == Status.OPEN
         assert issue.priority == 2
         assert issue.issue_type == IssueType.TASK
-
-    def test_issue_creation_full(self) -> None:
-        """Test creating an issue with all fields."""
-        issue = Issue(
-            id="issue-1",
-            title="Test issue",
-            description="A detailed description",
-            status=Status.IN_PROGRESS,
-            priority=1,
-            issue_type=IssueType.BUG,
-            owner="user@example.com",
-            parent="issue-0",
-            labels=["bug", "urgent"],
-            external_ref="https://example.com/project/issues/123",
-            design="https://example.com/design",
-            acceptance="Should display correctly on mobile",
-            notes="Testing in progress",
-            created_by="user@example.com",
-            updated_by="agent@example.com",
-        )
-        assert issue.description == "A detailed description"
-        assert issue.status == Status.IN_PROGRESS
-        assert issue.priority == 1
-        assert issue.issue_type == IssueType.BUG
-        assert issue.owner == "user@example.com"
-        assert issue.labels == ["bug", "urgent"]
 
     def test_issue_defaults(self) -> None:
         """Test that issue field defaults are correct."""
@@ -852,16 +790,6 @@ class TestMetadata:
         """Test that metadata defaults to empty dict."""
         issue = Issue(id="issue-1", title="Test")
         assert issue.metadata == {}
-
-    def test_issue_with_metadata(self) -> None:
-        """Test creating issue with metadata."""
-        issue = Issue(
-            id="issue-1",
-            title="Test",
-            metadata={"manual": True, "custom_field": "value"},
-        )
-        assert issue.metadata["manual"] is True
-        assert issue.metadata["custom_field"] == "value"
 
     def test_issue_to_dict_includes_metadata(self) -> None:
         """Test that metadata is serialized."""

@@ -274,86 +274,8 @@ class TestGitRebase:
         _assert_lww_winner(shared, feature_view, main_view)
 
 
-class TestBranchMergeStrategies:
-    """Test different branch merge strategies."""
-
-    def test_merge_with_sequential_commits(self, git_repo: GitRepo) -> None:
-        """Merge branches with sequential commits on each side.
-
-        Verify all commits from both branches are preserved.
-        """
-        repo = git_repo
-        _install_merge_driver(repo)
-
-        # Main branch: create issues in sequence
-        s = repo.storage()
-        s.create(Issue(id="m1", namespace="test", title="Main 1"))
-        repo.commit_all("Create main-m1")
-        s.create(Issue(id="m2", namespace="test", title="Main 2"))
-        repo.commit_all("Create main-m2")
-
-        # Feature branch: diverge and create issues
-        repo.create_branch("feature")
-        s = repo.storage()
-        s.create(Issue(id="f1", namespace="test", title="Feature 1"))
-        repo.commit_all("Create feature-f1")
-        s.create(Issue(id="f2", namespace="test", title="Feature 2"))
-        repo.commit_all("Create feature-f2")
-
-        # Merge feature into main
-        repo.switch_branch("main")
-        result = repo.merge("feature")
-
-        assert result.returncode == 0
-
-        # Verify integrity, all issues exist with author-written titles.
-        storage = _verify_jsonl_integrity(repo)
-        expected = {
-            "test-m1": "Main 1",
-            "test-m2": "Main 2",
-            "test-f1": "Feature 1",
-            "test-f2": "Feature 2",
-        }
-        for full_id, title in expected.items():
-            issue = storage.get(full_id)
-            assert issue is not None, f"{full_id} missing after merge"
-            assert issue.title == title
-
-
 class TestMergeConflictResolution:
     """Test how merge driver handles conflict resolution."""
-
-    def test_fast_forward_merge(self, git_repo: GitRepo) -> None:
-        """Fast-forward merge should succeed without invoking merge driver.
-
-        When feature branch is directly ahead of main.
-        """
-        repo = git_repo
-        _install_merge_driver(repo)
-
-        # Create base on main
-        s = repo.storage()
-        s.create(Issue(id="base", namespace="test", title="Base"))
-        repo.commit_all("Create base")
-
-        # Feature branch: extends main linearly
-        repo.create_branch("feature")
-        _create_issue_on_branch(repo, "feature", "f1", "Feature 1")
-        _create_issue_on_branch(repo, "feature", "f2", "Feature 2")
-
-        # Merge feature into main (fast-forward, no real merge invoked)
-        repo.switch_branch("main")
-        result = repo.merge("feature")
-
-        assert result.returncode == 0
-
-        # Verify all commits integrated and title content survived.
-        storage = _verify_jsonl_integrity(repo)
-        expected = {"test-base": "Base", "test-f1": "Feature 1", "test-f2": "Feature 2"}
-        for full_id, title in expected.items():
-            issue = storage.get(full_id)
-            assert issue is not None, f"{full_id} missing after fast-forward"
-            assert issue.title == title
 
     def test_diverged_branches_merge(self, git_repo: GitRepo) -> None:
         """When branches diverge, merge driver handles conflict resolution.

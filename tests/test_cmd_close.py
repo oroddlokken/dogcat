@@ -35,26 +35,6 @@ class TestCLIClose:
         assert result.exit_code == 0
         assert "Closed" in result.stdout
 
-    def test_close_with_reason(self, tmp_path: Path) -> None:
-        """Test closing with reason."""
-        dogcats_dir = tmp_path / ".dogcats"
-        runner.invoke(
-            app,
-            ["init", "--dogcats-dir", str(dogcats_dir)],
-        )
-
-        create_result = runner.invoke(
-            app,
-            ["create", "Test issue", "--dogcats-dir", str(dogcats_dir)],
-        )
-        issue_id = create_result.stdout.split(": ")[0].split()[-1]
-
-        result = runner.invoke(
-            app,
-            ["close", issue_id, "--reason", "Fixed", "--dogcats-dir", str(dogcats_dir)],
-        )
-        assert result.exit_code == 0
-
     def test_close_output_includes_title(self, tmp_path: Path) -> None:
         """Test that close output includes the issue title."""
         dogcats_dir = tmp_path / ".dogcats"

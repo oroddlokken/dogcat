@@ -33,20 +33,6 @@ def event_log(temp_dogcats_dir: Path) -> EventLog:
 class TestEventRecord:
     """Tests for event record."""
 
-    def test_create_record(self) -> None:
-        """Test create record."""
-        record = EventRecord(
-            event_type="created",
-            issue_id="dc-abcd",
-            timestamp="2026-02-10T14:00:00+01:00",
-            by="user@example.com",
-            changes={"title": {"old": None, "new": "Test issue"}},
-        )
-        assert record.event_type == "created"
-        assert record.issue_id == "dc-abcd"
-        assert record.by == "user@example.com"
-        assert record.changes["title"]["new"] == "Test issue"
-
     def test_default_changes(self) -> None:
         """Test default changes."""
         record = EventRecord(

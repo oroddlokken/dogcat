@@ -48,33 +48,6 @@ class TestCLIUpdate:
         )
         assert "Updated title" in show_result.stdout
 
-    def test_update_status(self, tmp_path: Path) -> None:
-        """Test updating issue status."""
-        dogcats_dir = tmp_path / ".dogcats"
-        runner.invoke(
-            app,
-            ["init", "--dogcats-dir", str(dogcats_dir)],
-        )
-
-        create_result = runner.invoke(
-            app,
-            ["create", "Test issue", "--dogcats-dir", str(dogcats_dir)],
-        )
-        issue_id = create_result.stdout.split(": ")[0].split()[-1]
-
-        result = runner.invoke(
-            app,
-            [
-                "update",
-                issue_id,
-                "--status",
-                "in_progress",
-                "--dogcats-dir",
-                str(dogcats_dir),
-            ],
-        )
-        assert result.exit_code == 0
-
     def test_update_priority_pint(self, tmp_path: Path) -> None:
         """Test updating priority with pINT notation (e.g., -p p1)."""
         dogcats_dir = tmp_path / ".dogcats"

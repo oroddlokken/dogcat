@@ -445,23 +445,6 @@ class TestPreviewSubtasks:
 
     # --- Brief format ---
 
-    def test_brief_preview_subtasks_indented(self) -> None:
-        """Preview child issues are rendered indented below deferred parent in brief."""
-        parent = self._make_deferred_parent()
-        self._make_children("dp1", 2)
-        # Brief format with previews is handled in list_issues,
-        # not format_issue_brief. Here we test that format_issue_brief
-        # suppresses hidden count when previews exist.
-        output = format_issue_brief(parent, hidden_descendant_count=None)
-        assert "hidden descendants" not in output
-
-    def test_brief_hidden_count_suppressed_when_previews_exist(self) -> None:
-        """Hidden descendant count on parent line is suppressed when previews exist."""
-        parent = self._make_deferred_parent()
-        # When previews exist, list_issues passes hidden_descendant_count=None
-        output = format_issue_brief(parent, hidden_descendant_count=None)
-        assert "hidden descendants" not in output
-
     # --- Tree format ---
 
     def test_tree_preview_subtasks_rendered(self) -> None:

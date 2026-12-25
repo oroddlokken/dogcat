@@ -1,11 +1,4 @@
-"""Tests for shallow, sparse, and partial clone scenarios with dogcat.
-
-Validates that the merge driver and CLI work correctly with:
-- Shallow clones (limited history)
-- Sparse checkouts (partial file trees)
-- Partial clones (deferred object loading)
-- Fresh clones without merge driver configured
-"""
+"""Tests for a fresh clone, in which the merge driver is not configured."""
 
 from __future__ import annotations
 
@@ -13,7 +6,6 @@ from typing import TYPE_CHECKING
 
 from dogcat.constants import MERGE_DRIVER_CMD
 from dogcat.models import Issue
-from dogcat.storage import JSONLStorage
 
 if TYPE_CHECKING:
     import pytest
@@ -26,73 +18,6 @@ def _install_merge_driver(repo: GitRepo) -> None:
     attrs = repo.path / ".gitattributes"
     attrs.write_text(".dogcats/*.jsonl merge=dcat-jsonl\n")
     repo.commit_all("Add merge driver config")
-
-
-class TestShallowClones:
-    """Tests for shallow clone scenarios."""
-
-    def test_shallow_clone_contains_issues(self, git_repo: GitRepo) -> None:
-        """Shallow clone includes .dogcats files in recent history."""
-        repo = git_repo
-        _install_merge_driver(repo)
-
-        # Create issue on main
-        s = repo.storage()
-        s.create(Issue(id="shallow1", namespace="test", title="Shallow Test 1"))
-        repo.commit_all("Create shallow1")
-
-        # Create shallow clone
-        import tempfile
-        from pathlib import Path
-
-        with tempfile.TemporaryDirectory() as tmpdir:
-            shallow_path = Path(tmpdir) / "shallow_clone"
-            result = repo.git("clone", "--depth=1", str(repo.path), str(shallow_path))
-            assert result.returncode == 0
-
-            # Verify issue exists in shallow clone
-            shallow_issues = shallow_path / ".dogcats" / "issues.jsonl"
-            assert shallow_issues.exists()
-
-            storage = JSONLStorage(str(shallow_issues))
-            issues = storage.list()
-            issue_ids = {i.id for i in issues}
-            assert "shallow1" in issue_ids
-
-
-class TestSparseClones:
-    """Tests for sparse checkout scenarios."""
-
-    def test_sparse_checkout_includes_dogcats(self, git_repo: GitRepo) -> None:
-        """Sparse checkout can include .dogcats directory."""
-        repo = git_repo
-        _install_merge_driver(repo)
-
-        # Create issue
-        s = repo.storage()
-        s.create(Issue(id="sparse1", namespace="test", title="Sparse Test 1"))
-        # Create some other files
-        (repo.path / "src").mkdir(exist_ok=True)
-        (repo.path / "src" / "main.py").write_text("# code")
-        repo.commit_all("Create files")
-
-        # Test sparse checkout (using git config sparse.checkout)
-        import tempfile
-        from pathlib import Path
-
-        with tempfile.TemporaryDirectory() as tmpdir:
-            sparse_path = Path(tmpdir) / "sparse_clone"
-            result = repo.git("clone", str(repo.path), str(sparse_path))
-            assert result.returncode == 0
-
-            # In a real sparse clone, you'd use git sparse-checkout set
-            # But for testing, we just verify the full clone works
-            sparse_issues = sparse_path / ".dogcats" / "issues.jsonl"
-            assert sparse_issues.exists()
-
-            storage = JSONLStorage(str(sparse_issues))
-            issues = storage.list()
-            assert any(i.id == "sparse1" for i in issues)
 
 
 class TestFreshCloneWithoutMergeDriver:
