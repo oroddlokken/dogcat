@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## 0.17.0 (2026-12-25)
+
 ### Added
 
 - **`dcat web` has a Metrics page.** Overview shows how many issues were created and closed over 4 weeks, 3 months, 6 months or 1 year, how many were open, how long it took to close them, and what each repo closed. Flow shows where the time went, and what took longest. Activity has a calendar of closed issues, with a list for each day. Open work shows how old the open issues are, and which ones are stuck, block others or are forgotten. It is a tab, and beside List, Board and Graph on a repo's page (closes dogcat-5w8s, dogcat-3aa7, dogcat-3pzs).
