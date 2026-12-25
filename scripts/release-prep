@@ -20,13 +20,14 @@ usage() {
 Usage: $(basename "$0") [--no-watch] [--skip-checks] <version>
 
 Prepare a release: run checks, create RC tag, push branch, open PR.
+Requires that CI on main has passed, and waits for it while the local checks run.
 
 Arguments:
   <version>       Version to release (e.g. 0.9.3 or v0.9.3)
 
 Options:
   -W, --no-watch      Skip watching CI/release actions after prep
-  --skip-checks       Skip local lint-all and test-all
+  --skip-checks       Skip local lint-all and test-all, but still require CI on main
   -h, --help          Show this help
 EOF
 }
@@ -64,7 +65,19 @@ if git rev-parse -q --verify "refs/tags/v${VERSION}" >/dev/null; then
     die "v${VERSION} is already released — pick a new version."
 fi
 
-# ── Phase 1: Local checks ────────────────────────────────────────────
+# ── Phase 1: Checks ──────────────────────────────────────────────────
+# The release is made from this commit, also when main gets a new one during the checks.
+RELEASE_COMMIT=$(git rev-parse main)
+git fetch --quiet origin main
+if ! git merge-base --is-ancestor "$RELEASE_COMMIT" FETCH_HEAD; then
+    die "main has commits that are not pushed. Push them first, so that CI tests them."
+fi
+
+info "Waiting for CI on main, in the background…"
+"$(dirname "${BASH_SOURCE[0]}")/wait-for-main-ci" "$RELEASE_COMMIT" &
+CI_PID=$!
+trap 'kill "$CI_PID" 2>/dev/null || true' EXIT
+
 if [[ "$SKIP_CHECKS" == false ]]; then
     info "Running lint-all…"
     just lint-all
@@ -76,6 +89,10 @@ if [[ "$SKIP_CHECKS" == false ]]; then
 else
     warn "Skipping local checks (--skip-checks)"
 fi
+
+wait "$CI_PID" || die "CI on main has not passed for ${RELEASE_COMMIT}. Nothing was published."
+trap - EXIT
+ok "CI on main passed"
 
 # ── Phase 1: Release prep ────────────────────────────────────────────
 
@@ -109,7 +126,7 @@ elif git ls-remote --exit-code --heads origin "${BRANCH}" >/dev/null 2>&1; then
     git fetch --quiet origin "${BRANCH}:${BRANCH}"
     git worktree add "$WORKTREE_DIR" "${BRANCH}"
 else
-    git worktree add -b "${BRANCH}" "$WORKTREE_DIR"
+    git worktree add -b "${BRANCH}" "$WORKTREE_DIR" "$RELEASE_COMMIT"
     REUSING_BRANCH=false
 fi
 
@@ -117,10 +134,10 @@ if [[ "$REUSING_BRANCH" == true ]]; then
     # If main has new commits the release branch doesn't include, hard-reset the branch
     # to main so any fixes committed to main since the previous RC are included. The
     # changelog stamp gets re-created below.
-    NEW_ON_MAIN=$(git -C "$WORKTREE_DIR" rev-list --count "HEAD..main")
+    NEW_ON_MAIN=$(git -C "$WORKTREE_DIR" rev-list --count "HEAD..${RELEASE_COMMIT}")
     if [[ "$NEW_ON_MAIN" -gt 0 ]]; then
         info "Syncing ${BRANCH} to main (${NEW_ON_MAIN} new commit(s) since previous RC)"
-        git -C "$WORKTREE_DIR" reset --hard main
+        git -C "$WORKTREE_DIR" reset --hard "$RELEASE_COMMIT"
         NEEDS_FORCE_PUSH=true
     fi
 fi

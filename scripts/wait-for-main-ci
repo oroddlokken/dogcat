@@ -1,0 +1,45 @@
+#!/usr/bin/env bash
+# Usage: wait-for-main-ci <commit>
+#
+# Wait for the CI run of a commit on main, and fail unless it passed. ci.yml does not run
+# for a push that changes only .dogcats/, so the run of an earlier commit counts when
+# nothing else has changed since.
+set -euo pipefail
+
+COMMIT=$(git rev-parse "$1^{commit}")
+# GitHub creates the run a few seconds after the push.
+ATTEMPTS=${CI_RUN_ATTEMPTS:-12}
+
+find_run() {
+    local runs sha id
+    runs=$(gh run list -w ci.yml -b main -e push -L 50 --json databaseId,headSha \
+        -q '.[] | "\(.headSha) \(.databaseId)"') || return 1
+    for sha in $(git rev-list --first-parent -n 50 "$COMMIT"); do
+        git diff --quiet "$sha" "$COMMIT" -- . ':(exclude).dogcats' || return 0
+        id=$(awk -v sha="$sha" '$1 == sha { print $2; exit }' <<<"$runs")
+        if [[ -n "$id" ]]; then
+            echo "$id"
+            return 0
+        fi
+    done
+}
+
+RUN_ID=""
+for ((i = 1; i <= ATTEMPTS; i++)); do
+    RUN_ID=$(find_run) || { echo "Could not list the CI runs on main." >&2; exit 1; }
+    [[ -n "$RUN_ID" ]] && break
+    ((i < ATTEMPTS)) && sleep 5
+done
+if [[ -z "$RUN_ID" ]]; then
+    echo "No CI run on main for ${COMMIT}." >&2
+    exit 1
+fi
+
+gh run watch "$RUN_ID" --interval 15 --exit-status >/dev/null &
+WATCH_PID=$!
+# release-prep stops this script when a local check fails. Stop gh too.
+trap 'kill "$WATCH_PID" 2>/dev/null || true; exit 143' TERM
+if ! wait "$WATCH_PID"; then
+    echo "CI on main did not pass: gh run view ${RUN_ID} --log-failed" >&2
+    exit 1
+fi

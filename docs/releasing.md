@@ -4,7 +4,8 @@ Releasing is the user's call. Read this before running anything in it.
 
 ## `just release-prep` is irreversible past the PR merge
 
-`just release-prep <version>` runs the lint and test suites, adds the version heading to
+`just release-prep <version>` runs the lint and test suites and waits for CI on `main` at the same
+time. Only when both have passed it adds the version heading to
 `CHANGELOG.md`, resets an existing `release/v<version>` branch to `main` when `main` has new commits
 and then pushes it with `--force-with-lease`, pushes a `vX.Y.Z-rc.N` tag that triggers
 `.github/workflows/release.yml`, and opens a pull request. A branch counts as existing even when it
@@ -14,6 +15,12 @@ diverge from the remote branch, and the push would be rejected as non-fast-forwa
 The script pushes the tag only after the branch push succeeds; if the branch push is rejected, it
 deletes the local tag and stops. Both are there because one `push --tags` published `v0.14.2-rc.2`
 on a commit that was not reachable from any branch (dogcat-43d6).
+
+CI on `main` is required because it runs on Linux: `v0.17.0-rc.1` was published 90 seconds before CI
+failed on the same code (dogcat-1fu1). `main` must be pushed, and the release is made from the commit
+`main` was on when the script started. `--skip-checks` skips the local run, not CI.
+`scripts/wait-for-main-ci` does the waiting. When only `.dogcats/` changed since the last CI run, it
+uses that run, because `ci.yml` does not run for such a push.
 
 Merging that pull request triggers `.github/workflows/publish.yml`: it tags `vX.Y.Z`, uploads the
 wheel and sdist to PyPI, creates the GitHub release, and pushes a formula commit to the
