@@ -58,6 +58,14 @@ CI never does, so a green pipeline does not rule out a perf regression.
 processes of common commands. For timings, `just benchmark` measures generated stores, and
 `just benchmark --store PATH` a copy of a real one.
 
+## What `tests/conftest.py` does for speed
+
+- `CliRunner.invoke` gets a command tree that is built once per app and process. A test that adds a
+  command to an app after its first `invoke` does not get the new command.
+- `TEXTUAL_ANIMATIONS` is `none`, unless it is already set.
+- `git_repo` is a copy of one repository per worker, so its first commit has the same hash in every
+  test of that worker.
+
 ## TUI tests
 
 TUI tests drive the real Textual app rather than mocking it:

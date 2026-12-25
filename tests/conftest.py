@@ -1,6 +1,7 @@
 """Pytest configuration and shared fixtures."""
 
 import os
+import shutil
 import subprocess
 from collections.abc import Generator
 from dataclasses import dataclass
@@ -8,13 +9,35 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 import pytest
+import typer.testing
 
 from dogcat import config as dogcat_config
 from dogcat import global_config
 from dogcat.storage import JSONLStorage
 
 if TYPE_CHECKING:
+    from typing import Any
+
     from playwright.sync_api import Browser, ConsoleMessage, Page
+
+# Textual reads this when it is first imported. The TUI tests assert on the final state,
+# not on the frames between.
+os.environ.setdefault("TEXTUAL_ANIMATIONS", "none")
+
+# CliRunner.invoke builds every dcat command again on each call, which is most of the
+# time of a CLI test. The app is in the value so that its id is not used again.
+_build_command = typer.testing._get_command  # pyright: ignore[reportPrivateImportUsage]
+_commands: "dict[int, tuple[typer.Typer, Any]]" = {}
+
+
+def _cached_command(app: typer.Typer) -> "Any":
+    """Return the command tree of ``app``, built once per process."""
+    if id(app) not in _commands:
+        _commands[id(app)] = (app, _build_command(app))
+    return _commands[id(app)][1]
+
+
+typer.testing._get_command = _cached_command  # pyright: ignore[reportPrivateImportUsage]  # ty: ignore[invalid-assignment]
 
 # Environment variables that eliminate per-repo git config calls and skip
 # system/global config lookups, saving 2 subprocess calls per git_repo fixture
@@ -144,44 +167,41 @@ def _git_template_dir(tmp_path_factory: pytest.TempPathFactory) -> str:
     return str(tmp_path_factory.mktemp("git-tpl"))
 
 
-@pytest.fixture
-def git_repo(tmp_path: Path, _git_template_dir: str) -> GitRepo:
-    """Create a temporary git repository with dogcats initialized."""
-    repo_path = tmp_path
+@pytest.fixture(scope="session")
+def _git_repo_seed(
+    tmp_path_factory: pytest.TempPathFactory,
+    _git_template_dir: str,
+) -> Path:
+    """Create the repository that ``git_repo`` copies, once per worker."""
+    repo_path = tmp_path_factory.mktemp("git-seed")
     dogcats_dir = repo_path / ".dogcats"
-    storage_path = dogcats_dir / "issues.jsonl"
-
-    # Initialize dogcats directory with empty JSONL
     dogcats_dir.mkdir()
-    storage_path.touch()
+    (dogcats_dir / "issues.jsonl").touch()
 
-    # Initialize git repo (3 subprocess calls instead of 5:
-    # no git config needed thanks to _GIT_TEST_ENV, faster init via --template)
-    subprocess.run(
-        ["git", "init", "-b", "main", "--template", _git_template_dir, str(repo_path)],
-        check=True,
-        capture_output=True,
-        env=_GIT_TEST_ENV,
-    )
-    subprocess.run(
-        ["git", "add", "-A"],
-        cwd=repo_path,
-        check=True,
-        capture_output=True,
-        env=_GIT_TEST_ENV,
-    )
-    subprocess.run(
-        ["git", "commit", "-m", "Initial commit with empty .dogcats"],
-        cwd=repo_path,
-        check=True,
-        capture_output=True,
-        env=_GIT_TEST_ENV,
-    )
+    for args in (
+        ["init", "-b", "main", "--template", _git_template_dir],
+        ["add", "-A"],
+        ["commit", "-m", "Initial commit with empty .dogcats"],
+    ):
+        subprocess.run(
+            ["git", *args],
+            cwd=repo_path,
+            check=True,
+            capture_output=True,
+            env=_GIT_TEST_ENV,
+        )
+    return repo_path
 
+
+@pytest.fixture
+def git_repo(tmp_path: Path, _git_repo_seed: Path) -> GitRepo:
+    """Create a temporary git repository with dogcats initialized."""
+    shutil.copytree(_git_repo_seed, tmp_path, dirs_exist_ok=True)
+    dogcats_dir = tmp_path / ".dogcats"
     return GitRepo(
-        path=repo_path,
+        path=tmp_path,
         dogcats_dir=dogcats_dir,
-        storage_path=storage_path,
+        storage_path=dogcats_dir / "issues.jsonl",
     )
 
 
