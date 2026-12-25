@@ -77,6 +77,11 @@ web *args:
 web-compare folder *args:
     uv run python scripts/compare_pages.py --upstream http://127.0.0.1:48042 --port 48060 --read-only "$@"
 
+# The issues in them are invented. Needs Chromium, see docs/testing.md.
+# take the screenshots in README.md again
+readme-screenshots:
+    uv run python scripts/readme_screenshots.py
+
 # run tests (excludes regression tests)
 test:
     uv run pytest --timeout 30 -n 8 tests --ignore=tests/test_regression.py

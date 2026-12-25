@@ -194,9 +194,13 @@ Read the matching file before working in that area, and update it in the same ch
 When a change makes a rule here wrong — a renamed `just` target, a moved path, a changed CLI flag —
 fix this file in the same commit.
 
-Three files contain workflow rules for *users'* agents: the template in
-`src/dogcat/cli/_cmd_example_md.py`, the guide in `src/dogcat/cli/_cmd_docs.py`, and the copy in
-`README.md`. Those are product surface, not rules for you. When you change one, check the other two.
+Two files contain workflow rules for *users'* agents: the template in
+`src/dogcat/cli/_cmd_example_md.py` and the guide in `src/dogcat/cli/_cmd_docs.py`. Those are product
+surface, not rules for you. When you change one, check the other, and the summary of the template in
+`README.md`.
+
+PyPI shows `README.md` too, so its images and links need full URLs. `just readme-screenshots` takes
+its images again. Keep their file names: the PyPI page of an older release shows the image on `main`.
 
 ## Writing prose
 

@@ -28,6 +28,9 @@ board, the hidden repos, whether Latest shows closed issues, the width of the li
 
 ## Developing
 
+After a change to the board, an open issue or the graph, run `just readme-screenshots` to take the
+images in `README.md` again.
+
 To choose between designs, compare them on the real pages first: see
 [comparing designs](comparing-designs.md).
 
