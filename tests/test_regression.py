@@ -7,13 +7,15 @@ links, comments, and all model fields.
 
 from __future__ import annotations
 
+import json
 import shutil
 from datetime import datetime
 from pathlib import Path
+from typing import Any
 
 import pytest
 
-from dogcat.models import Dependency, DependencyType, IssueType, Link, Status
+from dogcat.models import Dependency, DependencyType, Issue, IssueType, Status
 from dogcat.storage import JSONLStorage
 
 FIXTURES_DIR = Path(__file__).parent / "fixtures"
@@ -46,12 +48,25 @@ def loaded_storage(request: pytest.FixtureRequest, tmp_path: Path) -> JSONLStora
     return JSONLStorage(str(dest))
 
 
+def _records(path: Path) -> list[dict[str, Any]]:
+    """Return the records of a JSONL file as they were saved."""
+    return [json.loads(line) for line in path.read_text().splitlines() if line.strip()]
+
+
+def _tombstones(storage: JSONLStorage) -> list[tuple[Issue, dict[str, Any]]]:
+    """Return each deleted issue with its last saved record."""
+    saved = {
+        f"{record['namespace']}-{record['id']}": record
+        for record in _records(storage.path)
+        if record.get("status") == "tombstone"
+    }
+    tombstones = [i for i in storage.list() if i.status == Status.TOMBSTONE]
+    assert {i.full_id for i in tombstones} == set(saved)
+    return [(issue, saved[issue.full_id]) for issue in tombstones]
+
+
 class TestFixtureRegression:
     """Verify that all versioned fixtures load correctly with current code."""
-
-    def test_loads_without_errors(self, loaded_storage: JSONLStorage) -> None:
-        """Fixture loads without raising exceptions."""
-        assert loaded_storage is not None
 
     def test_has_issues(self, loaded_storage: JSONLStorage) -> None:
         """Fixture contains issues."""
@@ -102,14 +117,30 @@ class TestFixtureRegression:
         assert len(all_deps) > 0, "No dependencies found in fixture"
 
     def test_links_survive(self, loaded_storage: JSONLStorage) -> None:
-        """Fixture preserves link relationships."""
-        issues = loaded_storage.list()
-        all_links: list[Link] = []
-        for issue in issues:
-            links = loaded_storage.get_links(issue.full_id)
-            all_links.extend(links)
-        # Demo may or may not create links depending on version
-        assert isinstance(all_links, list)
+        """A link in the format of the fixture is loaded.
+
+        No fixture contains a link, so the test adds one. Before v0.5.0 a record had no
+        ``record_type``.
+        """
+        path = loaded_storage.path
+        first, second = [i.full_id for i in loaded_storage.list()][:2]
+        link = {
+            "from_id": first,
+            "to_id": second,
+            "link_type": "blocks",
+            "created_at": "2026-01-01T00:00:00+00:00",
+            "created_by": "alice@example.com",
+        }
+        if any("record_type" in record for record in _records(path)):
+            link["record_type"] = "link"
+        with path.open("a") as file:
+            file.write(json.dumps(link) + "\n")
+
+        links = JSONLStorage(str(path)).get_links(first)
+
+        assert [(k.from_id, k.to_id, k.link_type, k.created_by) for k in links] == [
+            (first, second, "blocks", "alice@example.com")
+        ]
 
     def test_comments_survive(self, loaded_storage: JSONLStorage) -> None:
         """Fixture preserves comments on issues."""
@@ -229,23 +260,21 @@ class TestFixtureRegression:
         assert len(tombstones) > 0, "No tombstone issues found"
 
     def test_tombstone_deleted_at_survives(self, loaded_storage: JSONLStorage) -> None:
-        """Fixture preserves deleted_at timestamp when present."""
-        issues = loaded_storage.list()
-        tombstones = [i for i in issues if i.status == Status.TOMBSTONE]
-        with_deleted_at = [t for t in tombstones if t.deleted_at is not None]
-        for ts in with_deleted_at:
-            assert isinstance(ts.deleted_at, datetime)
+        """Every tombstone has the deleted_at of its last record."""
+        for tombstone, record in _tombstones(loaded_storage):
+            saved = record["deleted_at"]
+            expected = None if saved is None else datetime.fromisoformat(saved)
+            assert tombstone.deleted_at == expected
 
     def test_tombstone_original_type_survives(
         self,
         loaded_storage: JSONLStorage,
     ) -> None:
-        """Fixture preserves original_type when present."""
-        issues = loaded_storage.list()
-        tombstones = [i for i in issues if i.status == Status.TOMBSTONE]
-        with_orig = [t for t in tombstones if t.original_type is not None]
-        for ts in with_orig:
-            assert isinstance(ts.original_type, IssueType)
+        """Every tombstone has the original_type of its last record."""
+        for tombstone, record in _tombstones(loaded_storage):
+            saved = record["original_type"]
+            expected = None if saved is None else IssueType(saved)
+            assert tombstone.original_type == expected
 
     def test_delete_reason_survives(self, loaded_storage: JSONLStorage) -> None:
         """Fixture preserves delete_reason on tombstoned issues."""

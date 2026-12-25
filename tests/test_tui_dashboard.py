@@ -105,8 +105,11 @@ class TestDashboardEditAction:
             # No issues loaded, pressing e should notify
             app.action_edit_issue()
             await pilot.pause()
-            # The app should still be on the main screen (no crash)
-            assert app.screen is not None
+            messages = [
+                n.message
+                for n in app._notifications  # pyright: ignore[reportPrivateUsage]
+            ]
+            assert messages == ["No issue selected"]
 
     @pytest.mark.asyncio
     async def test_edit_pushes_editor_screen(self) -> None:

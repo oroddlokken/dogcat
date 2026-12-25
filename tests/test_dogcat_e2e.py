@@ -400,15 +400,14 @@ class TestErrorHandling:
         assert result.exit_code != 0
 
     def test_invalid_priority(self, tmp_path: Path) -> None:
-        """Test creation with invalid priority."""
+        """A priority out of range is refused, and no issue is created."""
         dogcats_dir = tmp_path / ".dogcats"
         runner.invoke(
             app,
             ["init", "--dogcats-dir", str(dogcats_dir)],
         )
 
-        # Priority out of range should fail gracefully (or be handled)
-        runner.invoke(
+        result = runner.invoke(
             app,
             [
                 "create",
@@ -419,8 +418,9 @@ class TestErrorHandling:
                 str(dogcats_dir),
             ],
         )
-        # Depending on implementation, this might fail during creation or pass
-        # but the important thing is it doesn't crash
+
+        assert result.exit_code == 2
+        assert JSONLStorage(str(dogcats_dir / "issues.jsonl")).list() == []
 
 
 class TestDataPersistence:

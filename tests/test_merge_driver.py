@@ -11,6 +11,7 @@ import logging
 import os
 import subprocess
 import sys
+from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 import meteorjson as orjson
@@ -31,7 +32,6 @@ from dogcat.storage import JSONLStorage
 
 if TYPE_CHECKING:
     from collections.abc import Callable
-    from pathlib import Path
 
     from conftest import GitRepo
 
@@ -745,8 +745,10 @@ class TestMergeDriverCLI:
             )
         assert result.exit_code == 1
 
-    def test_merge_driver_atomic_write(self, tmp_path: Path) -> None:
-        """Merge driver uses atomic write (temp file + rename)."""
+    def test_merge_driver_atomic_write(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """A write that fails before the rename leaves the ours file as it was."""
         from typer.testing import CliRunner
 
         from dogcat.cli import app
@@ -755,23 +757,29 @@ class TestMergeDriverCLI:
         ours = tmp_path / "ours.jsonl"
         theirs = tmp_path / "theirs.jsonl"
 
+        record = (
+            '{"record_type":"issue","namespace":"t","id":"%s","title":"A",'
+            '"status":"open","priority":2,"issue_type":"task",'
+            '"updated_at":"2026-01-01T00:00:00+00:00"}\n'
+        )
         base.write_text("")
-        ours.write_text(
-            '{"record_type":"issue","namespace":"t","id":"a","title":"A","status":"open","priority":2,"issue_type":"task","updated_at":"2026-01-01T00:00:00+00:00"}\n'
-        )
-        theirs.write_text("")
+        ours.write_text(record % "a")
+        theirs.write_text(record % "b")
 
-        ours.read_text()
-        runner = CliRunner()
-        result = runner.invoke(
-            app, ["git", "merge-driver", str(base), str(ours), str(theirs)]
-        )
-        assert result.exit_code == 0
+        def fail(*_args: object, **_kwargs: object) -> None:
+            msg = "disk is full"
+            raise OSError(msg)
 
-        # Verify the ours file is valid JSONL after merge
-        for ln in ours.read_text().splitlines():
-            if ln.strip():
-                orjson.loads(ln)
+        with monkeypatch.context() as patch:
+            patch.setattr(Path, "replace", fail)
+            patch.setattr("os.replace", fail)
+            result = CliRunner().invoke(
+                app, ["git", "merge-driver", str(base), str(ours), str(theirs)]
+            )
+
+        assert result.exit_code == 1
+        assert ours.read_text() == record % "a"
+        assert sorted(tmp_path.glob("*.jsonl")) == [base, ours, theirs]
 
     def test_merge_driver_preserves_file_mode(self, tmp_path: Path) -> None:
         """A 0644-shared store keeps mode 0644 after the driver rewrites it.

@@ -184,7 +184,10 @@ class TestSnoozeFiltering:
         """Test that snoozed issues are hidden from default list."""
         dogcats_dir, issue_id = _init_and_create(tmp_path)
         runner.invoke(app, ["snooze", issue_id, "7d", "--dogcats-dir", dogcats_dir])
+        runner.invoke(app, ["create", "Other issue", "--dogcats-dir", dogcats_dir])
         result = runner.invoke(app, ["list", "--dogcats-dir", dogcats_dir])
+        assert result.exit_code == 0
+        assert "Other issue" in result.stdout
         assert "Test issue" not in result.stdout
 
     def test_snoozed_visible_with_include_snoozed(self, tmp_path: Path) -> None:
@@ -207,7 +210,10 @@ class TestSnoozeFiltering:
         """Test that snoozed issues are hidden from ready."""
         dogcats_dir, issue_id = _init_and_create(tmp_path)
         runner.invoke(app, ["snooze", issue_id, "7d", "--dogcats-dir", dogcats_dir])
+        runner.invoke(app, ["create", "Other issue", "--dogcats-dir", dogcats_dir])
         result = runner.invoke(app, ["ready", "--dogcats-dir", dogcats_dir])
+        assert result.exit_code == 0
+        assert "Other issue" in result.stdout
         assert "Test issue" not in result.stdout
 
     def test_snoozed_visible_in_ready_with_include_snoozed(

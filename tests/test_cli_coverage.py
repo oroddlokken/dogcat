@@ -8,6 +8,7 @@ from typing import Any
 from typer.testing import CliRunner
 
 from dogcat.cli import app
+from dogcat.storage import JSONLStorage
 
 runner = CliRunner()
 
@@ -1022,7 +1023,7 @@ class TestDependencySubcommands:
         )
         assert result.exit_code == 0
         data: list[Any] = json.loads(result.stdout)
-        assert isinstance(data, list)
+        assert [(d["issue_id"], d["depends_on_id"]) for d in data] == [tuple(ids)]
 
     def test_dep_add_missing_depends_on(self, tmp_path: Path) -> None:
         """Test dep add without --depends-on flag."""
@@ -1077,7 +1078,8 @@ class TestLinkSubcommands:
         )
         assert result.exit_code == 0
         data = json.loads(result.stdout)
-        assert "outgoing" in data or "incoming" in data
+        assert [(d["from_id"], d["to_id"]) for d in data["outgoing"]] == [tuple(ids)]
+        assert data["incoming"] == []
 
     def test_link_add_missing_related(self, tmp_path: Path) -> None:
         """Test link add without --related flag."""
@@ -1799,6 +1801,11 @@ class TestUpdateFieldPaths:
             ],
         )
 
+        issues = str(dogcats_dir / "issues.jsonl")
+        before = JSONLStorage(issues).get(ids[1])
+        assert before is not None
+        assert before.duplicate_of == ids[0]
+
         result = runner.invoke(
             app,
             [
@@ -1811,6 +1818,9 @@ class TestUpdateFieldPaths:
             ],
         )
         assert result.exit_code == 0
+        after = JSONLStorage(issues).get(ids[1])
+        assert after is not None
+        assert after.duplicate_of is None
 
     def test_update_parent(self, tmp_path: Path) -> None:
         """Test setting parent."""
@@ -1844,6 +1854,11 @@ class TestUpdateFieldPaths:
             ],
         )
 
+        issues = str(dogcats_dir / "issues.jsonl")
+        before = JSONLStorage(issues).get(ids[1])
+        assert before is not None
+        assert before.parent == ids[0]
+
         result = runner.invoke(
             app,
             [
@@ -1856,6 +1871,9 @@ class TestUpdateFieldPaths:
             ],
         )
         assert result.exit_code == 0
+        after = JSONLStorage(issues).get(ids[1])
+        assert after is not None
+        assert after.parent is None
 
 
 class TestUpdateNamespace:
@@ -2527,6 +2545,8 @@ class TestReadyWithLimit:
             ],
         )
         assert result.exit_code == 0
+        shown = [t for t in ("Issue A", "Issue B", "Issue C") if t in result.stdout]
+        assert len(shown) == 1
         # Should limit output
 
 
