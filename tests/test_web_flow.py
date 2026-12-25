@@ -79,9 +79,9 @@ def test_time_in_each_part(shop: StoreFile) -> None:
 
 
 def test_issues_that_do_not_count(shop: StoreFile) -> None:
-    """Never in progress, closed before these weeks, and still open."""
+    """Never in progress, closed before these days, and still open."""
     add_through(shop, "a", ("open", 5))
-    add_through(shop, "b", ("open", 5), ("in_progress", 1), days=91)
+    add_through(shop, "b", ("open", 5), ("in_progress", 1), days=7)
     shop.add("c", "c", status=Status.IN_PROGRESS)
     assert _flow(shop) == Flow([], [])
 

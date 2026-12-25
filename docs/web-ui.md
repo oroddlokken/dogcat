@@ -317,8 +317,8 @@ email = "me@work.example"
 ### Metrics
 
 - Four views, for one repo and for all of them: Overview, Flow, Activity and Open work. The left column keeps the view.
-- Overview and Flow have a timespan at the top right: 4 weeks, 3 months, 6 months or 1 year, 3 months at first. It is text with a small arrow that opens a menu. The address has it, and other views and repos keep it. Activity and Open work have none.
-- Overview always has 13 or 14 columns, so a column has more days in a longer timespan. The last one ends today, so every column has the same number of days.
+- Overview and Flow have a timespan at the top right: 7 days, 4 weeks, 3 months, 6 months or 1 year, 7 days at first. It is text with a small arrow that opens a menu. The address has it, and other views and repos keep it. Activity and Open work have none.
+- Overview has a column per day for 7 days, and 13 or 14 columns for the others, so a column has more days in a longer timespan. The last one ends today, so every column has the same number of days.
 - Created and closed: created above the line and closed below it, with both numbers. Below, on the same dates, open issues as a line.
 - Time to close: how many issues were closed within each time, from under 5 minutes to more than 7 days.
 - All repos: a table with a row per repo and the same columns, with the number of closed issues, darker where it is higher. The colours have the same scale for every repo. The repo that closed most is first, and one that closed nothing is not there.

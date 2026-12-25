@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Changed
+
+- **Metrics in `dcat web` shows the last 7 days at first.** "7 days" is a new choice in the timespan menu, with a column for each day. The default was 3 months, which is still in the menu (closes dogcat-3t8r).
+
 ## 0.17.0 (2026-12-25)
 
 ### Added

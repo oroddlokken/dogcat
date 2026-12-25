@@ -10,7 +10,7 @@
 {% for c in columns %}
 {% set middle = ((loop.index0 + 0.5) * wide) | round(2) %}{% set left = ((loop.index0 + 0.1) * wide) | round(2) %}
 {% set up = (165 * c.created / shown.highest) | round(1) %}{% set down = (165 * c.closed / shown.highest) | round(1) %}
-<g><title>{{ day(c.first) }} to {{ day(c.last) }}</title>
+<g><title>{{ day(c.first) }}{% if c.last != c.first %} to {{ day(c.last) }}{% endif %}</title>
 <rect class="created" x="{{ left }}%" y="{{ 188 - up }}" width="{{ (0.8 * wide) | round(2) }}%" height="{{ up }}"/>
 <rect class="closed" x="{{ left }}%" y="190" width="{{ (0.8 * wide) | round(2) }}%" height="{{ down }}"/>
 {% if c.created %}<text x="{{ middle }}%" y="{{ 182 - up }}">{{ n(c.created) }}</text>{% endif %}

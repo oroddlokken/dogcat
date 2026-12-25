@@ -31,10 +31,13 @@ def test_accessibility(page: Page, several_repos: str, theme: str, path: str) ->
 
 
 @pytest.mark.parametrize("width", [320, 390, 761, 820, 1081, 1440])
-def test_fits_the_window(page: Page, several_repos: str, width: int) -> None:
+@pytest.mark.parametrize(("span", "least"), [("", 3), ("?span=3m", 5)])
+def test_fits_the_window(
+    page: Page, several_repos: str, width: int, span: str, least: int
+) -> None:
     """Nothing scrolls sideways, and no date is on top of the next one."""
     page.set_viewport_size({"width": width, "height": 900})
-    page.goto(f"{several_repos}/metrics")
+    page.goto(f"{several_repos}/metrics{span}")
     expect(page.locator(".times")).to_be_visible()
     assert page.evaluate(
         "[document.documentElement, document.querySelector('.mid')]"
@@ -47,7 +50,7 @@ def test_fits_the_window(page: Page, several_repos: str, width: int) -> None:
               .map((x) => x.getBoundingClientRect()).map((x) => [x.left, x.right])""",
             dates,
         )
-        assert len(places) >= 5
+        assert len(places) >= least
         assert all(a[1] <= b[0] for a, b in itertools.pairwise(places)), places
 
 

@@ -59,8 +59,9 @@ class Timespan(NamedTuple):
 
 
 TIMESPANS = (
+    Timespan(None, "7 days", 7, 1),
     Timespan("4w", "4 weeks", 14, 2),
-    Timespan(None, "3 months", 13, 7),
+    Timespan("3m", "3 months", 13, 7),
     Timespan("6m", "6 months", 13, 14),
     Timespan("1y", "1 year", 13, 28),
 )
