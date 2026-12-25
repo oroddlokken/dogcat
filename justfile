@@ -11,8 +11,8 @@ var:
 
 # run formatters
 fmt:
-    uv run ruff format src tests scripts/compare_pages.py dcat.py benchmark.py tabcomp.py
-    uv run ruff check --fix --unsafe-fixes src tests scripts/compare_pages.py dcat.py benchmark.py tabcomp.py
+    uv run ruff format src tests dcat.py benchmark.py tabcomp.py
+    uv run ruff check --fix --unsafe-fixes src tests dcat.py benchmark.py tabcomp.py
     just fmt-js
 
 # oxlint --fix and oxfmt rewrite the same files, so they run one after the other.
@@ -28,8 +28,8 @@ fmt-all:
 
 # lint the code
 lint:
-    uv run ruff format --check --diff src tests scripts/compare_pages.py dcat.py benchmark.py tabcomp.py
-    uv run ruff check src tests scripts/compare_pages.py dcat.py benchmark.py tabcomp.py
+    uv run ruff format --check --diff src tests dcat.py benchmark.py tabcomp.py
+    uv run ruff check src tests dcat.py benchmark.py tabcomp.py
     just lint-js
 
 # lint and type check the browser code of dcat web
@@ -40,11 +40,11 @@ lint-js:
 
 # lint using pyright
 lint-pyright:
-    PYRIGHT_PYTHON_FORCE_VERSION=latest uv run pyright src tests scripts/compare_pages.py dcat.py benchmark.py tabcomp.py
+    PYRIGHT_PYTHON_FORCE_VERSION=latest uv run pyright src tests dcat.py benchmark.py tabcomp.py
 
 # lint using ty
 lint-ty:
-    uv run ty check src tests scripts/compare_pages.py dcat.py benchmark.py tabcomp.py
+    uv run ty check src tests dcat.py benchmark.py tabcomp.py
 
 # --locked fails when pyproject.toml no longer matches uv.lock, so a stale lock is
 # reported here instead of at the next `uv sync`. audit dependencies for known
@@ -61,18 +61,21 @@ lint-all:
 
 # find dead code with vulture
 vulture:
-    uv run vulture src tests scripts/compare_pages.py dcat.py benchmark.py tabcomp.py vulture_whitelist.py --ignore-decorators "@app.command,@app.callback,@*_app.command,@pytest.fixture,@on,@app.get,@app.post,@app.before_request,@app.after_request,@app.errorhandler" --ignore-names "on_modified,on_moved,on_any_event,RELATED,reload,pytestmark"
+    uv run vulture src tests dcat.py benchmark.py tabcomp.py vulture_whitelist.py --ignore-decorators "@app.command,@app.callback,@*_app.command,@pytest.fixture,@on,@app.get,@app.post,@app.before_request,@app.after_request,@app.errorhandler" --ignore-names "on_modified,on_moved,on_any_event,RELATED,reload,pytestmark"
 
 # For other repos: just web -C ~/git --depth 2
 # run the web UI from this checkout, and restart it when the code changes
 web *args:
     uv run python -m dogcat.web.reloader {{args}}
 
-# One panel per NAME.css or NAME.js in FOLDER. docs/comparing-designs.md has the method.
+# scripts/compare_pages.py is a copy that is maintained elsewhere: what is specific to
+# dcat web is here. --read-only, because dcat web lets every client on this machine
+# edit, and a request through a panel comes from this machine.
+# One panel per name in FOLDER. docs/comparing-designs.md has the method.
 # show design variants of a running `just web` in numbered panels
 [positional-arguments]
 web-compare folder *args:
-    uv run python scripts/compare_pages.py "$@"
+    uv run python scripts/compare_pages.py --upstream http://127.0.0.1:48042 --port 48060 --read-only "$@"
 
 # run tests (excludes regression tests)
 test:

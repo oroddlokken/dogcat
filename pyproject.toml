@@ -71,7 +71,9 @@ dev = [
 
 [tool.ruff]
 line-length = 88
-exclude = ["src/dogcat/_version.py"]
+# compare_pages.py is a copy that is maintained elsewhere. Do not edit or format it.
+exclude = ["src/dogcat/_version.py", "scripts/compare_pages.py"]
+force-exclude = true
 
 [tool.ruff.lint]
 select = [
@@ -183,9 +185,6 @@ ignore = [
   "S108",
   "PLE2502",
 ]
-
-# Scripts are run by path and are not a package.
-"scripts/**" = ["INP001"]
 
 # The list-view commands annotate their options with the shared Annotated
 # aliases from cli/_list_options. Under `from __future__ import annotations`

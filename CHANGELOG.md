@@ -69,6 +69,7 @@
 
 ### Development
 
+- **`just web-compare` can do more, and refuses edits.** A `.toml` file sets query parameters or another address for one variant, `--width` and buttons set the width of the panels, and new variants are shown without a restart. `scripts/compare_pages.py` is now a copy that is maintained elsewhere (closes dogcat-9iqw).
 - **`just lint-all` and CI also run ty, pinned to 1.5.0.** Pyright still runs, and `just lint-ty` runs ty alone (closes dogcat-3j9j).
 - **`just web` shows an edit of the CSS or a template without loading the page again.** Scroll, folds, focus and typed text stay. Python and JavaScript edits still load it again (closes dogcat-46s3).
 - **`just web-compare` shows design variants of `dcat web` in numbered panels.** `--check` opens every panel in a browser, reports problems and saves screenshots. The method is in `docs/comparing-designs.md` (closes dogcat-l6y8).

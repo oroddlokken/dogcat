@@ -20,7 +20,7 @@ choose in the browser. `web-ui.md` has what is already decided and rejected, so 
    others under "Rejected". Without that, a later session proposes them again.
 
 The user often chooses none of the variants and describes another one. That is a new round: make a new
-folder, and keep what is already chosen in its `baseline` files.
+folder, and keep what is already chosen in its `baseline` folder.
 
 ## Running it
 
@@ -34,11 +34,14 @@ If `dcat web` already runs, use that one. When it has another address than the d
 
 Open the address that `just web-compare` prints. The keys 1-9 or the buttons switch panels, and a panel is scrolled to
 the same place as the one before it. Panel 1, `current`, is the page without a variant. "open alone"
-opens a panel in its own tab, and the Page field shows another page in every panel.
+opens a panel in its own tab, and the Page field shows another page in every panel. The buttons 390, 820
+and Full and the Width field set the width of all panels.
 
 | Option | Default | What it does |
 | --- | --- | --- |
 | `--page` | `/` | The page to show, such as `/ready` or `/latest`. |
+| `--baseline` | | A folder whose `baseline.css` and `baseline.js` are added to every panel. |
+| `--width` | as wide as the window | The width of the panels in pixels. |
 | `--upstream` | `http://127.0.0.1:48042` | The address of the `dcat web` to show. |
 | `--port` | `48060` | The port of the index page. The panels use the ports after it. |
 | `--host` | `127.0.0.1` | The address to listen on, for example to open it on a phone. |
@@ -48,27 +51,34 @@ opens a panel in its own tab, and the Page field shows another page in every pan
 There is no login, so anyone who can reach `--host` can read the issues. Use another address than the
 default only when the user asks for it.
 
+Nothing can be edited in a panel. `dcat web` lets every client on this machine edit, and a request
+through a panel comes from this machine, so the recipe always passes `--read-only`. The menus for
+editing are shown, but a change is refused with 405.
+
+`scripts/compare_pages.py` is a copy that is maintained elsewhere. Do not edit it: put what is specific
+to `dcat web` in the recipe.
+
 Another session can have a `dcat web` or a comparison running. Choose another `--port`, and do not stop
 a server that you did not start.
 
 ## Writing a variant
 
-The files with the same name are one variant, and the panels are sorted by name. There is room for eight.
+The files with the same name are one variant, and the panels are sorted by name. The number keys reach eight.
 
 ```
 scratch/compare/row-density/
-  baseline.css     in every panel, also current: what is already chosen
-  B-lines.css      /* Lines between the rows */
-  C-dense.css      /* 4 px between the rows instead of 8 */
+  baseline/baseline.css   what is already chosen, with --baseline scratch/compare/row-density/baseline
+  B-lines.css             /* Lines between the rows */
+  C-dense.css             /* 4 px between the rows instead of 8 */
   C-dense.js
+  D-bugs.toml             a query parameter, see below
 ```
 
 - The first line of the comment at the top is shown above the panel. Write what differs, with the
   numbers.
 - The CSS is added after `ui.css`, so the same selector is enough to replace a rule. The colours are
   custom properties at the top of `ui.css`.
-- The files are read again for each request, so a change is shown after a reload. Start the tool again
-  after adding a file.
+- Reload the index page to see a file that was changed, added or removed.
 - The Content-Security-Policy of `dcat web` still applies. A script cannot add a `<style>` element or a
   `style` attribute; use the CSS file, or set `element.style`.
 - When a store changes, `live.js` makes the page equal to the server's HTML again, which removes what
@@ -76,9 +86,24 @@ scratch/compare/row-density/
 - The choices under Display that are cookies apply to every panel, because cookies are the same for
   all ports. Those in local storage, such as one-line titles, are separate for each panel.
 
+### When a query parameter shows the variant
+
+A `.toml` file adds query parameters to every page that the panel requests, also after a link is
+followed. It can also set the caption, and another `dcat web` for this panel only:
+
+```toml
+caption = "Only bugs"
+upstream = "http://127.0.0.1:48050"
+
+[query]
+type = "bug"
+```
+
+Every key is optional. `[query]` is last, because TOML reads the keys after it as part of the table.
+
 ### When the HTML has to change
 
-Let a copy of the server render every alternative, hide them all in `baseline.css`, and let each
+Let a copy of the server render every alternative, hide them all in the baseline, and let each
 variant be a CSS file that shows one. `live.js` then has nothing to remove, and links and filters work.
 
 Save this as `serve.py` in the folder of the round, and change `CHANGES`:
@@ -125,7 +150,7 @@ serve(app, bind("127.0.0.1", PORT), stores)
 
 ```bash
 uv run python scratch/compare/<round>/serve.py
-just web-compare scratch/compare/<round> --upstream http://127.0.0.1:48050
+just web-compare scratch/compare/<round> --baseline scratch/compare/<round>/baseline --upstream http://127.0.0.1:48050
 ```
 
 For several repos, where the left column has the repos, go to their parent folder first. The
@@ -145,9 +170,9 @@ get, replace functions in `dogcat.web.pages` from this file too, for one round o
 just web-compare scratch/compare/row-density --page /ready --check
 ```
 
-It opens the index page in Chromium at 1440, 900 and 390 pixels, one for each layout, and shows every
-panel. It prints pages that are blocked in the frame, script errors and pages that scroll sideways, and
-exits with 1 if there are any. The screenshots are in `check/` in the folder of the round. It needs
+It opens the index page in Chromium at 390, 820 and 1440 pixels, one for each layout, and shows every
+panel. It prints pages that are not shown in the frame, script and console errors and pages that scroll
+sideways, and exits with 1 if there are any. The screenshots are in `check/` in the folder of the round. It needs
 `uv run playwright install chromium`.
 
 - Look at the screenshots. Overlapping elements are not found by the check, for example below the first
