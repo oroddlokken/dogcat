@@ -24,6 +24,7 @@ from dogcat.web.agents import (
     Agents,
     HarnessError,
     Session,
+    current_recap,
     parse_claude_code,
     read_claude_code,
     running_subagents,
@@ -76,10 +77,11 @@ class _Harness:
         name: str = "Gate work",
         folder: str = "farm",
         subagents: tuple[str, ...] = (),
+        recap: str = "",
     ) -> None:
         """Set the only session, and ask for it."""
         self.sessions = [
-            Session(f"id-{name}", name, self.base / folder, state, subagents)
+            Session(f"id-{name}", name, self.base / folder, state, subagents, recap)
         ]
         self.agents.poll()
 
@@ -288,6 +290,86 @@ class TestSubagents:
         ]
         found = parse_claude_code(json.dumps(rows).encode(), tmp_path)
         assert [x.subagents for x in found] == [("hens",), ()]
+
+
+def _recap(content: object = "Mending the gate.") -> dict[str, Any]:
+    return {"type": "system", "subtype": "away_summary", "content": content}
+
+
+class TestRecap:
+    """The recap in the transcript of a session."""
+
+    @staticmethod
+    def write(projects: Path, *records: object, folder: str = "-farm") -> Path:
+        """Write the transcript of session "s"."""
+        path = projects / folder / "s.jsonl"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("".join(json.dumps(x) + "\n" for x in records))
+        return path
+
+    @pytest.mark.parametrize(
+        ("records", "text"),
+        [
+            ([], ""),
+            ([_user("Mend it"), _assistant("end_turn")], ""),
+            ([_assistant("end_turn"), _recap()], "Mending the gate."),
+            ([_recap(), {"type": "ai-title"}, ["x"]], "Mending the gate."),
+            ([_recap(), {"type": "system", "subtype": "x"}], "Mending the gate."),
+            ([_recap("Old."), _user("Go on"), _recap("New.")], "New."),
+            ([_recap(), _user("Go on")], ""),
+            ([_recap(), _assistant("tool_use", "Bash")], ""),
+            ([_recap("Mending. (turn off recaps in /config)")], "Mending."),
+            ([_recap("Mending (the gate).")], "Mending (the gate)."),
+            ([_recap(7)], ""),
+        ],
+    )
+    def test_current(self, tmp_path: Path, records: list[Any], text: str) -> None:
+        """Only a message makes it outdated, not the other records."""
+        self.write(tmp_path, *records)
+        assert current_recap(tmp_path, "s") == text
+
+    def test_read_again_only_after_a_change(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """The sessions are read every 2 seconds."""
+        reads: list[Path] = []
+        read = module._from_the_end  # pyright: ignore[reportPrivateUsage]
+
+        def count(path: Path, size: int) -> Any:
+            reads.append(path)
+            return read(path, size)
+
+        monkeypatch.setattr(module, "_from_the_end", count)
+        self.write(tmp_path, _recap())
+        assert current_recap(tmp_path, "s") == "Mending the gate."
+        assert current_recap(tmp_path, "s") == "Mending the gate."
+        assert len(reads) == 1
+        self.write(tmp_path, _recap(), _user("Go on"))
+        assert current_recap(tmp_path, "s") == ""
+        assert len(reads) == 2
+
+    def test_newest_of_two_transcripts(self, tmp_path: Path) -> None:
+        """A session can have a transcript in two folders."""
+        old = self.write(tmp_path, _recap("Old."), folder="-a")
+        self.write(tmp_path, _recap("New."), folder="-b")
+        os.utime(old, (1000, 1000))
+        assert current_recap(tmp_path, "s") == "New."
+
+    def test_not_readable(self, tmp_path: Path) -> None:
+        """Neither a missing file, an odd ID nor a folder is an error."""
+        self.write(tmp_path, _recap())
+        for session_id in ("other", "*", "../s"):
+            assert current_recap(tmp_path, session_id) == ""
+        assert current_recap(tmp_path / "none", "s") == ""
+        (tmp_path / "-farm" / "t.jsonl").mkdir()
+        assert current_recap(tmp_path, "t") == ""
+
+    def test_in_the_sessions(self, tmp_path: Path) -> None:
+        """It is in its own session."""
+        self.write(tmp_path, _recap())
+        rows = [{"sessionId": x, "cwd": "/x", "status": "idle"} for x in ("s", "t")]
+        found = parse_claude_code(json.dumps(rows).encode(), tmp_path)
+        assert [x.recap for x in found] == ["Mending the gate.", ""]
 
 
 class TestSetting:
@@ -503,6 +585,15 @@ class TestPages:
         harness.show("working", subagents=("Mend",))
         assert harness.agents.version() != before
         assert "1 subagent<" in harness.html()
+
+    def test_recap(self, harness: _Harness) -> None:
+        """It is below the name, and an open page is told when it is outdated."""
+        harness.show("idle", recap="Mend <it>")
+        assert "<b>Gate work</b><p>Mend &lt;it&gt;</p>" in harness.html()
+        before = harness.agents.version()
+        harness.show("idle")
+        assert harness.agents.version() != before
+        assert "<b>Gate work</b><small>" in harness.html()
 
     def test_version(self, harness: _Harness) -> None:
         """The version changes with the status, but not while a session works on."""

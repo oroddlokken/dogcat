@@ -217,7 +217,9 @@ html.mac .off-mac, html:not(.mac) .on-mac { display: none; }
 /* An agent has nothing to open. Its issues are rows below it. */
 .ag { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 12px; align-items: end; padding: 9px 18px 10px; border-bottom: 1px solid var(--hair); }
 .ag b { grid-column: 1 / -1; font-weight: 600; line-height: 1.35; overflow-wrap: anywhere; }
-.ag small { grid-area: 2 / 1; font-size: 13px; color: var(--mut); }
+.ag p { grid-area: 2 / 1 / auto / -1; margin: 2px 0; font-size: 14px; font-style: italic; line-height: 1.4; overflow-wrap: anywhere; } /* the recap */
+.ag .rn { grid-row: 3; }
+.ag small { grid-area: 3 / 1; font-size: 13px; color: var(--mut); }
 .sa { display: block; padding-left: 14px; overflow-wrap: anywhere; }
 .dot { display: inline-block; width: 8px; height: 8px; margin-right: 6px; border: 2px solid currentColor; border-radius: 50%; }
 .dot.on { background: currentColor; }

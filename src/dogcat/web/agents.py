@@ -10,6 +10,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import re
 import shutil
 import subprocess
 import threading
@@ -23,7 +24,7 @@ from typing import TYPE_CHECKING, Any, NamedTuple, cast
 from dogcat.agent_links import announce, read_links
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Mapping, Sequence
+    from collections.abc import Callable, Iterator, Mapping, Sequence
 
 WAITING, WORKING, IDLE, UNKNOWN = "waiting", "working", "idle", "unknown"
 GROUPS = (
@@ -51,7 +52,8 @@ class Session(NamedTuple):
     """A live session, as an adapter returns it.
 
     ``state`` is one of the first values in ``GROUPS``, and ``subagents`` has the
-    description of each running one.
+    description of each running one. ``recap`` says what the session is about, or is
+    empty.
     """
 
     id: str
@@ -59,6 +61,7 @@ class Session(NamedTuple):
     folder: Path
     state: str
     subagents: tuple[str, ...] = ()
+    recap: str = ""
 
 
 @dataclass(frozen=True)
@@ -76,6 +79,7 @@ class Agent:
             at the first look.
         new: Whether it has been idle since it was first seen, after the first look.
         subagents: The description of each running subagent.
+        recap: What the session is about, or empty.
         links: The repo and ID of the issues it has set to in progress, newest first.
     """
 
@@ -88,6 +92,7 @@ class Agent:
     since: datetime | None = None
     new: bool = False
     subagents: tuple[str, ...] = ()
+    recap: str = ""
     links: tuple[tuple[str, str], ...] = ()
 
     def newly_idle(self, now: datetime) -> bool:
@@ -140,7 +145,7 @@ def parse_claude_code(output: bytes, projects: Path | None = None) -> list[Sessi
 
     Args:
         output: What the command printed.
-        projects: The folder with the transcripts, for the subagents.
+        projects: The folder with the transcripts, for the subagents and recaps.
 
     Raises:
         HarnessError: When it is not a JSON list.
@@ -169,9 +174,52 @@ def parse_claude_code(output: bytes, projects: Path | None = None) -> list[Sessi
             else ()
         )
         sessions.append(
-            Session(session_id, name, Path(folder), state or UNKNOWN, subagents)
+            Session(
+                session_id,
+                name,
+                Path(folder),
+                state or UNKNOWN,
+                subagents,
+                current_recap(projects, session_id) if projects else "",
+            )
         )
     return sessions
+
+
+def current_recap(projects: Path, session_id: str) -> str:
+    """Return the recap of a Claude Code session, or "" without a current one.
+
+    Claude Code writes a recap when the user has been away for a while. It is outdated
+    when the session has a newer message. The command does not have it, so it is read
+    from the transcript. The format is not documented and can change: when the file
+    cannot be read there is no recap, and nothing is reported.
+
+    Args:
+        projects: The folder with the transcripts.
+        session_id: The ID of the session.
+    """
+    if "/" in session_id:
+        return ""
+    try:
+        found = [(x.stat(), x) for x in projects.glob(f"*/{escape(session_id)}.jsonl")]
+        if not found:
+            return ""
+        stat, path = max(found, key=lambda x: x[0].st_mtime_ns)
+        return _last_recap(path, stat.st_size, stat.st_mtime_ns)
+    except OSError:
+        return ""
+
+
+@lru_cache(maxsize=1024)
+def _last_recap(path: Path, size: int, _changed: int) -> str:
+    """Return the recap that no message follows. Cached like :func:`_has_ended`."""
+    for entry in _from_the_end(path, size):
+        if entry.get("type") in {"user", "assistant"}:
+            return ""
+        if entry.get("type") == "system" and entry.get("subtype") == "away_summary":
+            text = entry.get("content")
+            return _RECAP_HINT.sub("", text).strip() if isinstance(text, str) else ""
+    return ""
 
 
 def running_subagents(
@@ -231,17 +279,7 @@ def _has_ended(path: Path, size: int, _changed: int) -> bool:
     The size and the time of the last change are the key of the cache, so a transcript
     is read again only after a change.
     """
-    with path.open("rb") as file:
-        file.seek(max(0, size - _END_OF_TRANSCRIPT))
-        lines = file.read().splitlines()
-    for line in reversed(lines):
-        try:
-            record = json.loads(line)
-        except ValueError:  # cut off at the start, or not written in full yet
-            continue
-        if not isinstance(record, dict):
-            continue
-        entry = cast("dict[str, Any]", record)
+    for entry in _from_the_end(path, size):
         message = entry.get("message")
         if entry.get("type") not in {"user", "assistant"} or not isinstance(
             message, dict
@@ -251,6 +289,20 @@ def _has_ended(path: Path, size: int, _changed: int) -> bool:
         if ended is not None:
             return ended
     return False
+
+
+def _from_the_end(path: Path, size: int) -> Iterator[dict[str, Any]]:
+    """Yield the records in the last part of a transcript, the last one first."""
+    with path.open("rb") as file:
+        file.seek(max(0, size - _END_OF_TRANSCRIPT))
+        lines = file.read().splitlines()
+    for line in reversed(lines):
+        try:
+            record = json.loads(line)
+        except ValueError:  # cut off at the start, or not written in full yet
+            continue
+        if isinstance(record, dict):
+            yield cast("dict[str, Any]", record)
 
 
 def _ends(role: str, message: dict[str, Any]) -> bool | None:
@@ -275,6 +327,8 @@ def _ends(role: str, message: dict[str, Any]) -> bool | None:
 # A subagent calls one of these to return its result.
 _LAST_TOOLS = {"SubagentHandback", "StructuredOutput"}
 _INTERRUPTED = "[Request interrupted by user"
+# Most recaps end with "(turn off recaps in /config)".
+_RECAP_HINT = re.compile(r"\s*\([^()]*recaps in /config\)\s*$")
 
 
 _CLAUDE_STATES = {
@@ -388,6 +442,7 @@ class Agents:
                         repo,
                         *seen[key],
                         subagents=session.subagents,
+                        recap=session.recap,
                     )
                 )
         others = {k: v for k, v in self._seen.items() if k[0] != harness}
@@ -456,7 +511,7 @@ class Agents:
         marks = [
             (
                 *(x.harness, x.id, x.name, x.repo, x.state, x.group(now)),
-                *(x.new, x.subagents, x.links),
+                *(x.new, x.subagents, x.recap, x.links),
             )
             for x in self._agents
         ]

@@ -152,10 +152,14 @@ repos. `claude-code` is the only harness so far. Without the setting no command 
   document these files. The end of a transcript tells whether the subagent has ended, and a transcript
   from before the session's process started is left out. A file that cannot be read is skipped, and the
   page does not say so.
+- The command does not have the recap that Claude Code writes when the user has been away.
+  `current_recap` reads it from the end of `~/.claude/projects/<project>/<session>.jsonl`, the last record
+  with the subtype `away_summary`. This is not documented either. A recap with a newer message after it is
+  outdated and not shown. Many sessions have none, and the user can turn them off in Claude Code.
 - The issue of an agent is from the links that `agent_links.py` saves. Only an issue in progress counts.
   dcat commands save links only while the server runs with `--agents`, see
   [agent sessions](sharing-a-database.md#agent-sessions).
-- `/version` also changes when an agent's name, status, group, subagents or issues do. It starts no command.
+- `/version` also changes when an agent's name, status, group, subagents, recap or issues do. It starts no command.
 - A harness that cannot be read has the reason on the page.
 
 To add a harness, write a function that returns its sessions, and add it to `ADAPTERS` in `agents.py` and
@@ -276,6 +280,7 @@ email = "me@work.example"
 
 - Agents: a tab, grouped by Waiting for you, Working, Idle and Unknown status, with the number of those waiting on every page, except on a phone. The number has no colour of its own. An agent is followed by an indented row for each of its issues in progress, with a bold title, priority and type. Every agent has the repo of its folder, also when its issues are in other repos, unless only one repo is shown. "Waiting for you" has the agents that are stopped until the user answers, and those that finished their turn, or started, less than 10 minutes ago. A session without a first prompt says "started just now".
 - An agent with running subagents has the number of them after the time, "Claude Code, 1m, 6 subagents", also on cards and in the open issue. Only the Agents tab has the description of each.
+- The recap of a session is below its name on the Agents tab, and nowhere else. An outdated one is hidden, not marked with its age.
 - Agents are off by default, and turned on with a list of harnesses. The same setting makes dcat record the issue of an agent; there is no separate config key.
 - An issue shows its agents on the card or row, "Claude Code, 12m", and in the open issue below its state, with the name of the session. Working is the normal state and has no word; a waiting agent has "waiting for you". One-line rows leave the line out. The graph and Latest do not have it. An agent that has set several issues to in progress is on each of them.
 - The marks of agents have no yellow, and a card is not marked as changed when only its agent's state has changed, which happens at every turn.
