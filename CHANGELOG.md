@@ -16,6 +16,7 @@
 - **CI tests the same code only once, and one run takes about half the time.** Lint, browser tests and the other tests run as parallel jobs. When all have passed, later runs of the same code and `publish.yml` skip them, and "Re-run all jobs" still runs everything (dogcat-bxpn, dogcat-4036).
 - **`just release-prep` requires green CI on `main` before it pushes a tag.** It waits for CI while the local checks run (dogcat-1fu1).
 - **The test suite is faster.** The CLI command tree is built once per process, TUI animations are off, and `git_repo` copies one repository (dogcat-dfur).
+- **13 tests that passed when the feature was broken now fail, and about 280 test cases are gone.** The deleted ones tested git or Python, repeated other tests, or tried combinations that the code does not depend on (dogcat-2w99).
 
 ## 0.17.0 (2026-12-25)
 
