@@ -6,6 +6,12 @@
 
 - **Metrics in `dcat web` shows the last 7 days at first.** "7 days" is a new choice in the timespan menu, with a column for each day. The default was 3 months, which is still in the menu (closes dogcat-3t8r).
 
+### Development
+
+- **CI tests the same code only once, and one run takes about half the time.** Lint, browser tests and the other tests run as parallel jobs. When all have passed, later runs of the same code and `publish.yml` skip them, and "Re-run all jobs" still runs everything (dogcat-bxpn, dogcat-4036).
+- **`just release-prep` requires green CI on `main` before it pushes a tag.** It waits for CI while the local checks run (dogcat-1fu1).
+- **The test suite is faster.** The CLI command tree is built once per process, TUI animations are off, and `git_repo` copies one repository (dogcat-dfur).
+
 ## 0.17.0 (2026-12-25)
 
 ### Added
