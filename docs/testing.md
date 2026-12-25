@@ -31,7 +31,7 @@ Get the real id with `uv run pytest --collect-only -q <file>`.
 ## Where local runs diverge from CI
 
 CI runs `uv run pytest --timeout 30 -n 8 -m "not browser" tests` on Python 3.11 and 3.14, and the
-tests marked `browser` in a job of their own on 3.14 (`.github/workflows/ci.yml`). It runs neither
+tests marked `browser` in two jobs of their own on 3.14 (`.github/workflows/ci.yml`). It runs neither
 for code that already passed, see `docs/releasing.md`. Three gaps follow:
 
 - `just test-all` uses `--timeout 60` plus coverage, so a test taking between 30 and 60 seconds
@@ -104,7 +104,8 @@ pnpm install --frozen-lockfile        # axe-core, for the accessibility checks
 ```
 
 Without them the tests are skipped, with the command to run. When the variable `CI` is set they fail
-instead, so CI never skips them. CI runs them in one job, on one Python version.
+instead, so CI never skips them. CI runs them on one Python version,
+in two jobs: `--shard 1/2` keeps every second test, and `--shard 2/2` the others.
 
 ```bash
 uv run pytest tests/test_web_browser.py::test_escape_or_a_click_closes_the_menu

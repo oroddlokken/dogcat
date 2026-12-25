@@ -110,6 +110,9 @@ jobs:
     needs: code
     if: needs.code.outputs.green != 'true'
     runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        shard: [1, 2]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -150,7 +153,7 @@ jobs:
         run: uv run playwright install --only-shell chromium
 
       - name: Test
-        run: uv run pytest --timeout 30 -n 8 -m browser tests
+        run: uv run pytest --timeout 30 -n 8 -m browser --shard ${{ matrix.shard }}/2 tests
 
   # The hash leaves out CHANGELOG.md, and this test reads it.
   changelog:

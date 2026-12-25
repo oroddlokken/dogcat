@@ -6,7 +6,7 @@ import subprocess
 from collections.abc import Generator
 from dataclasses import dataclass
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, TypeVar
 
 import pytest
 import typer.testing
@@ -19,6 +19,8 @@ if TYPE_CHECKING:
     from typing import Any
 
     from playwright.sync_api import Browser, ConsoleMessage, Page
+
+T = TypeVar("T")
 
 # Textual reads this when it is first imported. The TUI tests assert on the final state,
 # not on the frames between.
@@ -52,6 +54,37 @@ _GIT_TEST_ENV = {
     "GIT_COMMITTER_EMAIL": "test@example.com",
     "GIT_TERMINAL_PROMPT": "0",
 }
+
+
+def pytest_addoption(parser: pytest.Parser) -> None:
+    """Add ``--shard``, with which CI divides the browser tests between jobs."""
+    parser.addoption("--shard", metavar="I/N", help="run part I of N of the tests")
+
+
+def split_shard(items: "list[T]", shard: str) -> "tuple[list[T], list[T]]":
+    """Return the items of a shard such as ``1/2``, and the items of the others."""
+    try:
+        index, count = (int(part) for part in shard.split("/"))
+    except ValueError:
+        index = count = 0
+    if not 1 <= index <= count:
+        msg = f"--shard must be I/N with I from 1 to N, not {shard!r}"
+        raise pytest.UsageError(msg)
+    kept = items[index - 1 :: count]
+    others = [item for n, item in enumerate(items) if n % count != index - 1]
+    return kept, others
+
+
+# Last, so that the tests that -m leaves out are not counted.
+@pytest.hookimpl(trylast=True)
+def pytest_collection_modifyitems(
+    config: pytest.Config, items: list[pytest.Item]
+) -> None:
+    """Keep the tests of the shard."""
+    shard = config.getoption("--shard")
+    if shard:
+        items[:], others = split_shard(items, shard)
+        config.hook.pytest_deselected(items=others)
 
 
 @pytest.fixture(autouse=True)
