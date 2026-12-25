@@ -26,6 +26,23 @@ jobs:
           ref: ${{ github.event.pull_request.merge_commit_sha }}
           token: ${{ secrets.GITHUB_TOKEN }}
 
+      - name: Hash the code
+        id: code
+        run: |
+          hash=$(./scripts/ci-code-hash)
+          echo "hash=$hash" >> "$GITHUB_OUTPUT"
+
+      # ci.yml saves this when every job has passed for the same code. Without it, and on a
+      # rerun, lint and the full test suite run below.
+      - name: Look for a green CI run of the same code
+        id: green
+        if: github.run_attempt == 1
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .ci-green
+          key: ci-green-${{ steps.code.outputs.hash }}
+          lookup-only: true
+
       - name: Install uv
         uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
 
@@ -38,33 +55,45 @@ jobs:
       # `just lint-all` needs the node tools, and the tests need the browser. Keep these
       # steps in sync with ci.yml.
       - name: Install pnpm
+        if: steps.green.outputs.cache-hit != 'true'
         uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
           version: 12
 
       - name: Set up node
+        if: steps.green.outputs.cache-hit != 'true'
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
           cache: pnpm
 
       - name: Install node dependencies
+        if: steps.green.outputs.cache-hit != 'true'
         run: pnpm install --frozen-lockfile
 
       - name: Cache the test browser
+        if: steps.green.outputs.cache-hit != 'true'
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/ms-playwright
           key: playwright-${{ runner.os }}-${{ hashFiles('uv.lock') }}
 
       - name: Install the test browser
+        if: steps.green.outputs.cache-hit != 'true'
         run: uv run playwright install --only-shell chromium
 
       - name: Lint
+        if: steps.green.outputs.cache-hit != 'true'
         run: uvx --from rust-just just lint-all
 
       - name: Test
+        if: steps.green.outputs.cache-hit != 'true'
         run: uv run pytest --timeout 30 -n 8 tests
+
+      # The hash leaves out CHANGELOG.md, and this test reads it.
+      - name: Test the changelog
+        if: steps.green.outputs.cache-hit == 'true'
+        run: uv run pytest --timeout 30 tests/test_prose_verbs.py
 
       # Ahead of the tag, not after the build below, because the tag push is
       # the first irreversible step: a guard that fired later would leave

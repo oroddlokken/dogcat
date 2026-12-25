@@ -35,6 +35,20 @@ The branch name decides whether anything is published. The publish job in `publi
 for merged pull requests whose head branch starts with `release/v`; when the same commits reach
 `main` any other way, nothing is published.
 
+## Code that passed CI is not tested again
+
+When every job of `ci.yml` has passed, the `marker` job saves a marker in the GitHub Actions cache.
+Its key is the output of `scripts/ci-code-hash`: a hash of every tracked file except `CHANGELOG.md`
+and `.dogcats/`. The release pull request changes only `CHANGELOG.md`, so its CI run, the run after
+the merge and `publish.yml` find the marker of the push to `main`, and skip lint and the full test
+suite (dogcat-bxpn). `tests/test_prose_verbs.py` reads `CHANGELOG.md`, so it runs in any case.
+
+- Without a marker, everything runs. GitHub deletes a marker that no run has read for 7 days.
+- "Re-run all jobs" does not look for the marker, so it runs everything. Use it when a new runner
+  image could matter, or to check a test that sometimes fails. A failed rerun does not delete the
+  marker.
+- A run on `main` cannot read a marker that a pull request saved.
+
 `publish.yml` and `ci.yml` both run `just lint-all`, and each sets up its own toolchain (uv,
 Python, pnpm, node and the browser for the tests). A step added to one has to be added to the other, or the failure appears
 only at release time, when the pull request is already merged to `main` (dogcat-11yx).
@@ -65,7 +79,7 @@ the same way. When the script rejects a directory that belongs in the sdist, add
 and to `ALLOWED` in the script; when it rejects a cache, gitignore it at the repo root, which is the
 copy hatchling reads.
 
-It runs three times, and the placements are deliberate. `ci.yml` runs it on every pull request, which
+It runs three times, and the placements are deliberate. `ci.yml` runs it with lint, which
 is where a loosened include-list should be caught. `publish.yml` runs it **before** the tag push,
 because that push is the first irreversible step, and a check that failed after it would leave the
 tag `vX.Y.Z` on origin with no release. `publish-pypi` runs it once more against its own build, which

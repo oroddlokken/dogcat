@@ -13,11 +13,37 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  test:
+  code:
     runs-on: ubuntu-latest
-    strategy:
-      matrix:
-        python-version: ["3.11", "3.14"]
+    outputs:
+      hash: ${{ steps.code.outputs.hash }}
+      green: ${{ steps.marker.outputs.cache-hit }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Hash the code
+        id: code
+        run: |
+          hash=$(./scripts/ci-code-hash)
+          echo "hash=$hash" >> "$GITHUB_OUTPUT"
+
+      # The marker job saves this when every job has passed. Re-run does not look for it, so
+      # it runs everything.
+      - name: Look for a green run of the same code
+        id: marker
+        if: github.run_attempt == 1
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .ci-green
+          key: ci-green-${{ steps.code.outputs.hash }}
+          lookup-only: true
+
+  lint:
+    needs: code
+    if: needs.code.outputs.green != 'true'
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -26,8 +52,8 @@ jobs:
       - name: Install uv
         uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
 
-      - name: Set up Python ${{ matrix.python-version }}
-        run: uv python install ${{ matrix.python-version }}
+      - name: Set up Python 3.14
+        run: uv python install 3.14
 
       - name: Install dependencies
         run: uv sync --group dev
@@ -46,10 +72,73 @@ jobs:
       - name: Install node dependencies
         run: pnpm install --frozen-lockfile
 
-      # The browser runs the same JavaScript for every Python version, so one is enough:
-      # the one that publish.yml uses.
+      - name: Lint
+        run: uvx --from rust-just just lint-all
+
+      # Fails on a loosened sdist include-list in the pull request that causes it.
+      # publish.yml runs the same check, but only after the pull request is merged.
+      - name: Check sdist
+        run: uvx --from rust-just just check-sdist
+
+  test:
+    needs: code
+    if: needs.code.outputs.green != 'true'
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python-version: ["3.11", "3.14"]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+
+      - name: Set up Python ${{ matrix.python-version }}
+        run: uv python install ${{ matrix.python-version }}
+
+      - name: Install dependencies
+        run: uv sync --group dev
+
+      - name: Test
+        run: uv run pytest --timeout 30 -n 8 -m "not browser" tests
+
+  # The browser runs the same JavaScript for every Python version, so one is enough: the
+  # one that publish.yml uses.
+  browser:
+    needs: code
+    if: needs.code.outputs.green != 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+
+      - name: Set up Python 3.14
+        run: uv python install 3.14
+
+      - name: Install dependencies
+        run: uv sync --group dev
+
+      - name: Install pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          version: 12
+
+      - name: Set up node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - name: Install node dependencies
+        run: pnpm install --frozen-lockfile
+
       - name: Cache the test browser
-        if: matrix.python-version == '3.14'
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/ms-playwright
@@ -58,16 +147,43 @@ jobs:
       # Without --with-deps, which runs apt every time and can wait minutes for a mirror.
       # The runner image has Chrome, and with it the libraries that Chromium needs.
       - name: Install the test browser
-        if: matrix.python-version == '3.14'
         run: uv run playwright install --only-shell chromium
 
-      - name: Lint
-        run: uvx --from rust-just just lint-all
-
       - name: Test
-        run: uv run pytest --timeout 30 -n 8 ${{ matrix.python-version != '3.14' && '-m "not browser"' || '' }} tests
+        run: uv run pytest --timeout 30 -n 8 -m browser tests
 
-      # Fails on a loosened sdist include-list in the pull request that causes it.
-      # publish.yml runs the same check, but only after the pull request is merged.
-      - name: Check sdist
-        run: uvx --from rust-just just check-sdist
+  # The hash leaves out CHANGELOG.md, and this test reads it.
+  changelog:
+    needs: code
+    if: needs.code.outputs.green == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+
+      - name: Set up Python 3.14
+        run: uv python install 3.14
+
+      - name: Install dependencies
+        run: uv sync --group dev
+
+      - name: Test the changelog
+        run: uv run pytest --timeout 30 tests/test_prose_verbs.py
+
+  # Runs only when every job in `needs` has passed: a failed or skipped one skips it.
+  marker:
+    needs: [code, lint, test, browser]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Write the marker
+        run: touch .ci-green
+
+      - name: Save the marker
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .ci-green
+          key: ci-green-${{ needs.code.outputs.hash }}

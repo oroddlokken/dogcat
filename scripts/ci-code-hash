@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+# Print a hash of every tracked file at HEAD except CHANGELOG.md and .dogcats/.
+#
+# ci.yml saves a marker with this hash when every job has passed. ci.yml and publish.yml
+# skip lint and the full test suite for code that has the marker. tests/test_prose_verbs.py
+# reads CHANGELOG.md, so the workflows run it even then.
+set -euo pipefail
+cd "$(git rev-parse --show-toplevel)"
+
+files=$(git ls-tree -r HEAD | grep -vE $'\t(CHANGELOG\\.md$|\\.dogcats/)')
+printf '%s\n' "$files" | git hash-object --stdin

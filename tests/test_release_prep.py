@@ -318,3 +318,38 @@ class TestMainCi:
         assert result.returncode != 0
         assert time.monotonic() - start < 20
         _assert_nothing_published(remote)
+
+
+class TestCodeHash:
+    """scripts/ci-code-hash decides which code CI does not test again."""
+
+    @pytest.mark.parametrize(
+        ("name", "same"),
+        [
+            ("CHANGELOG.md", True),
+            (".dogcats/issues.jsonl", True),
+            ("code.txt", False),
+            ("docs/CHANGELOG.md", False),
+        ],
+    )
+    def test_only_the_changelog_and_issues_are_left_out(
+        self, remote_and_clone: tuple[Path, Path], name: str, *, same: bool
+    ) -> None:
+        """Any other changed file gives another hash."""
+        _, repo = remote_and_clone
+        _commit(repo, "other.txt", push=False)
+
+        def code_hash() -> str:
+            return subprocess.run(
+                [str(SCRIPTS / "ci-code-hash")],
+                cwd=repo,
+                capture_output=True,
+                text=True,
+                check=True,
+                env=_GIT_ENV,
+            ).stdout
+
+        before = code_hash()
+        _commit(repo, name, push=False)
+
+        assert (code_hash() == before) is same
