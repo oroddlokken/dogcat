@@ -1,0 +1,17 @@
+{# Metrics, Flow: where the time of closed issues went. -#}
+{% extends "metrics_frame.html" %}
+{% import "parts.html" as parts with context %}
+{% from "metrics_parts.html" import n %}
+{% block numbers %}
+<div class="went">
+{% if shown.parts %}
+<div class="stages">{% for part in shown.parts %}
+<section><h2>{{ part.name }}</h2>
+<table class="times"><tbody>{% for t in part.times %}<tr><th scope="row">{{ t.text }}</th><td><svg height="14" aria-hidden="true"><rect class="closed" width="{{ (100 * t.issues / part.most) | round(2) }}%" height="14"/></svg></td><td>{{ n(t.issues) }}</td></tr>{% endfor %}</tbody></table></section>
+{% endfor %}</div>
+<section><h2>Longest</h2>
+{% for x in shown.longest %}<a class="long" href="{{ url_for('issue', name=x.repo.name, id=x.issue.full_id) }}"><span>{{ x.time }}</span><b>{{ x.issue.title }}</b>{% if repo or single %}<span class="iid">{{ x.issue.full_id }}</span>{% else %}{{ parts.badge(x.repo, x.issue) }}{% endif %}<small>{% for name, time in x.split %}{{ name }} {{ time }}{{ ", " if not loop.last }}{% endfor %}</small></a>
+{% endfor %}</section>
+{% else %}<p class="sub">No closed issues that were in progress.</p>{% endif %}
+</div>
+{% endblock %}

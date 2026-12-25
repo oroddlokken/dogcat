@@ -1,0 +1,27 @@
+{# Metrics, Open work: which open issues are stuck, forgotten or old. -#}
+{% extends "metrics_frame.html" %}
+{% import "parts.html" as parts with context %}
+{% from "metrics_parts.html" import n %}
+{% macro line(x) %}<a class="ow-row" href="{{ url_for('issue', name=x.repo.name, id=x.issue.full_id) }}">
+{%- if repo or single %}<span class="iid">{{ x.issue.full_id }}</span>{% else %}{{ parts.badge(x.repo, x.issue) }}{% endif -%}
+<b>{{ x.issue.title }}</b><small><span{% if x.issue.priority <= 1 %} class="p01"{% endif %}>P{{ x.issue.priority }}</span>, {{ x.fact }}</small></a>
+{% endmacro %}
+{% block numbers %}
+<div class="open-work">
+{% if shown.ages %}
+{% set most = shown.ages | map(attribute="issues") | max %}
+<section><h2>Open issues by age</h2>
+<p class="legend"><span><i class="can-start"></i>Ready or started</span><span><i class="is-blocked"></i>Blocked</span><span><i class="for-later"></i>Deferred or snoozed</span></p>
+<table class="times"><tbody>
+{% for a in shown.ages %}<tr><th scope="row">{{ a.text }}</th><td><svg height="14" aria-hidden="true">
+{% for kind, start, count in (("can-start", 0, a.go), ("is-blocked", a.go, a.stop), ("for-later", a.go + a.stop, a.later)) if count %}<rect class="{{ kind }}" x="{{ (100 * start / most) | round(2) }}%" width="{{ (100 * count / most) | round(2) }}%" height="14"><title>{{ n(count) }}</title></rect>{% endfor %}</svg></td><td>{{ n(a.issues) }}</td></tr>
+{% endfor %}</tbody></table></section>
+{% else %}<p class="sub">No open issues.</p>{% endif %}
+{% for list in shown.lists %}
+<section><h2>{{ list.title }} ({{ n(list.rows | length) }})</h2>
+{% for x in list.rows[:5] %}{{ line(x) }}{% endfor %}
+{% if list.rows | length > 5 %}<details class="shut"><summary>{{ n(list.rows | length - 5) }} more</summary>{% for x in list.rows[5:] %}{{ line(x) }}{% endfor %}</details>{% endif %}
+</section>
+{% endfor %}
+</div>
+{% endblock %}

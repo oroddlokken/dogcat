@@ -486,7 +486,8 @@ html.mac .off-mac, html:not(.mac) .on-mac { display: none; }
 .panes.metrics { grid-template-columns: 220px minmax(0, 1fr); background: var(--paper); }
 .metrics > .mid { background: var(--paper); border: 0; }
 .metrics > .read { display: none; }
-.metrics .mid > header { padding: 14px 24px 8px; }
+.metrics .mid > header { padding: 14px 24px 14px; }
+.metrics .hd + .kinds { margin-top: 12px; }
 .numbers { max-width: 1100px; padding: 10px 24px 40px; }
 .numbers:focus { outline: 0; }
 .numbers > section + section { margin-top: 36px; }
@@ -517,6 +518,89 @@ html.mac .off-mac, html:not(.mac) .on-mac { display: none; }
 .c3 { --shade: color-mix(in srgb, var(--acc) 40%, var(--paper)); }
 .c4 { --shade: var(--acc); color: var(--paper); }
 @media (width <= 1080px) { .numbers :is(.date, thead span) { font-size: 11px; } }
+
+/* Metrics, Flow: where the time of closed issues went. */
+.went > section { margin-top: 36px; }
+.stages { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 32px 40px; }
+.stages .times th { width: 92px; }
+.stages .times td:last-child { width: 54px; }
+.long { display: grid; grid-template-columns: 52px minmax(0, 1fr) auto; gap: 0 12px; padding: 8px 0; border-top: 1px solid var(--hair); }
+.long:last-child { border-bottom: 1px solid var(--hair); }
+.long b { font-weight: 600; overflow-wrap: anywhere; }
+.long b { grid-column: 2 / -1; }
+.long small { grid-area: 2 / 2; font-size: 13px; color: var(--mut); }
+.went .long > :is(.rn, .iid) { grid-area: 2 / 3; float: none; margin: 0; align-self: end; }
+@media (hover: hover) { .long:hover { text-decoration: none; background: color-mix(in srgb, var(--acc) 9%, var(--paper)); box-shadow: inset 5px 0 0 var(--acc); } }
+.long:active { background: var(--press); }
+@media (width <= 760px) {
+  .long { grid-template-columns: 42px minmax(0, 1fr); }
+  .went .long > :is(.rn, .iid) { grid-area: 3 / 2; justify-self: end; margin-top: 4px; }
+}
+
+/* Metrics, Activity: a calendar of closed issues, and those of one day. --cell is the size of a day. */
+.activity { --cell: 17px; }
+.activity > section + section { margin-top: 32px; }
+.activity .cal { display: flex; flex-wrap: wrap; row-gap: 14px; }
+.activity table { width: auto; border-spacing: 2px; margin: 0; }
+.activity .cal :is(td, th) { height: var(--cell); padding: 0; line-height: 1; }
+.activity .cal td { min-width: var(--cell); max-width: var(--cell); border-radius: 3px; background: var(--day, none); }
+.activity .cal th { min-width: 30px; max-width: 30px; font-size: 12px; color: var(--mut); }
+.activity .cal thead td { white-space: nowrap; font-size: 12px; color: var(--mut); }
+.activity thead td:first-child { max-width: none; }
+.activity .cal a { display: block; width: 100%; height: 100%; border-radius: 3px; }
+.activity .cal a[aria-current] { outline: 2px solid var(--ink); outline-offset: 1px; }
+.activity .cal a:focus-visible { outline: 3px solid var(--focus); outline-offset: 1px; }
+.activity .a0 { --day: var(--list); }
+.activity .a1 { --day: color-mix(in srgb, var(--acc) 24%, var(--paper)); }
+.activity .a2 { --day: color-mix(in srgb, var(--acc) 46%, var(--paper)); }
+.activity .a3 { --day: color-mix(in srgb, var(--acc) 70%, var(--paper)); }
+.activity .a4 { --day: var(--acc); }
+.activity .scale { display: flex; gap: 14px; margin-top: 12px; font-size: 13px; color: var(--mut); }
+.activity .scale i { display: inline-block; width: 12px; height: 12px; margin-right: 6px; border-radius: 3px; vertical-align: -1px; background: var(--day); }
+/* Choosing a day does not scroll the page, except on a phone, where the issues are below the calendar. */
+.activity #day { scroll-margin-top: 100vh; }
+.activity .dayhead { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 20px; border-bottom: 1px solid var(--hair); }
+.mid .activity small { font-size: 14px; font-weight: 400; color: var(--mut); margin-left: 6px; }
+.activity nav { display: flex; gap: 18px; color: var(--acc); }
+.activity .done-at { display: grid; grid-template-columns: 48px minmax(0, 1fr) auto; gap: 0 10px; align-items: baseline; padding: 8px 6px; border-bottom: 1px solid var(--hair); }
+.activity .done-at :is(.rn, .iid) { grid-area: auto; margin: 0; }
+.activity .done-at b { font-weight: 600; }
+.activity .done-at time { color: var(--mut); }
+@media (width >= 1300px) { .activity table + table th, .activity table + table td:first-child:empty { display: none; } }
+@media (760px < width < 1300px) { .activity { --cell: 23px; } .activity table:nth-child(even) :is(th, thead td:first-child) { display: none; } }
+@media (width <= 760px) {
+  .activity { --cell: min(36px, (100vw - 50px) / 13 - 2px); }
+  .activity .cal { display: block; }
+  .activity table + table { margin-top: 12px; }
+  .activity .cal th { min-width: 22px; max-width: 22px; overflow: hidden; font-size: 11px; }
+  .activity #day { scroll-margin-top: 12px; }
+  .activity nav a { display: flex; align-items: center; min-height: 44px; }
+  .activity .done-at { grid-template-columns: 44px minmax(0, 1fr); min-height: 44px; }
+  .activity .done-at :is(.rn, .iid) { grid-column: 2; justify-self: end; margin-top: 4px; }
+}
+@media (hover: hover) {
+  .activity .cal a:not([aria-current]):hover { outline: 2px solid var(--mut); outline-offset: 1px; }
+  .activity .done-at:hover { text-decoration: none; background: color-mix(in srgb, var(--acc) 9%, var(--paper)); box-shadow: inset 5px 0 0 var(--acc); }
+}
+.activity .done-at:active { background: var(--press); }
+
+/* Metrics, Open work */
+.open-work { max-width: 820px; }
+.open-work section + section { margin-top: 36px; }
+.open-work .can-start { fill: var(--acc); background: var(--acc); }
+.open-work .is-blocked { fill: var(--red); background: var(--red); }
+.open-work .for-later { --made: color-mix(in srgb, var(--acc) 50%, var(--paper)); fill: var(--made); background: var(--made); }
+.open-work .legend { flex-wrap: wrap; gap: 4px 18px; margin-bottom: 8px; }
+.open-work rect + rect { stroke: var(--paper); }
+/* Like .it, which list.js opens beside the list. There is no place for the issue here. */
+.ow-row { display: grid; grid-template-columns: minmax(min-content, 1fr) auto; column-gap: 12px; align-items: end; padding: 9px 8px 10px; border-top: 1px solid var(--hair); }
+.ow-row b { grid-area: 1 / 1 / auto / -1; font-weight: 600; line-height: 1.35; overflow-wrap: anywhere; }
+.ow-row small { grid-area: 2 / 1; min-width: 0; font-size: 13px; color: var(--mut); }
+.open-work .shut summary { padding: 11px 8px; border-top: 1px solid var(--hair); color: var(--mut); }
+.ow-row:active { background: var(--press); text-decoration: none; }
+@media (hover: hover) {
+  .ow-row:hover { background: color-mix(in srgb, var(--acc) 9%, var(--paper)); box-shadow: inset 5px 0 0 var(--acc); text-decoration: none; }
+}
 
 /* What an agent changed, and short messages. morph.js keeps the place in a list, not the browser. */
 :is(.mid, .read, .rail, .cards) { overflow-anchor: none; }

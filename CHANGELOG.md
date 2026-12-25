@@ -4,7 +4,7 @@
 
 ### Added
 
-- **`dcat web` has a Metrics page.** It shows how many issues were created and closed in each of the last 13 weeks, how many were open, how long it took to close them, and what each repo closed. It is a tab, and beside List, Board and Graph on a repo's page (closes dogcat-116i).
+- **`dcat web` has a Metrics page.** Overview shows how many issues were created and closed each week for the last 13 weeks, how many were open, how long it took to close them, and what each repo closed. Flow shows where the time went, and what took longest. Activity has a calendar of closed issues, with a list for each day. Open work shows how old the open issues are, and which ones are stuck, block others or are forgotten. It is a tab, and beside List, Board and Graph on a repo's page (closes dogcat-5w8s).
 - **`dcat web` can change the title, status, priority and type of an issue.** A click on the title opens a text field, and each value below the title opens a menu. "closed" closes the issue at once, and "add reason" beside it opens a field for the close reason. Only your own machine can change issues, unless `--allow-edit CIDR`, or `allow_edit` in dogcatweb.toml, has the network of the client (closes dogcat-3w8z, dogcat-5y4u, dogcat-34ih).
 - **`dcat web` has an icon for the Home Screen of an iPhone.** Choose Add to Home Screen in Safari, and it opens like an app, without the bars of Safari (closes dogcat-3p6c).
 - **Cmd+K in `dcat web` finds the board and graph of a repo.** Type the repo's name and "board" or "graph". On a page of the repo, "board" or "graph" is enough. Pages and repos with a word that starts with the text are now first (closes dogcat-1hy2).

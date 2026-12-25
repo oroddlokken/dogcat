@@ -27,6 +27,22 @@ if TYPE_CHECKING:
 _CLOSED = Status.CLOSED.value
 _HOUR = 3600
 
+# What the views have in common. The Overview and Flow are about the last 13 weeks.
+WEEKS = 13
+DAYS = 7 * WEEKS
+# The names of the groups of times, and the hours that each one ends at.
+TIMES = (
+    ("under 5 min", 5 / 60),
+    ("5-15 min", 15 / 60),
+    ("15-60 min", 1),
+    ("1-4 h", 4),
+    ("4-24 h", 24),
+    ("1-7 days", 7 * 24),
+    ("longer", float("inf")),
+)
+# From how many closed issues a cell has the next darker colour.
+SHADES = (1, 5, 20, 50)
+
 
 class Span(NamedTuple):
     """A time in which an issue had one saved status. ``end`` is None until now."""
@@ -181,6 +197,16 @@ def build_metrics(
             if shown == timeline.key or shown not in found:
                 found[shown] = timeline
     return Metrics(tuple(found.values()), now or datetime.now().astimezone())
+
+
+def time_group(hours: float) -> str:
+    """Return the name of the group of a time."""
+    return next(text for text, end in TIMES if hours < end)
+
+
+def shade(closed: int) -> int:
+    """Return how dark a cell is, 0 to 4, for a number of closed issues."""
+    return sum(closed >= least for least in SHADES)
 
 
 def start_of(day: date) -> datetime:

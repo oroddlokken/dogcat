@@ -1,0 +1,3 @@
+{# Macros of the Metrics views. #}
+{% macro n(x) %}{{ "{:,}".format(x) }}{% endmacro %}
+{% macro day(x) %}{{ x.day }} {{ x.strftime("%b") }}{% endmacro %}

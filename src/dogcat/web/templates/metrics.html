@@ -1,22 +1,15 @@
-{# The Metrics page, for one repo or for all of them. The charts have x in percent and y in pixels. -#}
-{% extends "frame.html" %}
-{% import "parts.html" as parts with context %}
-{% macro n(x) %}{{ "{:,}".format(x) }}{% endmacro %}
-{% macro day(x) %}{{ x.day }} {{ x.strftime("%b") }}{% endmacro %}
-{% block list %}
-<header>{% if repo and not single %}{{ parts.views(repo, "metrics") }}{% else %}<h1 class="vh">Metrics</h1>{% endif %}</header>
-{% include "damage.html" %}
-{% if empty %}<div class="none"><p>{{ empty }}</p></div>{% endif %}
-{% if overview %}
-{% set columns = overview.columns %}
+{# Metrics, Overview, for one repo or for all of them. The charts have x in percent and y in pixels. -#}
+{% extends "metrics_frame.html" %}
+{% from "metrics_parts.html" import n, day %}
+{% block numbers %}
+{% set columns = shown.columns %}
 {% set wide = 100 / columns | length %}
-<div class="numbers" id="numbers" tabindex="-1">
-{% if overview.highest %}
+{% if shown.highest %}
 <section><p class="legend"><span><i class="created"></i>Created</span><span><i class="closed"></i>Closed</span></p>
 <svg height="400">
 {% for c in columns %}
 {% set middle = ((loop.index0 + 0.5) * wide) | round(2) %}{% set left = ((loop.index0 + 0.1) * wide) | round(2) %}
-{% set up = (165 * c.created / overview.highest) | round(1) %}{% set down = (165 * c.closed / overview.highest) | round(1) %}
+{% set up = (165 * c.created / shown.highest) | round(1) %}{% set down = (165 * c.closed / shown.highest) | round(1) %}
 <g><title>{{ day(c.first) }} to {{ day(c.last) }}</title>
 <rect class="created" x="{{ left }}%" y="{{ 188 - up }}" width="{{ (0.8 * wide) | round(2) }}%" height="{{ up }}"/>
 <rect class="closed" x="{{ left }}%" y="190" width="{{ (0.8 * wide) | round(2) }}%" height="{{ down }}"/>
@@ -26,25 +19,23 @@
 {% endfor %}
 </svg></section>
 {% else %}<p class="sub">Nothing created or closed since {{ day(columns[0].first) }}.</p>{% endif %}
-{% if overview.most_open %}
+{% if shown.most_open %}
 <section><h2>Open</h2>
 <svg height="112">
-{% for c in columns %}{% if not loop.last %}<line class="trend" x1="{{ ((loop.index0 + 0.5) * wide) | round(2) }}%" y1="{{ (110 - 85 * c.open / overview.most_open) | round(1) }}" x2="{{ ((loop.index + 0.5) * wide) | round(2) }}%" y2="{{ (110 - 85 * loop.nextitem.open / overview.most_open) | round(1) }}"/>{% endif %}{% endfor %}
-{% for c in columns %}{% set middle = ((loop.index0 + 0.5) * wide) | round(2) %}{% set y = (110 - 85 * c.open / overview.most_open) | round(1) %}
+{% for c in columns %}{% if not loop.last %}<line class="trend" x1="{{ ((loop.index0 + 0.5) * wide) | round(2) }}%" y1="{{ (110 - 85 * c.open / shown.most_open) | round(1) }}" x2="{{ ((loop.index + 0.5) * wide) | round(2) }}%" y2="{{ (110 - 85 * loop.nextitem.open / shown.most_open) | round(1) }}"/>{% endif %}{% endfor %}
+{% for c in columns %}{% set middle = ((loop.index0 + 0.5) * wide) | round(2) %}{% set y = (110 - 85 * c.open / shown.most_open) | round(1) %}
 <circle class="closed" cx="{{ middle }}%" cy="{{ y }}" r="4"/><text x="{{ middle }}%" y="{{ y - 12 }}">{{ n(c.open) }}</text>{% endfor %}
 <line x2="100%" y1="111" y2="111"/>
 </svg></section>
 {% endif %}
-{% if overview.times %}
-{% set most = overview.times | map(attribute="issues") | max %}
+{% if shown.times %}
+{% set most = shown.times | map(attribute="issues") | max %}
 <section><h2>Time to close</h2>
-<table class="times"><tbody>{% for t in overview.times %}<tr><th scope="row">{{ t.text }}</th><td><svg height="14" aria-hidden="true"><rect class="closed" width="{{ (100 * t.issues / most) | round(2) }}%" height="14"/></svg></td><td>{{ n(t.issues) }}</td></tr>{% endfor %}</tbody></table></section>
+<table class="times"><tbody>{% for t in shown.times %}<tr><th scope="row">{{ t.text }}</th><td><svg height="14" aria-hidden="true"><rect class="closed" width="{{ (100 * t.issues / most) | round(2) }}%" height="14"/></svg></td><td>{{ n(t.issues) }}</td></tr>{% endfor %}</tbody></table></section>
 {% endif %}
-{% if overview.repos and not repo and not single %}
+{% if shown.repos and not repo and not single %}
 <section><table class="weeks"><thead><tr><th scope="col">Closed</th>{% for c in columns %}<th scope="col"><span>{{ day(c.first) }}</span></th>{% endfor %}</tr></thead><tbody>
-{% for r in overview.repos %}<tr><th scope="row"><a href="{{ url_for('metrics', repo=r.name) }}" title="{{ r.name }}">{{ r.name }}</a></th>{% for c in r.cells %}<td class="c{{ c.shade }}">{{ n(c.issues) if c.issues }}</td>{% endfor %}</tr>
+{% for r in shown.repos %}<tr><th scope="row"><a href="{{ url_for('metrics', repo=r.name) }}" title="{{ r.name }}">{{ r.name }}</a></th>{% for c in r.cells %}<td class="c{{ c.shade }}">{{ n(c.issues) if c.issues }}</td>{% endfor %}</tr>
 {% endfor %}</tbody></table></section>
-{% endif %}
-</div>
 {% endif %}
 {% endblock %}

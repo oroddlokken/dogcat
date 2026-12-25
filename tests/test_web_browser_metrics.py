@@ -56,7 +56,7 @@ def test_a_repo_and_back(page: Page, several_repos: str) -> None:
     page.goto(f"{several_repos}/metrics")
     page.locator(".weeks a", has_text="orchard").click()
     expect(page).to_have_url(re.compile(r"/metrics\?repo=orchard$"))
-    expect(page.locator(".sw [aria-current]")).to_have_text("Metrics")
+    expect(page.locator(".hd .sw [aria-current]")).to_have_text("Metrics")
     page.locator(".rail a", has_text="lighthouse").click()
     expect(page).to_have_url(re.compile(r"/metrics\?repo=lighthouse$"))
     page.locator(".rail .every").click()

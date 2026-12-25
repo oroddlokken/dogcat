@@ -1,0 +1,22 @@
+{# Metrics, Activity: when issues were closed. The weeks are in parts, which are below each other on a phone. -#}
+{% extends "metrics_frame.html" %}
+{% import "parts.html" as parts with context %}
+{% from "metrics_parts.html" import n, day %}
+{% macro to(x) %}{{ url_for("metrics", repo=repo.name if repo else none, view="activity", day=x.isoformat(), _anchor="day") }}{% endmacro %}
+{% block numbers %}
+<div class="activity">
+{% if not shown.parts %}<p class="sub">No closed issues.</p>{% else %}
+<section><h2>Closed</h2>
+<div class="cal">{% for part in shown.parts %}
+<table><thead><tr><td></td>{% for name in part.months %}<td><span>{{ name }}</span></td>{% endfor %}</tr></thead><tbody>
+{% for r in part.rows %}<tr><th scope="row">{{ r.weekday }}</th>{% for c in r.cells %}{% if not c %}<td></td>{% elif c.closed %}<td class="a{{ c.shade }}"><a href="{{ to(c.day) }}" title="{{ day(c.day) }}: {{ n(c.closed) }}" aria-label="{{ day(c.day) }}: {{ n(c.closed) }} closed"{% if c.day == shown.chosen %} aria-current="date"{% endif %}></a></td>{% else %}<td class="a0"></td>{% endif %}{% endfor %}</tr>
+{% endfor %}</tbody></table>{% endfor %}
+</div>
+<p class="scale">{% for text in shown.legend %}<span><i class="a{{ loop.index0 }}"></i>{{ text }}</span>{% endfor %}</p></section>
+<section id="day"><div class="dayhead"><h2>{{ shown.chosen.strftime("%a") }} {{ day(shown.chosen) }} <small>{{ n(shown.closed | length) }}</small></h2>
+<nav aria-label="Days">{% if shown.before %}<a href="{{ to(shown.before) }}" rel="prev">← {{ day(shown.before) }}</a>{% endif %}{% if shown.after %}<a href="{{ to(shown.after) }}" rel="next">{{ day(shown.after) }} →</a>{% endif %}</nav></div>
+{% for x in shown.closed %}<a class="done-at" href="{{ url_for('issue', name=x.repo, id=x.issue.full_id) }}"><time>{{ x.at.strftime("%H:%M") }}</time><b>{{ x.issue.title }}</b>{% if repo or single %}<span class="iid">{{ x.issue.full_id }}</span>{% else %}{{ parts.badge({"name": x.repo}, x.issue) }}{% endif %}</a>
+{% endfor %}</section>
+{% endif %}
+</div>
+{% endblock %}

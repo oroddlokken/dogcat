@@ -7,28 +7,15 @@ from dataclasses import dataclass
 from datetime import date, timedelta
 from typing import TYPE_CHECKING, NamedTuple
 
-from dogcat.web.metrics import end_of
+from dogcat.web.metrics import DAYS, TIMES, WEEKS, end_of, shade, time_group
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
+    from collections.abc import Mapping, Sequence
 
     from dogcat.web.metrics import Metrics
+    from dogcat.web.stores import Repo
 
-_COLUMNS = 13
 _DAYS = 7
-
-# The names of the groups, and the hours that each one ends at.
-_TIMES = (
-    ("under 5 min", 5 / 60),
-    ("5-15 min", 15 / 60),
-    ("15-60 min", 1),
-    ("1-4 h", 4),
-    ("4-24 h", 24),
-    ("1-7 days", 7 * 24),
-    ("longer", float("inf")),
-)
-# From how many closed issues a cell of the repos has the next darker colour.
-_SHADES = (1, 5, 20, 50)
 
 
 class Column(NamedTuple):
@@ -91,14 +78,16 @@ class Overview:
         return max(x.open for x in self.columns)
 
 
-def build_overview(metrics: Metrics) -> Overview:
+def build_overview(
+    metrics: Metrics, _repos: Sequence[Repo], _asked: Mapping[str, str]
+) -> Overview:
     """Return what the page shows.
 
     The columns end today and not on a Sunday, so that each one has 7 days and the last
     can be compared with the others.
     """
-    first = metrics.today - timedelta(days=_COLUMNS * _DAYS - 1)
-    starts = [first + timedelta(days=n * _DAYS) for n in range(_COLUMNS)]
+    first = metrics.today - timedelta(days=DAYS - 1)
+    starts = [first + timedelta(days=n * _DAYS) for n in range(WEEKS)]
     times: Counter[str] = Counter()
     repos: dict[str, Counter[int]] = {}
     for timeline in metrics.timelines:
@@ -108,14 +97,14 @@ def build_overview(metrics: Metrics) -> Overview:
         if not first <= day <= metrics.today:
             continue
         hours = timeline.hours_to_close
-        times[next(text for text, end in _TIMES if hours < end)] += 1
+        times[time_group(hours)] += 1
         repo = repos.setdefault(timeline.key.repo, Counter())
         repo[(day - first).days // _DAYS] += 1
     return Overview(
         columns=[_column(metrics, start) for start in starts],
-        times=[TimeGroup(text, times[text]) for text, _ in _TIMES] if times else [],
+        times=[TimeGroup(text, times[text]) for text, _ in TIMES] if times else [],
         repos=[
-            RepoRow(name, [_cell(found[n]) for n in range(_COLUMNS)])
+            RepoRow(name, [_cell(found[n]) for n in range(WEEKS)])
             for name, found in sorted(
                 repos.items(), key=lambda x: (-x[1].total(), x[0].lower())
             )
@@ -134,4 +123,4 @@ def _column(metrics: Metrics, first: date) -> Column:
 
 
 def _cell(count: int) -> Cell:
-    return Cell(count, sum(count >= least for least in _SHADES))
+    return Cell(count, shade(count))

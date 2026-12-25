@@ -58,7 +58,8 @@ def _open(store: StoreFile, short_id: str, days: float, **fields: Any) -> None:
 
 def _overview(*stores: StoreFile) -> Overview:
     sources = [(x.namespace, x.save()) for x in stores]
-    return build_overview(build_metrics(Stores(sources).repos(history=True), {}, NOW))
+    repos = Stores(sources).repos(history=True)
+    return build_overview(build_metrics(repos, {}, NOW), repos, {})
 
 
 def test_columns_have_seven_days_and_end_today(shop: StoreFile) -> None:

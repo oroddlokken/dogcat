@@ -139,8 +139,8 @@ Every other address answers only GET and HEAD.
 
 ### Metrics
 
-`metrics.py` has what is counted, `overview.py` what the page shows, and `metrics.html` draws it as SVG
-without a script.
+`metrics.py` has what is counted. Each view has a module and a template that draws it without a script:
+`overview.py`, `flow.py`, `activity.py` and `open_work.py`, with `metrics.html` and `metrics_*.html`.
 
 - `Repo.timelines` has the statuses that each issue has had, from its events. It is kept with the
   snapshot, and needs `history=True`. "Blocked by a dependency" is not a saved status, so its past is
@@ -300,14 +300,18 @@ email = "me@work.example"
 
 ### Metrics
 
-- It has the last 13 times 7 days, without a choice of period. The last 7 days end today, so every column has the same number of days.
+- Four views, for one repo and for all of them: Overview, Flow, Activity and Open work. The left column keeps the view.
+- Overview and Flow have the last 13 times 7 days, without a choice of period. The last 7 days end today, so every column has the same number of days.
 - Created and closed: created above the line and closed below it, with both numbers. Below, on the same dates, open issues as a line.
 - Time to close: how many issues were closed within each time, from under 5 minutes to more than 7 days.
 - All repos: a table with a row per repo and a column per 7 days, with the number of closed issues, darker where it is higher. The colours have the same scale for every repo. The repo that closed most is first, and one that closed nothing is not there.
 - In the left column, the repos and "All" lead to their metrics.
 - Text is a heading, a label or a number. No sentence explains a number, and nothing is compared with an earlier period.
 - A reopened issue counts as closed only at its last close, and an issue filed in two repos counts once. Archived issues are not counted.
-- Open work, with the age of the open issues and lists of those that are stuck or forgotten, is a page of its own and not built yet, see dogcat-4gju.
+- Flow: how long closed issues were waiting before their start, in progress and in review, in the same groups as Time to close, and the ten that took longest from in progress to closed, with their time in each status. Issues that were never in progress are left out.
+- Activity: a calendar of closed issues for up to 52 weeks, and the issues of one day below it. A day is a link. The last day with closed issues is chosen at first. The colours have the same numbers as in the table of the repos.
+- Open work: the open issues by age, each bar divided into ready or started, blocked, and deferred or snoozed. Below are the lists In progress too long, P0 and P1 not started, Blockers, Snooze ended, Forgotten and Epics nearly done, without the empty ones.
+- Open work has no fixed number of days for "too long" and "forgotten". The limit is what 95% of the closed issues of the same repo were at or below: the time in progress, and how many others were closed meanwhile. A repo with fewer than 20 closed issues has none. The page does not explain this.
 
 ### Damaged files and names
 
@@ -396,7 +400,7 @@ These are not from the design of the pages.
 - Latest, or the issue list of a single repo, as the start page.
 - Graph: a row "Start next" above it, or columns by the number of steps to wait with the epics in a row above; only around one issue, or a free-form map with related issues.
 - Graph: unconnected issues folded or left out; closed issues dimmed, or no count of them; the same arrow, or none, for a deferred blocker; hiding what a filter leaves out, or the groups without a match.
-- Metrics: large numbers at the top, "5 more than 4 weeks ago", lists of the open issues by priority, type, state and label, a choice of period, and the median time to close; captions that explain the statistics. Created and closed side by side, or as a row per week. Open issues as numbers below the dates. A small chart or one bar for each repo. A report in sentences. Comparing people, velocity and estimates.
+- Metrics: large numbers at the top, "5 more than 4 weeks ago", lists of the open issues by priority, type, state and label, a choice of period, and the median time to close; captions that explain the statistics. Created and closed side by side, or as a row per week. Open issues as numbers below the dates. A small chart or one bar for each repo. Flow as a grid of days and times, and times by priority. Activity with totals, the longest run, the busiest days and the hour of the day. Open work with its counts beside the chart, or as a line on the Overview, and a table by repo and age. A report in sentences. Comparing people, velocity and estimates.
 - Tab icon: half cat and half dog, the letter d with an ear, a paw print.
 - Agents tab, for an agent with several issues: only the newest, or with a count of the others; a line per issue, which looks like the lines of the subagents; the agent's row repeated for each issue.
 - Agents tab, the repo of an agent: only on agents without an issue, or only when an issue is in another repo.

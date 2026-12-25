@@ -12,9 +12,11 @@ from typing import TYPE_CHECKING, Any
 from flask import Response, render_template, request, url_for
 from markupsafe import Markup
 
+from dogcat.web.activity import build_activity
 from dogcat.web.board import SORT_ORDERS, build_columns, read_sort
 from dogcat.web.damage import damage_summary, describe_damage
 from dogcat.web.filters import Filter, filter_links, read_filter
+from dogcat.web.flow import build_flow
 from dogcat.web.graph import build_graph
 from dogcat.web.hidden import without_hidden
 from dogcat.web.issue_view import IssueView, build_issue
@@ -33,6 +35,7 @@ from dogcat.web.lists import (
     group_issues,
 )
 from dogcat.web.metrics import build_metrics
+from dogcat.web.open_work import build_open_work
 from dogcat.web.overview import build_overview
 from dogcat.web.references import Key, ReferenceCache
 from dogcat.web.search import INCLUDE, read_include, search_issues
@@ -74,6 +77,13 @@ _TABS_SINGLE = (
 )
 _TEXT_ONLY_TABS = ("latest", "closed")
 _MIXED_TABS = ("start", "latest", "ready", "closed", "metrics", "search")
+# The value of "view" in the address, and the name.
+_METRICS_VIEWS = (
+    (None, "Overview"),
+    ("flow", "Flow"),
+    ("activity", "Activity"),
+    ("open", "Open work"),
+)
 _UNITS = ((86400 * 365, "y"), (86400 * 30, "mo"), (86400, "d"), (3600, "h"), (60, "m"))
 
 
@@ -396,13 +406,21 @@ def add_pages(
             empty = ""
         else:
             empty = "No issues."
+        view = request.args.get("view")
+        template, build = {
+            "flow": ("metrics_flow.html", build_flow),
+            "activity": ("metrics_activity.html", build_activity),
+            "open": ("metrics_open_work.html", build_open_work),
+        }.get(view or "", ("metrics.html", build_overview))
         return page(
-            "metrics.html",
+            template,
             f"{name} metrics" if found else "Metrics",
             "metrics",
             repo=found,
-            overview=build_overview(numbers) if numbers.timelines else None,
+            shown=build(numbers, repos, request.args) if numbers.timelines else None,
             empty=empty,
+            metrics_views=_METRICS_VIEWS,
+            metrics_view=view if template != "metrics.html" else None,
         )
 
     @app.get("/r/<path:name>")

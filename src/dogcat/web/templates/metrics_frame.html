@@ -1,0 +1,10 @@
+{# What every Metrics view has. A view fills the block "numbers", and "shown" is what it built. -#}
+{% extends "frame.html" %}
+{% import "parts.html" as parts with context %}
+{% block list %}
+<header>{% if repo and not single %}{{ parts.views(repo, "metrics") }}{% else %}<h1 class="vh">Metrics</h1>{% endif %}
+<nav class="sw kinds" aria-label="Metrics">{% for key, text in metrics_views %}<a href="{{ url_for('metrics', repo=repo.name if repo else none, view=key) }}"{% if key == metrics_view %} aria-current="page"{% endif %} data-text="{{ text }}">{{ text }}</a>{% endfor %}</nav></header>
+{% include "damage.html" %}
+{% if empty %}<div class="none"><p>{{ empty }}</p></div>{% endif %}
+{% if shown %}<div class="numbers" id="numbers" tabindex="-1">{% block numbers %}{% endblock %}</div>{% endif %}
+{% endblock %}
