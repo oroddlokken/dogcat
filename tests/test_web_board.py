@@ -94,7 +94,7 @@ def test_repo_column_opens_boards_and_the_list_is_linked(client: FlaskClient) ->
     assert 'href="/board?repo=lighthouse"' in rail
     assert re.search(r'repo=orchard" aria-current="page"', rail)
     switch = html.split('<nav class="sw"')[1].split("</nav>")[0]
-    assert re.findall(r">(\w+)</a>", switch) == ["List", "Board", "Graph"]
+    assert re.findall(r">(\w+)</a>", switch) == ["List", "Board", "Graph", "Metrics"]
 
 
 def test_open_issue_and_closed_batches(client: FlaskClient) -> None:

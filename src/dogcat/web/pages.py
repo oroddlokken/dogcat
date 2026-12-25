@@ -32,6 +32,8 @@ from dogcat.web.lists import (
     ListRow,
     group_issues,
 )
+from dogcat.web.metrics import build_metrics
+from dogcat.web.overview import build_overview
 from dogcat.web.references import Key, ReferenceCache
 from dogcat.web.search import INCLUDE, read_include, search_issues
 from dogcat.web.static_files import content_version, versioned_response
@@ -60,6 +62,7 @@ _TABS_MANY = (
     ("ready", "Ready"),
     ("latest", "Latest"),
     ("closed", "Closed"),
+    ("metrics", "Metrics"),
 )
 _TABS_SINGLE = (
     ("start", "Board"),
@@ -67,9 +70,10 @@ _TABS_SINGLE = (
     ("graph", "Graph"),
     ("latest", "Latest"),
     ("closed", "Closed"),
+    ("metrics", "Metrics"),
 )
 _TEXT_ONLY_TABS = ("latest", "closed")
-_MIXED_TABS = ("start", "latest", "ready", "closed", "search")
+_MIXED_TABS = ("start", "latest", "ready", "closed", "metrics", "search")
 _UNITS = ((86400 * 365, "y"), (86400 * 30, "mo"), (86400, "d"), (3600, "h"), (60, "m"))
 
 
@@ -377,6 +381,29 @@ def add_pages(
         if not found:
             return missing(_no_repo(name))
         return graph_page(f"{name} graph", found)
+
+    @app.get("/metrics")
+    def metrics() -> str | tuple[str, int]:
+        name = "" if stores.single else request.args.get("repo", "")
+        found = stores.get(name, history=True) if name else None
+        if name and not found:
+            return missing(_no_repo(name))
+        repos = [found] if found else shown_repos(history=True)
+        numbers = build_metrics(repos, {} if found else pairs())
+        if not repos:
+            empty = "Every repo is hidden."
+        elif numbers.timelines or all(repo.unreadable for repo in repos):
+            empty = ""
+        else:
+            empty = "No issues."
+        return page(
+            "metrics.html",
+            f"{name} metrics" if found else "Metrics",
+            "metrics",
+            repo=found,
+            overview=build_overview(numbers) if numbers.timelines else None,
+            empty=empty,
+        )
 
     @app.get("/r/<path:name>")
     def repo(name: str) -> str | tuple[str, int]:

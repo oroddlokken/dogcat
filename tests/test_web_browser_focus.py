@@ -47,7 +47,7 @@ def test_a_link_keeps_the_focus(
 
 def test_a_filter_keeps_the_focus(page: Page, single_repo: str) -> None:
     page.goto(f"{single_repo}/issues")
-    for name in ("bug", "All open"):
+    for name in ("bug", "All"):
         _enter(page, _FILTER, name)
         focused = page.locator(f"{_FILTER}[aria-current]:focus")
         expect(focused).to_contain_text(name)

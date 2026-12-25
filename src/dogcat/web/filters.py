@@ -132,7 +132,7 @@ def filter_links(
         its = Filter(text.text, key, value)
         return FilterLink(its.name, count, its.address, chosen == its)
 
-    every = FilterLink("All open", rows, text.address, chosen == text)
+    every = FilterLink("All", rows, text.address, chosen == text)
     sections = [
         ("", [every]),
         ("Type", [link("type", *x) for x in types.most_common()]),

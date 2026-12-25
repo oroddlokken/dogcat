@@ -3,7 +3,7 @@
 {% macro flag() %}{% if damaged %}{{ marks.mark(damaged | length ~ " damaged") }}{% endif %}{% endmacro -%}
 {% macro current(on) %}{% if on %} aria-current="page"{% endif %}{% endmacro -%}
 {% macro label(text) %}<span class="tx" data-text="{{ text }}">{{ text }}</span>{% endmacro -%}
-{% macro repo_link(r) %}<a href="{{ url_for('graph', repo=r.name) if graph else url_for('board', repo=r.name) if columns else url_for('repo', name=r.name) }}"{{ current(repo and r.name == repo.name) }}><span>{{ r.name }}</span><span>{{ marks.repo_mark(r) }}{{ r.open | length or "" }}</span></a>{% endmacro -%}
+{% macro repo_link(r) %}<a href="{{ url_for('metrics', repo=r.name) if tab == 'metrics' else url_for('graph', repo=r.name) if graph else url_for('board', repo=r.name) if columns else url_for('repo', name=r.name) }}"{{ current(repo and r.name == repo.name) }}><span>{{ r.name }}</span><span>{{ marks.repo_mark(r) }}{{ r.open | length or "" }}</span></a>{% endmacro -%}
 {% set keys %}<div class="keys"><span><kbd>j</kbd> next issue</span><span><kbd>k</kbd> previous issue</span><span><kbd>space</kbd> scroll the issue</span><span><kbd>d</kbd> one-line titles</span><span><kbd>/</kbd> search</span><button class="keygo" type="button"><kbd><span class="on-mac">⌘ K</span><span class="off-mac">Ctrl K</span></kbd> go to</button></div>{% endset -%}
 {% import "filters.html" as filters with context -%}
 {% import "agents_parts.html" as running with context -%}
@@ -40,11 +40,11 @@
 </head>
 <body{% if single %} class="solo"{% endif %}>
 <header class="top">
-<a class="skip" href="{{ '#cards' if wide else '#read' }}">Go to the {{ "cards" if wide else "issue" }}</a>
+<a class="skip" href="{{ '#cards' if wide else '#numbers' if tab == 'metrics' else '#read' }}">Go to the {{ "cards" if wide else "numbers" if tab == "metrics" else "issue" }}</a>
 {% if not single %}<button type="button" class="drawer" aria-expanded="false">Repos{{ flag() }}</button>{% endif %}
 <a class="logo" href="{{ url_for('start') }}">{{ single.name if single else "dogcat" }}</a>
 <nav aria-label="Pages">
-{% for name, text in tabs %}{% set keeps = filter and (single or not repo) and name != "running" %}<a{% if name == "running" %} class="tab-agents"{% endif %} href="{{ url_for(name, **(filter.address if keeps and name in chosen_on else {'flt': filter.text} if keeps and filter.text else {})) }}"{{ current(name == tab and (single or not repo)) }}{% if keeps %} data-keep{% endif %}>{{ label(text) }}{% if name == "running" %}{{ running.waiting() }}{% endif %}</a>
+{% for name, text in tabs %}{% set keeps = filter and (single or not repo) and name not in ("running", "metrics") %}<a{% if name == "running" %} class="tab-agents"{% endif %} href="{{ url_for(name, **(filter.address if keeps and name in chosen_on else {'flt': filter.text} if keeps and filter.text else {})) }}"{{ current(name == tab and (single or not repo)) }}{% if keeps %} data-keep{% endif %}>{{ label(text) }}{% if name == "running" %}{{ running.waiting() }}{% endif %}</a>
 {% endfor %}
 {% if not single %}<a class="ph tab-repos" href="{{ url_for('repos') }}"{{ current(tab == "repos") }}>{{ label("Repos") }}{{ flag() }}</a>{% endif %}
 <a class="ph tab-search" href="{{ url_for('search') }}"{{ current(tab == "search") }}>{{ label("Search") }}</a>
@@ -53,14 +53,14 @@
 {% include "display.html" %}
 </header>
 <aside class="dmgs" aria-label="Damaged files"{% if not damaged %} hidden{% endif %}>{{ marks.triangle() }}<div>{% for r in damaged %}<span>{% if not single %}<a href="{{ url_for('repo', name=r.name) }}">{{ r.name }}</a>: {% endif %}{{ r | damage_summary }}</span>{% endfor %}</div></aside>
-<main class="panes {{ 'board' if wide else 'one' if alone else 'list' }}">
+<main class="panes {{ 'board' if wide else 'metrics' if tab == 'metrics' else 'one' if alone else 'list' }}">
 {% if single %}
 <nav class="rail" aria-label="Filters">{{ filters.links() }}{{ keys }}</nav>
 {% else %}
 {% set filters_shown = side == "filters" and filter_sections %}
 <nav class="rail{% if filters_shown %} filters{% endif %}" aria-label="Repos and filters">
 <div class="halves"><button type="button" value="repos" aria-pressed="{{ 'false' if filters_shown else 'true' }}">Repos</button><button type="button" value="filters" aria-pressed="{{ 'true' if filters_shown else 'false' }}"{% if not filter_sections %} disabled{% endif %}>{{ filter.name if filter and filter.name else "Filters" }}</button></div>
-<a class="every" href="{{ url_for(tab if tab in mixed_tabs and not repo else 'start') }}"{{ current(tab in mixed_tabs and not repo) }}><span>All open</span><span>{{ total }}</span></a>
+<a class="every" href="{{ url_for('metrics') if tab == 'metrics' else url_for(tab if tab in mixed_tabs and not repo else 'start') }}"{{ current(tab in mixed_tabs and not repo) }}><span>All</span><span>{{ total }}</span></a>
 {% if damaged | selectattr("unreadable") | list %}<p class="unread-h">Cannot be read</p>{% for r in damaged if r.unreadable %}{{ repo_link(r) }}{% endfor %}{% endif %}
 <details open><summary>Open issues</summary>{% for r in busy %}{{ repo_link(r) }}{% endfor %}</details>
 <details{% if repo and not repo.open and not repo.unreadable %} open{% endif %}><summary>No open issues</summary>{% for r in idle %}{{ repo_link(r) }}{% endfor %}</details>
@@ -69,8 +69,8 @@
 {{ keys }}
 </nav>
 {% endif %}
-<section class="mid" aria-label="Issues">{% block list %}{% endblock %}</section>
-{% if not wide %}<div class="grip" role="separator" aria-orientation="vertical" aria-label="Width of the list" aria-valuemin="260" aria-valuenow="430" tabindex="0"></div>{% endif %}
+<section class="mid" aria-label="{{ 'Metrics' if tab == 'metrics' else 'Issues' }}">{% block list %}{% endblock %}</section>
+{% if not wide and tab != "metrics" %}<div class="grip" role="separator" aria-orientation="vertical" aria-label="Width of the list" aria-valuemin="260" aria-valuenow="430" tabindex="0"></div>{% endif %}
 <section class="read" aria-label="Issue" id="read" tabindex="-1"{% if view %} data-url="{{ url_for('issue', name=view.repo.name, id=view.issue.full_id) }}"{% endif %}>{% block issue %}{% endblock %}</section>
 {% block close %}{% endblock %}
 </main>

@@ -108,7 +108,7 @@ def test_the_top_bar_fits_with_every_tab(
               .map((x) => [x.left, x.right])"""
         )
         page.goto("about:blank")
-    assert len(boxes) == 9
+    assert len(boxes) == 10
     assert all(right <= left for (_, right), (left, _) in itertools.pairwise(boxes))
     assert boxes[-1][1] <= width
 
@@ -179,9 +179,9 @@ class TestPhone:
         page.set_viewport_size({"width": 390, "height": 844})
 
     def test_tabs(self, page: Page, several_repos: str) -> None:
-        """All six are at the bottom, and each one works."""
+        """All seven are at the bottom, and each one works."""
         page.goto(several_repos)
-        names = ["Board", "Ready", "Latest", "Closed", "Repos", "Search"]
+        names = ["Board", "Ready", "Latest", "Closed", "Metrics", "Repos", "Search"]
         tabs = page.locator(".top nav a")
         assert [text.split()[0] for text in tabs.all_inner_texts()] == names
         for name in names:
@@ -199,7 +199,7 @@ class TestPhone:
     def test_agents_tab(
         self, page: Page, web_stores: list[tuple[str, Path]], width: int
     ) -> None:
-        """It is a seventh tab without the number, and no tab touches the next one."""
+        """It is an eighth tab without the number, and no tab touches the next one."""
         folder = web_stores[0][1].parent
         agents = Agents(
             ["claude-code"],
@@ -224,7 +224,7 @@ class TestPhone:
             expect(page.locator(".agn")).to_be_hidden()
             expect(page.locator(".mid .ag")).to_have_count(12)
             texts = page.evaluate(_TAB_TEXTS)
-            assert len(texts) == 7
+            assert len(texts) == 8
             assert texts[0][0] >= 0
             assert texts[-1][1] <= width
             gaps = [b[0] - a[1] for a, b in itertools.pairwise(texts)]
@@ -261,7 +261,15 @@ class TestPhone:
         page.set_viewport_size({"width": width, "height": 700})
         page.goto(several_repos)
         places: list[list[float]] = []
-        for name in ["Board", "Ready", "Latest", "Closed", "Repos", "Search"]:
+        for name in [
+            "Board",
+            "Ready",
+            "Latest",
+            "Closed",
+            "Metrics",
+            "Repos",
+            "Search",
+        ]:
             _tab(page, name)
             expect(page.locator(".top nav a[aria-current]")).to_contain_text(name)
             tabs = page.locator(".top nav a").all()
@@ -272,7 +280,7 @@ class TestPhone:
     def test_tabs_of_a_single_repo(self, page: Page, single_repo: str) -> None:
         """Its own tabs, and Search."""
         page.goto(single_repo)
-        names = ["Board", "Issues", "Graph", "Latest", "Closed", "Search"]
+        names = ["Board", "Issues", "Graph", "Latest", "Closed", "Metrics", "Search"]
         assert page.locator(".top nav a").all_inner_texts() == names
         expect(page.locator(".fm summary")).to_be_visible()
 

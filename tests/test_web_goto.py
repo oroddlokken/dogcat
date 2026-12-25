@@ -30,8 +30,9 @@ def _go(stores: Stores, query: str, repo: str = "") -> list[dict[str, Any]]:
 def test_without_words(sources: list[tuple[str, Path]], tmp_path: Path) -> None:
     """Pages and repos, but no issues."""
     found = _go(Stores([*sources, ("gone", tmp_path / "gone")]), "")
-    assert [x["text"] for x in found[:4]] == ["Board", "Ready", "Latest", "Closed"]
-    repos = {x["text"]: x["note"] for x in found[4:]}
+    names = ["Board", "Ready", "Latest", "Closed", "Metrics"]
+    assert [x["text"] for x in found[:5]] == names
+    repos = {x["text"]: x["note"] for x in found[5:]}
     assert repos.keys() == {"orchard", "lighthouse", "teapot", "cellar", "gone"}
     assert repos["teapot"] == "0 open"
     assert repos["gone"] == "cannot be read"
@@ -39,7 +40,7 @@ def test_without_words(sources: list[tuple[str, Path]], tmp_path: Path) -> None:
 
 def test_pages_of_a_single_repo(sources: list[tuple[str, Path]]) -> None:
     found = _go(Stores(sources[:1], single=True), "")
-    names = ["Board", "Issues", "Graph", "Latest", "Closed", "orchard"]
+    names = ["Board", "Issues", "Graph", "Latest", "Closed", "Metrics", "orchard"]
     assert [x["text"] for x in found] == names
 
 
@@ -98,13 +99,13 @@ def _texts(found: list[dict[str, Any]]) -> list[str]:
     return [x["text"] for x in found]
 
 
-@pytest.mark.parametrize("view", ["Board", "Graph"])
+@pytest.mark.parametrize("view", ["Board", "Graph", "Metrics"])
 def test_board_and_graph_of_a_repo(
     sources: list[tuple[str, Path]], tmp_path: Path, view: str
 ) -> None:
     """The words can be in any order, and the repo can have the view in its name."""
     stores = Stores(sources)
-    for query in (f"orchard {view.lower()}", f"{view[:2]} orch", f"orchard, {view}"):
+    for query in (f"orchard {view.lower()}", f"{view[:3]} orch", f"orchard, {view}"):
         found = _go(stores, query)
         assert _texts(found) == [f"orchard, {view}"]
         page = create_app(stores).test_client().get(found[0]["url"])
@@ -138,4 +139,4 @@ def test_current_repo_first(sources: list[tuple[str, Path]], tmp_path: Path) -> 
         assert _texts(_go(stores, "shop graph", name))[0] == f"{name}, Graph"
         without_words = _texts(_go(stores, "", name))
         assert without_words[0] == "Board"
-        assert without_words[4] == name
+        assert without_words[5] == name

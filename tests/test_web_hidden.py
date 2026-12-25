@@ -38,7 +38,7 @@ def _html(client: FlaskClient, path: str) -> str:
 
 
 def _total(html: str) -> int:
-    found = re.search(r"<span>All open</span><span>(\d+)</span>", html)
+    found = re.search(r"<span>All</span><span>(\d+)</span>", html)
     assert found
     return int(found[1])
 

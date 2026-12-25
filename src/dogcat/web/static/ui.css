@@ -482,6 +482,42 @@ html.mac .off-mac, html:not(.mac) .on-mac { display: none; }
 :is(.drawer, .tab-repos) .mk { margin: 0 0 0 6px; }
 @media (width > 760px) { body:has(> .dmgs:not([hidden])) { grid-template-rows: auto auto minmax(0, 1fr); } }
 
+/* Metrics: charts in place of the list and the issue */
+.panes.metrics { grid-template-columns: 220px minmax(0, 1fr); background: var(--paper); }
+.metrics > .mid { background: var(--paper); border: 0; }
+.metrics > .read { display: none; }
+.metrics .mid > header { padding: 14px 24px 8px; }
+.numbers { max-width: 1100px; padding: 10px 24px 40px; }
+.numbers:focus { outline: 0; }
+.numbers > section + section { margin-top: 36px; }
+.mid .numbers h2 { position: static; display: block; padding: 0 0 12px; border: 0; background: none; color: var(--ink); font-size: 16px; }
+.numbers svg { display: block; width: 100%; overflow: visible; }
+.numbers text { fill: var(--ink); font-size: 13px; text-anchor: middle; }
+.numbers .date { fill: var(--mut); }
+.numbers line { stroke: var(--hair); }
+.numbers .trend { stroke: var(--acc); stroke-width: 2; }
+.numbers .created { --made: color-mix(in srgb, var(--acc) 58%, var(--paper)); fill: var(--made); background: var(--made); }
+.numbers .closed { fill: var(--acc); background: var(--acc); }
+.legend { display: flex; gap: 18px; margin-bottom: 18px; }
+.legend i { display: inline-block; width: 11px; height: 11px; margin-right: 7px; }
+.numbers table { width: 100%; }
+.numbers th { font-weight: 400; text-align: left; white-space: nowrap; }
+.times { max-width: 700px; border-collapse: collapse; }
+.times :is(th, td) { padding: 7px 0; border-bottom: 1px solid var(--hair); }
+.times th { width: 110px; }
+.times td:last-child { width: 76px; text-align: right; }
+.weeks { table-layout: fixed; border-spacing: 2px; margin-inline: -2px; font-size: 13px; }
+.weeks th:first-child { width: 150px; overflow: hidden; text-overflow: ellipsis; }
+.weeks :is(td, thead th:not(:first-child)) { text-align: center; }
+.weeks thead th:not(:first-child) { color: var(--mut); }
+.weeks td { height: 26px; padding: 0; background: var(--shade); }
+.c0 { --shade: var(--list); }
+.c1 { --shade: color-mix(in srgb, var(--acc) 12%, var(--paper)); }
+.c2 { --shade: color-mix(in srgb, var(--acc) 26%, var(--paper)); }
+.c3 { --shade: color-mix(in srgb, var(--acc) 40%, var(--paper)); }
+.c4 { --shade: var(--acc); color: var(--paper); }
+@media (width <= 1080px) { .numbers :is(.date, thead span) { font-size: 11px; } }
+
 /* What an agent changed, and short messages. morph.js keeps the place in a list, not the browser. */
 :is(.mid, .read, .rail, .cards) { overflow-anchor: none; }
 .fresh { animation: fresh 6s ease-out; }
@@ -521,7 +557,7 @@ dialog::backdrop { background: rgb(0 0 0 / 35%); }
   .panes { grid-template-columns: var(--list-w, minmax(260px, 340px)) minmax(0, 1fr); }
   .panes > :is(.mid, .grip) { grid-column: 1; }
   .panes > .read { grid-column: 2; }
-  .panes.board { grid-template-columns: minmax(0, 1fr); }
+  .panes:is(.board, .metrics) { grid-template-columns: minmax(0, 1fr); }
   .board .flt { flex-basis: 200px; }
   .panes.board:has(> .read:not(:empty)) .lanes { flex-basis: calc(100vw - 24px); }
   .panes.board:has(> .read:not(:empty)) { grid-template-columns: minmax(0, 1fr) minmax(400px, 58%); }
@@ -638,6 +674,16 @@ dialog::backdrop { background: rgb(0 0 0 / 35%); }
   .board .tools { gap: 10px; }
   .board .flt { flex: 1 1 0; }
   .sort button { padding-block: 9px; }
+  .panes.metrics { background: var(--paper); }
+  .metrics .mid > header { padding: 12px 12px 4px; }
+  .numbers { padding: 10px 12px 40px; }
+  .numbers text { font-size: 11px; }
+  /* Every third date fits. */
+  .numbers g:not(:nth-of-type(3n + 1)) .date, .weeks thead th:not(:nth-child(3n + 2), :first-child) span { visibility: hidden; }
+  .weeks { font-size: 10px; border-spacing: 1px; }
+  .weeks th:first-child { width: 88px; }
+  .weeks thead span { display: inline-block; margin-inline: -9px; }
+  .weeks td { height: 30px; }
   .solo .sort > summary b { position: absolute; clip-path: inset(50%); }
   .panes.board .cols .lanes { flex: none; }
   .cols { scroll-snap-type: x mandatory; scroll-padding-left: 12px; }
@@ -654,9 +700,10 @@ dialog::backdrop { background: rgb(0 0 0 / 35%); }
   .graph .ln { white-space: normal; }
 }
 
-/* The narrowest phones: seven tabs, and a warning triangle on Repos */
+/* The narrowest phones: eight tabs with Agents, and a warning triangle on Repos */
 @media (width <= 359px) {
   .top nav a { font-size: 12px; }
+  .top nav:has(.tab-agents) a { font-size: 11px; letter-spacing: -0.04em; }
 }
 @media (width > 760px) { .repos-view { display: none; } }
 @media (pointer: coarse) {

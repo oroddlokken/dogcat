@@ -1,10 +1,10 @@
 {# Parts that several pages use. #}
 {% import "agents_parts.html" as running with context %}
-{# The name of a repo, and the links to its list, board and graph. #}
+{# The name of a repo, and the links to its list, board, graph and metrics. #}
 {% macro views(repo, current, filter=none) %}
 {% set kept = filter.address if filter else {} %}
 <div class="hd"><h1>{{ repo.name }}</h1><nav class="sw" aria-label="View">
-{%- for name, text, url in (("repo", "List", url_for("repo", name=repo.name, **kept)), ("board", "Board", url_for("board", repo=repo.name, **kept)), ("graph", "Graph", url_for("graph", repo=repo.name, **kept))) -%}
+{%- for name, text, url in (("repo", "List", url_for("repo", name=repo.name, **kept)), ("board", "Board", url_for("board", repo=repo.name, **kept)), ("graph", "Graph", url_for("graph", repo=repo.name, **kept)), ("metrics", "Metrics", url_for("metrics", repo=repo.name))) -%}
 <a{% if filter %} data-keep{% endif %} href="{{ url }}"{% if name == current %} aria-current="page"{% endif %} data-text="{{ text }}">{{ text }}</a>
 {%- endfor -%}
 </nav></div>

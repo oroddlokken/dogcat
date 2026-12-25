@@ -32,6 +32,7 @@ from dogcat.git import user_email
 from dogcat.models import Comment, Issue, Status
 from dogcat.storage import JSONLStorage
 from dogcat.web.filters import filter_text
+from dogcat.web.metrics import Timeline, read_timelines
 from dogcat.web.references import Key
 
 if TYPE_CHECKING:
@@ -149,6 +150,15 @@ class Repo:
         ]
         found.sort(key=lambda x: x.at, reverse=True)
         return tuple(found)
+
+    @cached_property
+    def timelines(self) -> tuple[Timeline, ...]:
+        """The statuses that each issue has had. Built once for each snapshot.
+
+        Raises:
+            RuntimeError: The repo was not asked for with ``history=True``.
+        """
+        return read_timelines(self.name, self.issues, self.history)
 
     @property
     def me(self) -> frozenset[str]:

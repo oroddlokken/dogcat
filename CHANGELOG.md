@@ -4,6 +4,7 @@
 
 ### Added
 
+- **`dcat web` has a Metrics page.** It shows how many issues were created and closed in each of the last 13 weeks, how many were open, how long it took to close them, and what each repo closed. It is a tab, and beside List, Board and Graph on a repo's page (closes dogcat-116i).
 - **`dcat web` can change the title, status, priority and type of an issue.** A click on the title opens a text field, and each value below the title opens a menu. "closed" closes the issue at once, and "add reason" beside it opens a field for the close reason. Only your own machine can change issues, unless `--allow-edit CIDR`, or `allow_edit` in dogcatweb.toml, has the network of the client (closes dogcat-3w8z, dogcat-5y4u, dogcat-34ih).
 - **`dcat web` has an icon for the Home Screen of an iPhone.** Choose Add to Home Screen in Safari, and it opens like an app, without the bars of Safari (closes dogcat-3p6c).
 - **Cmd+K in `dcat web` finds the board and graph of a repo.** Type the repo's name and "board" or "graph". On a page of the repo, "board" or "graph" is enough. Pages and repos with a word that starts with the text are now first (closes dogcat-1hy2).
@@ -16,6 +17,7 @@
 
 ### Changed
 
+- **The first row of the left column in `dcat web` is "All".** It was "All open".
 - **`dcat web --host 0.0.0.0` refuses host names that were not added.** Opening it by IP address or `localhost` works as before. To open it by a machine name, add `--allow-host NAME`; the refusal says so. Any name was answered there, so another website could read the issues through DNS rebinding. The same applies to `::`, and `--host 0` now prints the same warning as `0.0.0.0`. With any other `--host`, every IP address is now answered too (closes dogcat-50kf).
 - **Pages of `dcat web` load faster, most of all over a network.** The browser keeps the CSS, scripts and font until dcat is upgraded, so the next page needs 1 request instead of about 15 (closes dogcat-1lkp).
 - **On a phone, Back stays at the top of an open issue in `dcat web`.** It used to scroll away with the text, and only the title stayed (closes dogcat-2qma).

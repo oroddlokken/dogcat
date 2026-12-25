@@ -346,7 +346,7 @@ function placeRail() {
   } catch {
     // Storage can be turned off.
   }
-  // "All open" is always at the top of the column.
+  // "All" is always at the top of the column.
   const link = all(".rail a[aria-current]:not(.every)").find((x) => x.checkVisibility());
   if (!rail || place === null) {
     link?.scrollIntoView({ block: "center" });

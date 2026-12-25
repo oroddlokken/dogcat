@@ -155,7 +155,7 @@ class TestSingleRepo:
     def test_sections_and_counts(self, single: FlaskClient, orchard: Repo) -> None:
         """The counts are of open issues."""
         links = _rail(_html(single, "/issues"))
-        assert links["All open"] == (str(len(orchard.open)), "/issues")
+        assert links["All"] == (str(len(orchard.open)), "/issues")
         assert links["bug"] == ("1", "/issues?type=bug")
         assert links["P0"] == ("1", "/issues?pri=0")
         assert links["wood"] == ("1", "/issues?label=wood")
@@ -230,7 +230,7 @@ class TestSeveralRepos:
     ) -> None:
         """Each link stays on the page, and leaves as many issues as it says."""
         links = _rail(_html(several, path))
-        assert {"All open", "bug", "P0"} <= set(links)
+        assert {"All", "bug", "P0"} <= set(links)
         for name, (count, url) in links.items():
             assert url.startswith(path)
             html = _html(several, url)
@@ -259,10 +259,10 @@ class TestSeveralRepos:
         client = create_app(stores).test_client()
         html = _html(client, "/")
         links = _rail(html)
-        assert [links[x][0] for x in ("All open", "bug", "task")] == ["1", "1", "1"]
-        assert re.search(r'class="every".*<span>All open</span><span>1</span>', html)
+        assert [links[x][0] for x in ("All", "bug", "task")] == ["1", "1", "1"]
+        assert re.search(r'class="every".*<span>All</span><span>1</span>', html)
         client.set_cookie("dcat_pairs", "two")
-        assert _rail(_html(client, "/"))["All open"][0] == "2"
+        assert _rail(_html(client, "/"))["All"][0] == "2"
 
     def test_the_side_is_remembered(self, several: FlaskClient) -> None:
         """Latest and Closed have no filters, so the column has the repos there."""

@@ -19,7 +19,7 @@ if TYPE_CHECKING:
 
 _MAX_MATCHES = 20
 _MAX_REPOS = 6
-_VIEWS = (("board", "Board"), ("graph", "Graph"))
+_VIEWS = (("board", "Board"), ("graph", "Graph"), ("metrics", "Metrics"))
 
 
 def add_goto(app: Flask, stores: Stores, tabs: Sequence[tuple[str, str]]) -> None:
@@ -38,7 +38,7 @@ def find(
     query: str,
     current: str = "",
 ) -> list[dict[str, str]]:
-    """Return at most 20 matches: pages, repos, boards and graphs, then issues.
+    """Return at most 20 matches: pages, repos and their views, then issues.
 
     Every word has to match, anywhere and in any order. Matches at the start of a word
     are before others, and then those of the repo with the name ``current``. Open issues

@@ -137,6 +137,18 @@ Every other address answers only GET and HEAD.
 - `edit.js` sends the change and then calls `refresh` in `live.js`, so the page is updated as after a
   change by another process. After a refusal the menu stays open and the reason is shown.
 
+### Metrics
+
+`metrics.py` has what is counted, `overview.py` what the page shows, and `metrics.html` draws it as SVG
+without a script.
+
+- `Repo.timelines` has the statuses that each issue has had, from its events. It is kept with the
+  snapshot, and needs `history=True`. "Blocked by a dependency" is not a saved status, so its past is
+  not known.
+- `build_metrics` leaves out the second issue of a pair. Call it for each request, since it depends on
+  the clock and on the hidden repos.
+- The charts have x and widths in percent and no `viewBox`, which would scale the text too.
+
 ### Running agents
 
 With `--agents claude-code` there is an Agents tab with the live sessions whose folder is in one of the
@@ -229,7 +241,7 @@ email = "me@work.example"
 
 ### Pages
 
-- Tabs: Board, Ready, Latest, Closed. The board is the start page, also for a single repo. Latest lists each issue once, at its last change, with the time and only that change ("closed"). The heading of a day counts its issues by kind, also those that are not loaded yet, and has the year when it is not this year. A name is shown only when someone else made the change.
+- Tabs: Board, Ready, Latest, Closed, Metrics. The board is the start page, also for a single repo. Latest lists each issue once, at its last change, with the time and only that change ("closed"). The heading of a day counts its issues by kind, also those that are not loaded yet, and has the year when it is not this year. A name is shown only when someone else made the change.
 - Latest: closed issues are hidden until the button beside the filter field, "Show closed" or "Hide closed", shows them. That is every issue that is closed now, also one with a later comment. The browser remembers the choice. The headings count only what is shown, and there is no button without closed issues.
 - Closed: by day, like Latest, with the time each issue was closed on the left. The heading of a day counts every issue closed that day, also those that are not loaded yet.
 - Latest and Closed have the same filter field as Ready. It finds issues that are not loaded yet, and the headings then count only the matches. Its text is kept between Board, Ready, Latest and Closed. The type, priority and label filters do not apply to these two.
@@ -241,7 +253,7 @@ email = "me@work.example"
 - Issue IDs in text are links that show the ID. Long comments are folded, except the newest one, and "Show all" opens all of them. Comments are oldest first, with a switch, as in Jira.
 - Board: one column per state, in this order: deferred (with snoozed and draft), blocked, ready, in progress, in review, closed. An issue with an unknown status, written by a newer dcat, is in the first column. Deferred is folded to a strip, and so is every column without issues; a column widens when an issue arrives. When no other column except closed has issues, deferred is open each time the board opens, and folding it there is not remembered. The phone has the same strips, and shows the edge of the next column. It starts on in progress when something is there, otherwise on ready; Back and Reload return to the column you left. Clicking a heading folds or opens a column, and that is remembered. Cards cannot be dragged.
 - Board: a menu beside the filter field sorts the cards by Priority (the most recently updated first in each), Updated (newest first) or Created (oldest first). Priority is the default. Choosing the order in use again reverses it, and an arrow shows the direction: down for highest or newest first. One choice applies to every column, except that closed is always newest first. By Created, a card has the time since it was created. For a single repo on a phone the button has only the arrow.
-- Board tab: all repos, with the ID badge on the card. A repo's page has a List / Board / Graph switch, and its board names the epic on the card. On a board or a graph, the links in the repo column open the same view of the other repos. Its first row is "All open", which stays at the top and is chosen on the pages for all repos; on a repo's pages the repo is chosen there, and no tab at the top is.
+- Board tab: all repos, with the ID badge on the card. A repo's page has a List / Board / Graph / Metrics switch, and its board names the epic on the card. On a board or a graph, the links in the repo column open the same view of the other repos. Its first row is "All", which stays at the top and is chosen on the pages for all repos; on a repo's pages the repo is chosen there, and no tab at the top is.
 - Board: an issue opens beside the columns, and the address keeps it. Esc, Close or a click between the cards closes it. Another click on its card does so only with "Second click hides the issue" under Display, which is off by default. The columns keep their places meanwhile, and scroll sideways. A card that an agent moves goes to its new column and is yellow for a few seconds.
 - Graph: one repo at a time, never several together. It shows both what to start next and how the project fits together. A blocker is to the left of the issues it blocks. An epic is a box around its subtasks, with "3 of 8 closed" and a bar, so an arrow only ever means "blocks". Issues that are ready have a green edge and tint.
 - Graph: a dependency on a deferred issue is a dashed arrow, since dcat does not count it as blocking. "blocks 5" counts the open issues that wait for this one, directly or not. Closed issues are not drawn.
@@ -260,11 +272,11 @@ email = "me@work.example"
 - Empty pages state only the fact. A search that matches only closed issues also has "Show 5 closed".
 - Long lists load more rows while scrolling. Title matches in search have a "Show 50 more" button instead, so the matches in the text can be reached. If loading fails, the button stays.
 - A repo's closed issues are one folded group, "Closed (n)", newest first.
-- Single repo: tabs Board, Issues, Graph, Latest, Closed, the repo's name at the top left, and filters with counts in the left column. On a phone and below 1081 pixels they are in a Filters menu beside the filter field; its button names the filter in use.
+- Single repo: tabs Board, Issues, Graph, Latest, Closed, Metrics, the repo's name at the top left, and filters with counts in the left column. On a phone and below 1081 pixels they are in a Filters menu beside the filter field; its button names the filter in use.
 - Several repos: a switch at the top of the left column, "Repos" and "Filters", changes only what the column shows, and the browser remembers it. Filters has the type, priority and label filters of a single repo, and the name of the one in use is on the switch. It is disabled on pages without these filters, such as Latest and Closed, and the column has the repos there. Below 1081 pixels the filters are the same menu as for a single repo.
 - Clicking a repo or a filter in the left column keeps the scroll position of the column, so the link stays under the mouse. The column scrolls only when the current one is out of view, for example after Cmd+K. On the first page in a tab the current one is in the middle. "No open issues" stays folded or unfolded as you left it, and is always unfolded when the current repo is in it.
 - The last filter under Label is "No label", for one repo and for several. It is there only when an open issue has no label.
-- Several repos: the counts of the filters are of the page: all repos on the board, the ready issues on Ready, one repo on its List, Board and Graph. The same work in two repos counts once, for the type, priority and labels of both. "All open" above the repos counts it once too. Board and Ready keep the filter between them, and so do a repo's List, Board and Graph. Choosing another repo removes it, since labels differ between repos.
+- Several repos: the counts of the filters are of the page: all repos on the board, the ready issues on Ready, one repo on its List, Board and Graph. The same work in two repos counts once, for the type, priority and labels of both. "All" above the repos counts it once too. Board and Ready keep the filter between them, and so do a repo's List, Board and Graph. Choosing another repo removes it, since labels differ between repos.
 - Several repos: "Choose repos" below "No open issues" replaces the repos in the left column with a checkbox for each, and has the number of hidden ones beside it, "2 hidden". Each click changes the page at once, and Done or Esc brings the repos back. On a phone it is on the Repos tab. A hidden repo is not in the lists, the search, Cmd+K, the line about damaged files or any count. Agents are not affected: those in a hidden repo are listed and counted, with their issues. A direct link to a hidden repo or its issue opens, and so does a link from an issue in another repo. The browser saves the names of the hidden repos, so a new repo is shown.
 - Changes made by agents appear at once and are yellow for a few seconds, in the list and in the open issue. They are not announced to screen readers.
 - Switching between Board, Issues and Graph, or a repo's List, Board and Graph, keeps the filter field's text and the chosen type, priority or label.
@@ -286,6 +298,17 @@ email = "me@work.example"
 - The marks of agents have no yellow, and a card is not marked as changed when only its agent's state has changed, which happens at every turn.
 - An agent's issue is known only when the agent itself set it to in progress. The page never guesses it.
 
+### Metrics
+
+- It has the last 13 times 7 days, without a choice of period. The last 7 days end today, so every column has the same number of days.
+- Created and closed: created above the line and closed below it, with both numbers. Below, on the same dates, open issues as a line.
+- Time to close: how many issues were closed within each time, from under 5 minutes to more than 7 days.
+- All repos: a table with a row per repo and a column per 7 days, with the number of closed issues, darker where it is higher. The colours have the same scale for every repo. The repo that closed most is first, and one that closed nothing is not there.
+- In the left column, the repos and "All" lead to their metrics.
+- Text is a heading, a label or a number. No sentence explains a number, and nothing is compared with an earlier period.
+- A reopened issue counts as closed only at its last close, and an issue filed in two repos counts once. Archived issues are not counted.
+- Open work, with the age of the open issues and lists of those that are stuck or forgotten, is a page of its own and not built yet, see dogcat-4gju.
+
 ### Damaged files and names
 
 - A line below the top bar on every page names each damaged repo with a link, and says how many lines, or that the file, cannot be read. The repo has a warning triangle in the repo column, and on a phone the Repos tab has it.
@@ -304,14 +327,14 @@ email = "me@work.example"
 ### Phone
 
 - Not decided: what the graph is on a phone. For now it is a list, with subtasks indented below their epic and "blocked by <ID>" in place of the arrows.
-- With `--agents`, Agents is a seventh tab, before Repos. It does not have the number of agents waiting for you there, only in wider windows.
+- With `--agents`, Agents is an eighth tab, before Repos. It does not have the number of agents waiting for you there, only in wider windows.
 - The controls at the top of a page are 12 pixels from the edge and 44 pixels high, and Display is the last one. The Agents page has none.
 - The chosen tab is bold. Every tab is as wide as its bold label, so the tabs stay in place.
 - A tab returns to where it was left, also after an issue was opened, unless the filter is another one by then. The board still starts on what is in progress. A tap on the current tab goes to the top.
 - A tapped tab is marked before the server answers. While an issue is open, the tab of its list is marked, and none for a pasted address.
 - Links and buttons are at least 44 pixels high, and change colour while they are pressed.
 - An issue filed in two repos has both IDs beside the facts when they fit on one line, and otherwise on a line of their own below. A comment count that wraps starts where the facts do.
-- Tabs at the bottom, search as a tab. The board is the first one, and these six always stay: Board, Ready, Latest, Closed, Repos, Search. Back is a link above the title. When it scrolls out of view, a bar at the top has Back, and the title too once that is out of view. Back returns to the list you came from.
+- Tabs at the bottom, search as a tab. The board is the first one, and these seven always stay: Board, Ready, Latest, Closed, Metrics, Repos, Search. Back is a link above the title. When it scrolls out of view, a bar at the top has Back, and the title too once that is out of view. Back returns to the list you came from.
 
 ### Words
 
@@ -373,6 +396,7 @@ These are not from the design of the pages.
 - Latest, or the issue list of a single repo, as the start page.
 - Graph: a row "Start next" above it, or columns by the number of steps to wait with the epics in a row above; only around one issue, or a free-form map with related issues.
 - Graph: unconnected issues folded or left out; closed issues dimmed, or no count of them; the same arrow, or none, for a deferred blocker; hiding what a filter leaves out, or the groups without a match.
+- Metrics: large numbers at the top, "5 more than 4 weeks ago", lists of the open issues by priority, type, state and label, a choice of period, and the median time to close; captions that explain the statistics. Created and closed side by side, or as a row per week. Open issues as numbers below the dates. A small chart or one bar for each repo. A report in sentences. Comparing people, velocity and estimates.
 - Tab icon: half cat and half dog, the letter d with an ear, a paw print.
 - Agents tab, for an agent with several issues: only the newest, or with a count of the others; a line per issue, which looks like the lines of the subagents; the agent's row repeated for each issue.
 - Agents tab, the repo of an agent: only on agents without an issue, or only when an issue is in another repo.
@@ -382,7 +406,7 @@ These are not from the design of the pages.
 - Repos with the same name: the full path, or an error at startup.
 - Numbers while filtering: "2 of 15", or the total. Single repo on narrow screens: filters in a column that slides in, or none.
 - Several repos: the filters only in a menu beside the filter field, or in the left column below or above the repos; "All repos 157" as the left half of the switch, or as the first row, which sounds like 157 repos.
-- Hiding a repo: "Choose repos" below "All open"; a button on each row of the left column, or on the repo's own page, the last two with a folded group "Hidden (2)" at the bottom of the column. A new repo that starts hidden, "not found" for a direct link, and leaving out the agents of a hidden repo.
+- Hiding a repo: "Choose repos" below "All"; a button on each row of the left column, or on the repo's own page, the last two with a folded group "Hidden (2)" at the bottom of the column. A new repo that starts hidden, "not found" for a direct link, and leaving out the agents of a hidden repo.
 - Close reason: a Description heading, or the reason after the description. An issue page without "ready" and "task".
 - Blocked without open blockers: "blocked (set by hand)", or no explanation.
 - One-line titles in mixed lists: without type and age, or not at all. Switching view: keeping only the chosen filter, or nothing. Announcing changes to screen readers: the open issue, or a number.

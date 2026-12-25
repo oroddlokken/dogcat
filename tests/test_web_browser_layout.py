@@ -89,7 +89,7 @@ class TestBetweenPages:
             "/graph?repo=orchard&open=orchard/orchard-pres",
         ]
         places = {path: _places(page, several_repos + path) for path in paths}
-        assert len(places["/r/orchard"]["views"]) == 3
+        assert len(places["/r/orchard"]["views"]) == 4
         assert all(x == places["/r/orchard"] for x in places.values()), places
         assert _places(page, several_repos)["tabs"] == places["/r/orchard"]["tabs"]
 

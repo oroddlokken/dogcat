@@ -69,6 +69,7 @@ class TestTabs:
             ("/latest", "Latest"),
             ("/ready", "Ready"),
             ("/closed", "Closed"),
+            ("/metrics", "Metrics"),
             ("/search?q=title", None),
         ],
     )
@@ -77,11 +78,13 @@ class TestTabs:
     ) -> None:
         """The row for all repos is marked on their pages."""
         html = _html(open_client("shop", "bakery"), path)
-        names = ["Board", "Ready", "Latest", "Closed"]
+        names = ["Board", "Ready", "Latest", "Closed", "Metrics"]
         assert _tabs(html) == [(name, name == tab) for name in names]
-        assert _marked_repos(html) == ["All open"]
+        assert _marked_repos(html) == ["All"]
 
-    @pytest.mark.parametrize("path", ["/r/shop", "/board?repo=shop"])
+    @pytest.mark.parametrize(
+        "path", ["/r/shop", "/board?repo=shop", "/metrics?repo=shop"]
+    )
     def test_repo_page_marks_the_repo_and_no_tab(
         self, open_client: Callable[..., FlaskClient], path: str
     ) -> None:
@@ -99,6 +102,7 @@ class TestTabs:
             ("Graph", False),
             ("Latest", False),
             ("Closed", False),
+            ("Metrics", False),
         ]
         assert '<a class="logo" href="/">shop</a>' in html
         assert 'class="halves"' not in html
@@ -115,7 +119,9 @@ class TestFrame:
         client.set_cookie("dcat_theme", '"><script>')
         assert "data-theme" not in _html(client, "/")
 
-    @pytest.mark.parametrize("path", ["/r/nope", "/i/nope?id=x", "/board?repo=nope"])
+    @pytest.mark.parametrize(
+        "path", ["/r/nope", "/i/nope?id=x", "/board?repo=nope", "/metrics?repo=nope"]
+    )
     def test_unknown_repo(
         self, open_client: Callable[..., FlaskClient], path: str
     ) -> None:
