@@ -56,10 +56,10 @@ def _open(store: StoreFile, short_id: str, days: float, **fields: Any) -> None:
     store.add(short_id, short_id, created_at=created, updated_at=created, **fields)
 
 
-def _overview(*stores: StoreFile) -> Overview:
+def _overview(*stores: StoreFile, span: str = "") -> Overview:
     sources = [(x.namespace, x.save()) for x in stores]
     repos = Stores(sources).repos(history=True)
-    return build_overview(build_metrics(repos, {}, NOW), repos, {})
+    return build_overview(build_metrics(repos, {}, NOW), repos, {"span": span})
 
 
 def test_columns_have_seven_days_and_end_today(shop: StoreFile) -> None:
@@ -70,6 +70,21 @@ def test_columns_have_seven_days_and_end_today(shop: StoreFile) -> None:
     assert [(x.created, x.closed) for x in columns] == [(7, 7)] * 13
     assert columns[-1].last == NOW.date()
     assert all(b.first - a.last == timedelta(days=1) for a, b in pairwise(columns))
+
+
+@pytest.mark.parametrize(
+    ("span", "columns", "days"),
+    [("4w", 14, 2), ("", 13, 7), ("x", 13, 7), ("6m", 13, 14), ("1y", 13, 28)],
+)
+def test_timespans(shop: StoreFile, span: str, columns: int, days: int) -> None:
+    """Each column has as many days, and what was closed before is not counted."""
+    for n in (0, columns * days - 1, columns * days):
+        _closed(shop, f"i{n}", n, hours=0)
+    overview = _overview(shop, span=span)
+    assert len(overview.columns) == columns
+    assert {(x.last - x.first).days + 1 for x in overview.columns} == {days}
+    assert [x.closed for x in overview.columns] == [1, *[0] * (columns - 2), 1]
+    assert sum(x.issues for x in overview.times) == 2
 
 
 def test_open_at_the_end_of_each_column(shop: StoreFile) -> None:
@@ -119,6 +134,17 @@ def test_page_of_every_repo(client: FlaskClient) -> None:
     assert 'href="/metrics?repo=orchard" title="orchard"' in html
     # It closed nothing, so it is only in the left column.
     assert 'title="lighthouse"' not in html
+
+
+def test_links_keep_the_timespan(client: FlaskClient) -> None:
+    """The default is not in the address. Activity and Open work have no choice."""
+    html = _html(client, "/metrics?view=flow&span=6m")
+    for link in ("view=activity&amp;span=6m", "repo=teapot&amp;view=flow&amp;span=6m"):
+        assert f'href="/metrics?{link}"' in html
+    assert 'href="/metrics?view=flow">3 months</a>' in html
+    assert 'aria-current="true">6 months</a>' in html
+    assert 'class="span"' not in _html(client, "/metrics?view=open&span=6m")
+    assert "span=x" not in _html(client, "/metrics?span=x")
 
 
 def test_page_of_one_repo(client: FlaskClient) -> None:

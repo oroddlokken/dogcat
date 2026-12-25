@@ -1,4 +1,4 @@
-"""What the Metrics page shows of the last 13 times 7 days."""
+"""Metrics, Overview: created, closed and open issues in a timespan."""
 
 from __future__ import annotations
 
@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from datetime import date, timedelta
 from typing import TYPE_CHECKING, NamedTuple
 
-from dogcat.web.metrics import DAYS, TIMES, WEEKS, end_of, shade, time_group
+from dogcat.web.metrics import TIMES, end_of, read_timespan, shade, time_group
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
@@ -15,21 +15,15 @@ if TYPE_CHECKING:
     from dogcat.web.metrics import Metrics
     from dogcat.web.stores import Repo
 
-_DAYS = 7
-
 
 class Column(NamedTuple):
-    """Seven days, with how many issues were created, closed, and open at the end."""
+    """Some days, with how many issues were created, closed, and open at the end."""
 
     first: date
+    last: date
     created: int
     closed: int
     open: int
-
-    @property
-    def last(self) -> date:
-        """The last of the days."""
-        return self.first + timedelta(days=_DAYS - 1)
 
 
 class TimeGroup(NamedTuple):
@@ -79,15 +73,21 @@ class Overview:
 
 
 def build_overview(
-    metrics: Metrics, _repos: Sequence[Repo], _asked: Mapping[str, str]
+    metrics: Metrics, _repos: Sequence[Repo], asked: Mapping[str, str]
 ) -> Overview:
     """Return what the page shows.
 
-    The columns end today and not on a Sunday, so that each one has 7 days and the last
-    can be compared with the others.
+    The columns end today and not on a Sunday, so that each one has as many days and the
+    last can be compared with the others.
+
+    Args:
+        metrics: The issues to count, one for each piece of work.
+        asked: The parameters of the address. ``span`` is the timespan.
     """
-    first = metrics.today - timedelta(days=DAYS - 1)
-    starts = [first + timedelta(days=n * _DAYS) for n in range(WEEKS)]
+    timespan = read_timespan(asked)
+    size = timespan.column_days
+    first = metrics.today - timedelta(days=timespan.days - 1)
+    starts = [first + timedelta(days=n * size) for n in range(timespan.columns)]
     times: Counter[str] = Counter()
     repos: dict[str, Counter[int]] = {}
     for timeline in metrics.timelines:
@@ -99,12 +99,12 @@ def build_overview(
         hours = timeline.hours_to_close
         times[time_group(hours)] += 1
         repo = repos.setdefault(timeline.key.repo, Counter())
-        repo[(day - first).days // _DAYS] += 1
+        repo[(day - first).days // size] += 1
     return Overview(
-        columns=[_column(metrics, start) for start in starts],
+        columns=[_column(metrics, start, size) for start in starts],
         times=[TimeGroup(text, times[text]) for text, _ in TIMES] if times else [],
         repos=[
-            RepoRow(name, [_cell(found[n]) for n in range(WEEKS)])
+            RepoRow(name, [_cell(found[n]) for n in range(timespan.columns)])
             for name, found in sorted(
                 repos.items(), key=lambda x: (-x[1].total(), x[0].lower())
             )
@@ -112,10 +112,11 @@ def build_overview(
     )
 
 
-def _column(metrics: Metrics, first: date) -> Column:
-    days = [first + timedelta(days=n) for n in range(_DAYS)]
+def _column(metrics: Metrics, first: date, size: int) -> Column:
+    days = [first + timedelta(days=n) for n in range(size)]
     return Column(
         first,
+        days[-1],
         sum(metrics.created_by_day[day] for day in days),
         sum(metrics.closed_by_day[day] for day in days),
         metrics.open_at(min(end_of(days[-1]), metrics.now)),

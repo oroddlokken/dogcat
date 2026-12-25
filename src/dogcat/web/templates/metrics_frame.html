@@ -3,7 +3,9 @@
 {% import "parts.html" as parts with context %}
 {% block list %}
 <header>{% if repo and not single %}{{ parts.views(repo, "metrics") }}{% else %}<h1 class="vh">Metrics</h1>{% endif %}
-<nav class="sw kinds" aria-label="Metrics">{% for key, text in metrics_views %}<a href="{{ url_for('metrics', repo=repo.name if repo else none, view=key) }}"{% if key == metrics_view %} aria-current="page"{% endif %} data-text="{{ text }}">{{ text }}</a>{% endfor %}</nav></header>
+<nav class="sw kinds" aria-label="Metrics">{% for key, text in metrics_views %}<a href="{{ url_for('metrics', repo=repo.name if repo else none, view=key, span=metrics_kept.span) }}"{% if key == metrics_view %} aria-current="page"{% endif %} data-text="{{ text }}">{{ text }}</a>{% endfor %}</nav>
+{% if timespan and shown %}<details class="span"><summary><span class="vh">Timespan: </span>{{ timespan.name }}<svg width="10" height="10" viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 4.2 6 7.8l3.5-3.6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></summary>
+<nav aria-label="Timespan">{% for x in timespans %}<a href="{{ url_for('metrics', repo=repo.name if repo else none, view=metrics_view, span=x.key) }}"{% if x == timespan %} aria-current="true"{% endif %}>{{ x.name }}</a>{% endfor %}</nav></details>{% endif %}</header>
 {% include "damage.html" %}
 {% if empty %}<div class="none"><p>{{ empty }}</p></div>{% endif %}
 {% if shown %}<div class="numbers" id="numbers" tabindex="-1">{% block numbers %}{% endblock %}</div>{% endif %}

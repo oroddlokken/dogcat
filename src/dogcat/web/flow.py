@@ -8,7 +8,7 @@ from datetime import timedelta
 from typing import TYPE_CHECKING, NamedTuple
 
 from dogcat.models import Status
-from dogcat.web.metrics import DAYS, TIMES, time_group
+from dogcat.web.metrics import TIMES, read_timespan, time_group
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
@@ -66,16 +66,16 @@ class Flow:
 
 
 def build_flow(
-    metrics: Metrics, repos: Sequence[Repo], _asked: Mapping[str, str]
+    metrics: Metrics, repos: Sequence[Repo], asked: Mapping[str, str]
 ) -> Flow:
     """Return what the page shows.
 
     Args:
         metrics: The issues to count, one for each piece of work.
         repos: The repos that are shown, with their history.
-        _asked: The parameters of the address, not used.
+        asked: The parameters of the address. ``span`` is the timespan.
     """
-    first = metrics.today - timedelta(days=DAYS - 1)
+    first = metrics.today - timedelta(days=read_timespan(asked).days - 1)
     found = [
         (timeline, hours)
         for timeline in metrics.timelines

@@ -43,7 +43,7 @@ def test_fits_the_window(page: Page, several_repos: str, width: int) -> None:
     for dates in (".numbers .date", ".weeks thead span"):
         places = page.evaluate(
             """(dates) => [...document.querySelectorAll(dates)]
-              .filter((x) => getComputedStyle(x).visibility === "visible")
+              .filter((x) => getComputedStyle(x).opacity === "1")
               .map((x) => x.getBoundingClientRect()).map((x) => [x.left, x.right])""",
             dates,
         )
@@ -73,3 +73,30 @@ def test_a_change_is_shown(page: Page, tmp_path: Path) -> None:
         store.add("a2", "Something else")
         store.save()
         expect(page.locator("circle + text").last).to_have_text("2")
+
+
+@pytest.mark.parametrize("width", [320, 390, 1440])
+def test_timespan_menu(page: Page, several_repos: str, width: int) -> None:
+    """It fits in the window, and Esc or a click outside closes it."""
+    page.set_viewport_size({"width": width, "height": 800})
+    page.goto(f"{several_repos}/metrics")
+    menu = page.locator(".span nav")
+    page.locator(".span summary").press("Enter")
+    expect(menu).to_be_visible()
+    box = menu.bounding_box()
+    assert box
+    assert box["x"] >= 0
+    assert box["x"] + box["width"] <= width
+    check_accessibility(page)
+    page.keyboard.press("Escape")
+    expect(menu).to_be_hidden()
+    expect(page.locator(".span summary")).to_be_focused()
+    page.locator(".span summary").click()
+    page.locator(".times").click()
+    expect(menu).to_be_hidden()
+    page.locator(".span summary").click()
+    menu.get_by_text("1 year").click()
+    expect(page).to_have_url(re.compile(r"/metrics\?span=1y$"))
+    expect(page.locator(".span summary")).to_contain_text("1 year")
+    page.get_by_role("link", name="Flow").click()
+    expect(page).to_have_url(re.compile(r"/metrics\?view=flow&span=1y$"))

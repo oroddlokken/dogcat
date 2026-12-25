@@ -6,7 +6,9 @@ const root = document.documentElement;
 const $ = (selector) => document.querySelector(selector);
 /** @returns {HTMLDetailsElement[]} */
 const openMenus = () =>
-  [...document.querySelectorAll(".view[open]")].filter((x) => x instanceof HTMLDetailsElement);
+  [...document.querySelectorAll(".view[open], .span[open]")].filter(
+    (x) => x instanceof HTMLDetailsElement,
+  );
 
 // Every port on 127.0.0.1 has the same cookies, so their names start with "dcat_".
 /** @type {(name: string, value: string) => void} */

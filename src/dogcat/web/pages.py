@@ -34,7 +34,7 @@ from dogcat.web.lists import (
     ListRow,
     group_issues,
 )
-from dogcat.web.metrics import build_metrics
+from dogcat.web.metrics import TIMESPANS, build_metrics, read_timespan
 from dogcat.web.open_work import build_open_work
 from dogcat.web.overview import build_overview
 from dogcat.web.references import Key, ReferenceCache
@@ -412,6 +412,9 @@ def add_pages(
             "activity": ("metrics_activity.html", build_activity),
             "open": ("metrics_open_work.html", build_open_work),
         }.get(view or "", ("metrics.html", build_overview))
+        if template == "metrics.html":
+            view = None
+        timespan = read_timespan(request.args)
         return page(
             template,
             f"{name} metrics" if found else "Metrics",
@@ -420,7 +423,10 @@ def add_pages(
             shown=build(numbers, repos, request.args) if numbers.timelines else None,
             empty=empty,
             metrics_views=_METRICS_VIEWS,
-            metrics_view=view if template != "metrics.html" else None,
+            metrics_view=view,
+            timespan=timespan if view in (None, "flow") else None,
+            timespans=TIMESPANS,
+            metrics_kept={"view": view, "span": timespan.key},
         )
 
     @app.get("/r/<path:name>")

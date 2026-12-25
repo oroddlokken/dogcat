@@ -27,9 +27,6 @@ if TYPE_CHECKING:
 _CLOSED = Status.CLOSED.value
 _HOUR = 3600
 
-# What the views have in common. The Overview and Flow are about the last 13 weeks.
-WEEKS = 13
-DAYS = 7 * WEEKS
 # The names of the groups of times, and the hours that each one ends at.
 TIMES = (
     ("under 5 min", 5 / 60),
@@ -42,6 +39,38 @@ TIMES = (
 )
 # From how many closed issues a cell has the next darker colour.
 SHADES = (1, 5, 20, 50)
+
+
+class Timespan(NamedTuple):
+    """How far back a view goes, and how the Overview divides it.
+
+    ``key`` is None for the default, which the address does not have.
+    """
+
+    key: str | None
+    name: str
+    columns: int
+    column_days: int
+
+    @property
+    def days(self) -> int:
+        """All of its days, today included."""
+        return self.columns * self.column_days
+
+
+TIMESPANS = (
+    Timespan("4w", "4 weeks", 14, 2),
+    Timespan(None, "3 months", 13, 7),
+    Timespan("6m", "6 months", 13, 14),
+    Timespan("1y", "1 year", 13, 28),
+)
+
+
+def read_timespan(asked: Mapping[str, str]) -> Timespan:
+    """Return the timespan in an address, the default for an unknown one."""
+    key = asked.get("span")
+    default = next(x for x in TIMESPANS if x.key is None)
+    return next((x for x in TIMESPANS if x.key == key), default)
 
 
 class Span(NamedTuple):

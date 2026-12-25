@@ -3,7 +3,7 @@
 {% macro flag() %}{% if damaged %}{{ marks.mark(damaged | length ~ " damaged") }}{% endif %}{% endmacro -%}
 {% macro current(on) %}{% if on %} aria-current="page"{% endif %}{% endmacro -%}
 {% macro label(text) %}<span class="tx" data-text="{{ text }}">{{ text }}</span>{% endmacro -%}
-{% macro repo_link(r) %}<a href="{{ url_for('metrics', repo=r.name, view=metrics_view) if tab == 'metrics' else url_for('graph', repo=r.name) if graph else url_for('board', repo=r.name) if columns else url_for('repo', name=r.name) }}"{{ current(repo and r.name == repo.name) }}><span>{{ r.name }}</span><span>{{ marks.repo_mark(r) }}{{ r.open | length or "" }}</span></a>{% endmacro -%}
+{% macro repo_link(r) %}<a href="{{ url_for('metrics', repo=r.name, **metrics_kept) if tab == 'metrics' else url_for('graph', repo=r.name) if graph else url_for('board', repo=r.name) if columns else url_for('repo', name=r.name) }}"{{ current(repo and r.name == repo.name) }}><span>{{ r.name }}</span><span>{{ marks.repo_mark(r) }}{{ r.open | length or "" }}</span></a>{% endmacro -%}
 {% set keys %}<div class="keys"><span><kbd>j</kbd> next issue</span><span><kbd>k</kbd> previous issue</span><span><kbd>space</kbd> scroll the issue</span><span><kbd>d</kbd> one-line titles</span><span><kbd>/</kbd> search</span><button class="keygo" type="button"><kbd><span class="on-mac">⌘ K</span><span class="off-mac">Ctrl K</span></kbd> go to</button></div>{% endset -%}
 {% import "filters.html" as filters with context -%}
 {% import "agents_parts.html" as running with context -%}
@@ -60,7 +60,7 @@
 {% set filters_shown = side == "filters" and filter_sections %}
 <nav class="rail{% if filters_shown %} filters{% endif %}" aria-label="Repos and filters">
 <div class="halves"><button type="button" value="repos" aria-pressed="{{ 'false' if filters_shown else 'true' }}">Repos</button><button type="button" value="filters" aria-pressed="{{ 'true' if filters_shown else 'false' }}"{% if not filter_sections %} disabled{% endif %}>{{ filter.name if filter and filter.name else "Filters" }}</button></div>
-<a class="every" href="{{ url_for('metrics', view=metrics_view) if tab == 'metrics' else url_for(tab if tab in mixed_tabs and not repo else 'start') }}"{{ current(tab in mixed_tabs and not repo) }}><span>All</span><span>{{ total }}</span></a>
+<a class="every" href="{{ url_for('metrics', **metrics_kept) if tab == 'metrics' else url_for(tab if tab in mixed_tabs and not repo else 'start') }}"{{ current(tab in mixed_tabs and not repo) }}><span>All</span><span>{{ total }}</span></a>
 {% if damaged | selectattr("unreadable") | list %}<p class="unread-h">Cannot be read</p>{% for r in damaged if r.unreadable %}{{ repo_link(r) }}{% endfor %}{% endif %}
 <details open><summary>Open issues</summary>{% for r in busy %}{{ repo_link(r) }}{% endfor %}</details>
 <details{% if repo and not repo.open and not repo.unreadable %} open{% endif %}><summary>No open issues</summary>{% for r in idle %}{{ repo_link(r) }}{% endfor %}</details>

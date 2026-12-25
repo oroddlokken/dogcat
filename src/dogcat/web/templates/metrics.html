@@ -35,7 +35,7 @@
 {% endif %}
 {% if shown.repos and not repo and not single %}
 <section><table class="weeks"><thead><tr><th scope="col">Closed</th>{% for c in columns %}<th scope="col"><span>{{ day(c.first) }}</span></th>{% endfor %}</tr></thead><tbody>
-{% for r in shown.repos %}<tr><th scope="row"><a href="{{ url_for('metrics', repo=r.name) }}" title="{{ r.name }}">{{ r.name }}</a></th>{% for c in r.cells %}<td class="c{{ c.shade }}">{{ n(c.issues) if c.issues }}</td>{% endfor %}</tr>
+{% for r in shown.repos %}<tr><th scope="row"><a href="{{ url_for('metrics', repo=r.name, **metrics_kept) }}" title="{{ r.name }}">{{ r.name }}</a></th>{% for c in r.cells %}<td class="c{{ c.shade }}">{{ n(c.issues) if c.issues }}</td>{% endfor %}</tr>
 {% endfor %}</tbody></table></section>
 {% endif %}
 {% endblock %}
