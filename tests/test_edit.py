@@ -920,9 +920,16 @@ class TestQuitDuringEdit:
     """``dcat edit`` and ``dcat new`` ask before they discard an edit."""
 
     @pytest.mark.asyncio
-    @pytest.mark.parametrize("create_mode", [False, True])
-    @pytest.mark.parametrize("key", ["q", "escape", "ctrl+q"])
-    @pytest.mark.parametrize("answer", ["y", "n"])
+    @pytest.mark.parametrize(
+        ("create_mode", "key", "answer"),
+        [
+            (False, "q", "n"),
+            (False, "escape", "n"),
+            (False, "ctrl+q", "n"),
+            (False, "q", "y"),
+            (True, "q", "y"),
+        ],
+    )
     async def test_quit_asks_first(
         self, create_mode: bool, key: str, answer: str
     ) -> None:

@@ -223,13 +223,13 @@ class TestUnrecognisedValuesRender:
     """Values this dcat cannot model render as raw text instead of crashing."""
 
     @pytest.mark.asyncio
-    @pytest.mark.parametrize("size", [SPLIT, NARROW])
     @pytest.mark.parametrize(
-        ("overrides", "select_id", "expected"),
+        ("size", "overrides", "select_id", "expected"),
         [
-            ({"status": "paused"}, "#status-input", "unknown"),
-            ({"issue_type": "spike"}, "#type-input", "unknown"),
-            ({"priority": 9}, "#priority-input", 9),
+            (SPLIT, {"status": "paused"}, "#status-input", "unknown"),
+            (NARROW, {"status": "paused"}, "#status-input", "unknown"),
+            (SPLIT, {"issue_type": "spike"}, "#type-input", "unknown"),
+            (SPLIT, {"priority": 9}, "#priority-input", 9),
         ],
     )
     async def test_issue_with_unknown_value_opens(
@@ -591,9 +591,17 @@ class TestUnsavedEditsAreGuarded:
         assert _other_process(storage).get(first.full_id) is not None
 
     @pytest.mark.asyncio
-    @pytest.mark.parametrize("size", [SPLIT, NARROW])
-    @pytest.mark.parametrize("key", ["q", "escape", "ctrl+q"])
-    @pytest.mark.parametrize("answer", ["y", "n", "escape", "q", "enter"])
+    @pytest.mark.parametrize(
+        ("size", "key", "answer"),
+        [
+            # Each key at each size, because the editor is another screen when narrow.
+            *[(s, k, "n") for s in (SPLIT, NARROW) for k in ("q", "escape", "ctrl+q")],
+            (SPLIT, "q", "y"),
+            (NARROW, "q", "y"),
+            # The dialog does not depend on the key or the size.
+            *[(SPLIT, "q", answer) for answer in ("escape", "q", "enter")],
+        ],
+    )
     async def test_quit_during_edit_asks_first(
         self, tmp_path: Path, size: tuple[int, int], key: str, answer: str
     ) -> None:

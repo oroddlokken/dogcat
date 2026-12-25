@@ -23,10 +23,11 @@ from dogcat.merge_driver import merge_jsonl, parse_conflicted_jsonl
 from dogcat.models import Issue, Status, dict_to_issue, issue_to_dict
 
 if TYPE_CHECKING:
+    from collections.abc import Iterator
+
     from conftest import GitRepo
 
 Record = dict[str, Any]
-DIRECTIONS = pytest.mark.parametrize("into", ["main", "feature"])
 
 
 def _dcat(repo: GitRepo, *args: str) -> None:
@@ -72,6 +73,13 @@ def _merge(repo: GitRepo, into: str) -> dict[str, Issue]:
     return issues
 
 
+def _merges(repo: GitRepo) -> Iterator[dict[str, Issue]]:
+    """Merge feature into main, and then main into feature as if that was the first."""
+    for into in ("main", "feature"):
+        yield _merge(repo, into)
+        repo.git("reset", "-q", "--hard", "HEAD~1")
+
+
 def _event_ids(repo: GitRepo) -> set[str]:
     records = [orjson.loads(line) for line in repo.read_jsonl_lines()]
     return {
@@ -84,26 +92,22 @@ def _event_ids(repo: GitRepo) -> set[str]:
 class TestRealMerge:
     """Commands on two branches, then ``git merge``."""
 
-    @DIRECTIONS
-    def test_archived_issue_stays_out(self, repo: GitRepo, into: str) -> None:
+    def test_archived_issue_stays_out(self, repo: GitRepo) -> None:
         """The archived issue and its events are not restored."""
         _diverge(repo, main=[["archive", "--yes"]], feature=[])
 
-        assert "t-done" not in _merge(repo, into)
-        assert "t-done" not in _event_ids(repo)
+        for issues in _merges(repo):
+            assert "t-done" not in issues
+            assert "t-done" not in _event_ids(repo)
 
-    @DIRECTIONS
-    def test_closed_and_archived_after_the_branch(
-        self, repo: GitRepo, into: str
-    ) -> None:
+    def test_closed_and_archived_after_the_branch(self, repo: GitRepo) -> None:
         """An issue that was open when the branch was created does not come back."""
         _diverge(repo, main=[["close", "t-a"], ["archive", "--yes"]], feature=[])
 
-        issues = _merge(repo, into)
-        assert "t-a" not in issues
-        assert "t-b" in issues
+        for issues in _merges(repo):
+            assert "t-a" not in issues
+            assert "t-b" in issues
 
-    @DIRECTIONS
     @pytest.mark.parametrize(
         "change",
         [
@@ -117,40 +121,40 @@ class TestRealMerge:
         ids=" ".join,
     )
     def test_archived_issue_in_use_is_kept(
-        self, repo: GitRepo, into: str, change: list[str]
+        self, repo: GitRepo, change: list[str]
     ) -> None:
         """An issue the other branch changed or referred to is kept."""
         _diverge(repo, main=[["archive", "--yes"]], feature=[change])
 
-        assert "t-done" in _merge(repo, into)
-        assert "t-done" in _event_ids(repo)
+        for issues in _merges(repo):
+            assert "t-done" in issues
+            assert "t-done" in _event_ids(repo)
 
-    @DIRECTIONS
     def test_reference_that_the_archive_ignored_does_not_restore(
-        self, repo: GitRepo, into: str
+        self, repo: GitRepo
     ) -> None:
         """``dcat archive`` archives an issue that an open duplicate refers to."""
         _dcat(repo, "update", "t-a", "--duplicate-of", "t-done")
         repo.commit_all("Duplicate")
         _diverge(repo, main=[["archive", "--yes"]], feature=[])
 
-        assert "t-done" not in _merge(repo, into)
+        for issues in _merges(repo):
+            assert "t-done" not in issues
 
-    @DIRECTIONS
-    def test_pruned_issue_stays_out(self, repo: GitRepo, into: str) -> None:
+    def test_pruned_issue_stays_out(self, repo: GitRepo) -> None:
         """A deleted and pruned issue is not restored."""
         _diverge(repo, main=[["delete", "t-a"], ["prune"]], feature=[])
 
-        assert "t-a" not in _merge(repo, into)
+        for issues in _merges(repo):
+            assert "t-a" not in issues
 
-    @DIRECTIONS
-    def test_old_id_does_not_come_back(self, repo: GitRepo, into: str) -> None:
+    def test_old_id_does_not_come_back(self, repo: GitRepo) -> None:
         """A namespace change on one branch leaves one issue."""
         _diverge(repo, main=[["update", "t-a", "--namespace", "new"]], feature=[])
 
-        issues = _merge(repo, into)
-        assert "new-a" in issues
-        assert "t-a" not in issues
+        for issues in _merges(repo):
+            assert "new-a" in issues
+            assert "t-a" not in issues
 
     def test_issue_lost_in_a_merge_without_the_driver_is_restored(
         self, repo: GitRepo
@@ -186,7 +190,6 @@ class TestRealMerge:
 
         assert "t-done" in _merge(repo, "main")
 
-    @DIRECTIONS
     @pytest.mark.parametrize(
         ("change", "field", "value"),
         [
@@ -200,24 +203,23 @@ class TestRealMerge:
         ids=["edit", "close", "comment", "child", "dependent", "parent"],
     )
     def test_moved_issue_gets_the_change_from_the_other_branch(
-        self, repo: GitRepo, into: str, change: list[str], field: str, value: Any
+        self, repo: GitRepo, change: list[str], field: str, value: Any
     ) -> None:
         """A namespace change and another change leave one issue with both."""
         _diverge(repo, main=[["update", "t-a", "--namespace", "new"]], feature=[change])
 
-        issues = _merge(repo, into)
-        assert "t-a" not in issues
-        assert getattr(issues["new-a"], field) == value
-        assert len(issues["new-a"].comments) == (change[0] == "comment")
-        assert issues["t-b"].parent in (None, "new-a")
-        assert (issues["t-b"].parent is not None) == (
-            change[1:3] == ["t-b", "--parent"]
-        )
-        ends = [d.depends_on_id for d in repo.storage().all_dependencies]
-        assert ends == (["new-a"] if "--depends-on" in change else [])
+        for issues in _merges(repo):
+            assert "t-a" not in issues
+            assert getattr(issues["new-a"], field) == value
+            assert len(issues["new-a"].comments) == (change[0] == "comment")
+            assert issues["t-b"].parent in (None, "new-a")
+            assert (issues["t-b"].parent is not None) == (
+                change[1:3] == ["t-b", "--parent"]
+            )
+            ends = [d.depends_on_id for d in repo.storage().all_dependencies]
+            assert ends == (["new-a"] if "--depends-on" in change else [])
 
-    @DIRECTIONS
-    def test_edit_before_the_move_is_kept(self, repo: GitRepo, into: str) -> None:
+    def test_edit_before_the_move_is_kept(self, repo: GitRepo) -> None:
         """The later ``updated_at`` of the move does not replace an older edit."""
         _diverge(
             repo,
@@ -228,9 +230,9 @@ class TestRealMerge:
             ],
         )
 
-        issues = _merge(repo, into)
-        assert issues["new-a"].title == "Edited"
-        assert issues.keys().isdisjoint({"t-a", "x-a"})
+        for issues in _merges(repo):
+            assert issues["new-a"].title == "Edited"
+            assert issues.keys().isdisjoint({"t-a", "x-a"})
 
     def test_move_and_change_after_a_squash_merge(self, repo: GitRepo) -> None:
         """Both branches have the move, and base has the old ID."""
@@ -246,8 +248,7 @@ class TestRealMerge:
         repo.git("reset", "-q", "--hard", "HEAD~1")
         assert _merge(repo, "main")["new-a"].status == Status.IN_PROGRESS
 
-    @DIRECTIONS
-    def test_move_and_back(self, repo: GitRepo, into: str) -> None:
+    def test_move_and_back(self, repo: GitRepo) -> None:
         """An ID that is in use again is not replaced."""
         _diverge(
             repo,
@@ -258,12 +259,11 @@ class TestRealMerge:
             ],
         )
 
-        issues = _merge(repo, into)
-        assert issues["t-a"].title == "Edited"
-        assert "x-a" not in issues
+        for issues in _merges(repo):
+            assert issues["t-a"].title == "Edited"
+            assert "x-a" not in issues
 
-    @DIRECTIONS
-    def test_moves_to_different_namespaces(self, repo: GitRepo, into: str) -> None:
+    def test_moves_to_different_namespaces(self, repo: GitRepo) -> None:
         """Both copies are kept, because neither branch is more right."""
         _diverge(
             repo,
@@ -271,22 +271,21 @@ class TestRealMerge:
             feature=[["update", "t-a", "--namespace", "y"]],
         )
 
-        issues = _merge(repo, into)
-        assert {"x-a", "y-a"} <= issues.keys()
-        assert "t-a" not in issues
+        for issues in _merges(repo):
+            assert {"x-a", "y-a"} <= issues.keys()
+            assert "t-a" not in issues
 
-    @DIRECTIONS
-    def test_reopened_issue_stays_open(self, repo: GitRepo, into: str) -> None:
+    def test_reopened_issue_stays_open(self, repo: GitRepo) -> None:
         """A reopen on one branch is kept."""
         _diverge(repo, main=[], feature=[["reopen", "t-done"]])
 
-        issue = _merge(repo, into)["t-done"]
-        assert issue.status == Status.OPEN
-        assert issue.closed_at is None
+        for issues in _merges(repo):
+            issue = issues["t-done"]
+            assert issue.status == Status.OPEN
+            assert issue.closed_at is None
 
-    @DIRECTIONS
     def test_comment_on_the_closed_issue_is_kept_with_a_reopen(
-        self, repo: GitRepo, into: str
+        self, repo: GitRepo
     ) -> None:
         """A reopen on one branch does not drop a comment from the other."""
         _diverge(
@@ -295,14 +294,12 @@ class TestRealMerge:
             feature=[["reopen", "t-done"]],
         )
 
-        issue = _merge(repo, into)["t-done"]
-        assert issue.status == Status.OPEN
-        assert [c.text for c in issue.comments] == ["Still broken"]
+        for issues in _merges(repo):
+            issue = issues["t-done"]
+            assert issue.status == Status.OPEN
+            assert [c.text for c in issue.comments] == ["Still broken"]
 
-    @DIRECTIONS
-    def test_comments_from_both_branches_are_kept(
-        self, repo: GitRepo, into: str
-    ) -> None:
+    def test_comments_from_both_branches_are_kept(self, repo: GitRepo) -> None:
         """Both branches add comment c1, and the later one gets a new number."""
         _diverge(
             repo,
@@ -310,23 +307,21 @@ class TestRealMerge:
             main=[["comment", "t-a", "add", "--text", "Second"]],
         )
 
-        comments = _merge(repo, into)["t-a"].comments
-        assert [(c.id, c.text) for c in comments] == [
-            ("t-a-c1", "First"),
-            ("t-a-c2", "Second"),
-        ]
+        for issues in _merges(repo):
+            comments = issues["t-a"].comments
+            assert [(c.id, c.text) for c in comments] == [
+                ("t-a-c1", "First"),
+                ("t-a-c2", "Second"),
+            ]
 
-    @DIRECTIONS
-    def test_move_to_draft_is_kept(self, repo: GitRepo, into: str) -> None:
+    def test_move_to_draft_is_kept(self, repo: GitRepo) -> None:
         """A change is kept when the other branch did not touch the issue."""
         _diverge(repo, main=[], feature=[["update", "t-a", "--status", "draft"]])
 
-        assert _merge(repo, into)["t-a"].status == Status.DRAFT
+        for issues in _merges(repo):
+            assert issues["t-a"].status == Status.DRAFT
 
-    @DIRECTIONS
-    def test_later_comment_does_not_undo_a_status(
-        self, repo: GitRepo, into: str
-    ) -> None:
+    def test_later_comment_does_not_undo_a_status(self, repo: GitRepo) -> None:
         """A comment on one branch and a status change on the other are both kept."""
         _diverge(
             repo,
@@ -334,9 +329,10 @@ class TestRealMerge:
             main=[["comment", "t-a", "add", "--text", "Later"]],
         )
 
-        issue = _merge(repo, into)["t-a"]
-        assert issue.status == Status.IN_PROGRESS
-        assert [c.text for c in issue.comments] == ["Later"]
+        for issues in _merges(repo):
+            issue = issues["t-a"]
+            assert issue.status == Status.IN_PROGRESS
+            assert [c.text for c in issue.comments] == ["Later"]
 
     def test_reopen_after_a_squash_merge_is_kept(self, repo: GitRepo) -> None:
         """The base is older than the close, so the events have to show the order."""
@@ -349,8 +345,7 @@ class TestRealMerge:
         assert _merge(repo, "feature")["t-a"].status == Status.OPEN
         assert _merge(repo, "main")["t-a"].status == Status.OPEN
 
-    @DIRECTIONS
-    def test_close_is_kept_over_a_later_edit(self, repo: GitRepo, into: str) -> None:
+    def test_close_is_kept_over_a_later_edit(self, repo: GitRepo) -> None:
         """A close still counts more than an edit to the open issue."""
         _diverge(
             repo,
@@ -358,7 +353,8 @@ class TestRealMerge:
             main=[["update", "t-a", "--title", "Edited later"]],
         )
 
-        assert _merge(repo, into)["t-a"].status == Status.CLOSED
+        for issues in _merges(repo):
+            assert issues["t-a"].status == Status.CLOSED
 
 
 def _issue(status: str = "open", day: int = 1, **fields: Any) -> Record:
