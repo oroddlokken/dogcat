@@ -19,6 +19,7 @@ on a commit that was not reachable from any branch (dogcat-43d6).
 CI on `main` is required because it runs on Linux: `v0.17.0-rc.1` was published 90 seconds before CI
 failed on the same code (dogcat-1fu1). `main` must be pushed, and the release is made from the commit
 `main` was on when the script started. `--skip-checks` skips the local run, not CI.
+A push to `main` during the wait does not cancel that CI run, and is not part of the release.
 `scripts/wait-for-main-ci` does the waiting. When only `.dogcats/` changed since the last CI run, it
 uses that run, because `ci.yml` does not run for such a push.
 
