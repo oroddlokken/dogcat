@@ -529,7 +529,9 @@ dialog::backdrop { background: rgb(0 0 0 / 35%); }
   .top { gap: 14px; padding-inline: max(20px, env(safe-area-inset-left)) max(20px, env(safe-area-inset-right)); }
   .panes { padding-inline: env(safe-area-inset-left) env(safe-area-inset-right); }
   .logo { width: auto; }
-  .top input[type="search"] { width: 170px; }
+  /* The search field is the part of the bar that shrinks when the tabs need the width. */
+  .top form[role] { flex: 0 1 170px; min-width: 100px; }
+  .top input[type="search"] { width: 100%; }
   .drawer { display: block; }
   .it { scroll-margin-top: 62px; }
   .read { padding-inline: 28px; }
@@ -544,6 +546,12 @@ dialog::backdrop { background: rgb(0 0 0 / 35%); }
   html.one .it:not([data-r], .cards *):not([hidden]) { flex-wrap: wrap; gap: 2px 12px; }
   html.one .it:not([data-r], .cards *) > b { flex: 1 0 100%; }
   html.one .it:not([data-r], .cards *) > small { flex: 1 1 0; max-width: none; }
+}
+
+@media (760px < width <= 860px) { /* the bar with all tabs has to fit from 761 pixels */
+  .top { gap: 10px; }
+  .top nav { gap: 2px; }
+  .top nav a { padding-inline: 7px; }
 }
 
 @media (760px < width <= 1080px) { .board .hd { max-width: calc(var(--list-w, 340px) - 37px); } }

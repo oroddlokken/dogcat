@@ -30,6 +30,7 @@
 
 ### Fixed
 
+- **`dcat web` no longer scrolls sideways in a window 761 to 843 pixels wide**, such as a tablet in portrait. The tabs are closer together, and the search field gets narrower (closes dogcat-wmyi).
 - **On a phone, the facts of an issue filed in two repos use the full width in `dcat web`.** They wrapped to several lines beside the two IDs, which are now on a line below when both do not fit. A comment count that wraps is no longer indented (closes dogcat-25b8).
 - **Cmd+K and a quick Enter in `dcat web` open the right match.** Enter before the matches had arrived opened one for the text before, often the Board (closes dogcat-4ut8).
 - **j and k on a filtered graph in `dcat web` skip the dimmed cards** (closes dogcat-1b7w).

@@ -22,6 +22,9 @@ if TYPE_CHECKING:
 pytestmark = pytest.mark.browser
 
 _NARROW = {"width": 900, "height": 800}
+# The narrowest window with the layout of a window, and a tablet in portrait.
+_NARROWEST = {"width": 761, "height": 800}
+_TABLET = {"width": 820, "height": 1180}
 _PHONE = {"width": 390, "height": 844}
 _BOARD = "/board?repo=orchard"
 _ISSUE = "/i/orchard?id=orchard-pres"
@@ -61,7 +64,7 @@ def _tab(page: Page, name: str) -> None:
     page.locator(".top nav a", has_text=name).click()
 
 
-@pytest.mark.parametrize("size", [_NARROW, _PHONE])
+@pytest.mark.parametrize("size", [_NARROW, _TABLET, _NARROWEST, _PHONE])
 @pytest.mark.parametrize(
     "path",
     [
@@ -76,6 +79,38 @@ def test_no_sideways_scrolling(
     page.set_viewport_size({"width": size["width"], "height": size["height"]})
     page.goto(several_repos + path)
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+
+
+@pytest.mark.parametrize("width", [761, 820, 861])
+def test_the_top_bar_fits_with_every_tab(
+    page: Page, web_stores: list[tuple[str, Path]], width: int
+) -> None:
+    """Also with the number of waiting agents, and without parts on top of others."""
+    folder = web_stores[0][1].parent
+    sessions = [
+        Session(f"id-{n}", f"Agent {n}", folder, "waiting", ()) for n in range(12)
+    ]
+    agents = Agents(
+        ["claude-code"],
+        [(name, path.parent) for name, path in web_stores],
+        web_stores,
+        adapters={"claude-code": ("Claude Code", lambda: sessions)},
+    )
+    agents.poll()
+    page.set_viewport_size({"width": width, "height": 800})
+    with running(Stores(web_stores), agents) as address:
+        page.goto(address)
+        expect(page.locator(".top .tab-agents")).to_contain_text("12")
+        boxes = page.evaluate(
+            """() => [...document.querySelectorAll(
+              ".drawer, .logo, .top nav a, .top form[role] input, .topview > summary"
+            )].map((x) => x.getBoundingClientRect()).filter((x) => x.width)
+              .map((x) => [x.left, x.right])"""
+        )
+        page.goto("about:blank")
+    assert len(boxes) == 9
+    assert all(right <= left for (_, right), (left, _) in itertools.pairwise(boxes))
+    assert boxes[-1][1] <= width
 
 
 @pytest.mark.parametrize("size", [_NARROW, _PHONE])
