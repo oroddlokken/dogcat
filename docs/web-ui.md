@@ -328,9 +328,10 @@ email = "me@work.example"
 - Four views, for one repo and for all of them: Overview, Flow, Activity and Open work. The left column keeps the view.
 - Overview and Flow have a timespan at the top right: 7 days, 4 weeks, 3 months, 6 months or 1 year, 7 days at first. It is text with a small arrow that opens a menu. The address has it, and other views and repos keep it. Activity and Open work have none.
 - Overview has a column per day for 7 days, and 13 or 14 columns for the others, so a column has more days in a longer timespan. The last one ends today, so every column has the same number of days.
-- Created and closed: created above the line and closed below it, with both numbers. Below, on the same dates, open issues as a line.
+- Created and closed: two lines on the same dates, created in amber and closed in green, with a pale fill below closed. Each date has both numbers in the colours of the lines, the higher one above the points and the lower one below. Open issues are a line with its own dates.
+- Open and Time to close are beside each other from 1081 pixels, and stacked below that.
 - Time to close: how many issues were closed within each time, from under 5 minutes to more than 7 days.
-- All repos: a table with a row per repo and the same columns, with the number of closed issues, darker where it is higher. The colours have the same scale for every repo. The repo that closed most is first, and one that closed nothing is not there.
+- All repos: a table with a row per repo and the same columns, with the number of closed issues, darker where it is higher and without a fill where it is 0. The colours have the same scale for every repo. The repo that closed most is first, and one that closed nothing is not there.
 - In the left column, the repos and "All" lead to their metrics.
 - The charts and lists have the full width of the window.
 - Text is a heading, a label or a number. No sentence explains a number, and nothing is compared with an earlier period.
@@ -427,7 +428,7 @@ These are not from the design of the pages.
 - Latest, or the issue list of a single repo, as the start page.
 - Graph: a row "Start next" above it, or columns by the number of steps to wait with the epics in a row above; only around one issue, or a free-form map with related issues.
 - Graph: unconnected issues folded or left out; closed issues dimmed, or no count of them; the same arrow, or none, for a deferred blocker; hiding what a filter leaves out, or the groups without a match.
-- Metrics: large numbers at the top, "5 more than 4 weeks ago", lists of the open issues by priority, type, state and label, buttons or a row of links for the timespan, and the median time to close; captions that explain the statistics. Created and closed side by side, or as a row per week. Open issues as numbers below the dates. A small chart or one bar for each repo. Flow as a grid of days and times, and times by priority. Activity with totals, the longest run, the busiest days and the hour of the day. Open work with its counts beside the chart, or as a line on the Overview, and a table by repo and age. A report in sentences. Comparing people, velocity and estimates.
+- Metrics: large numbers at the top, "5 more than 4 weeks ago", lists of the open issues by priority, type, state and label, buttons or a row of links for the timespan, and the median time to close; captions that explain the statistics. Created and closed side by side, as a row per week, or as bars above and below a line, wide or slim. Only closed issues. Open issues as numbers below the dates. A small chart or one bar for each repo. Flow as a grid of days and times, and times by priority. Activity with totals, the longest run, the busiest days and the hour of the day. Open work with its counts beside the chart, or as a line on the Overview, and a table by repo and age. A report in sentences. Comparing people, velocity and estimates.
 - Tab icon: half cat and half dog, the letter d with an ear, a paw print.
 - Agents tab, for an agent with several issues: only the newest, or with a count of the others; a line per issue, which looks like the lines of the subagents; the agent's row repeated for each issue.
 - Agents tab, the repo of an agent: only on agents without an issue, or only when an issue is in another repo.

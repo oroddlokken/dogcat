@@ -43,7 +43,7 @@ def test_fits_the_window(
         "[document.documentElement, document.querySelector('.mid')]"
         ".every((x) => x.scrollWidth <= x.clientWidth)"
     )
-    for dates in (".numbers .date", ".weeks thead span"):
+    for dates in (".numbers > section .date", ".pair .date", ".weeks thead span"):
         places = page.evaluate(
             """(dates) => [...document.querySelectorAll(dates)]
               .filter((x) => getComputedStyle(x).opacity === "1")
@@ -52,6 +52,44 @@ def test_fits_the_window(
         )
         assert len(places) >= least
         assert all(a[1] <= b[0] for a, b in itertools.pairwise(places)), places
+
+
+@pytest.mark.parametrize("width", [390, 1081, 1440])
+@pytest.mark.parametrize("span", ["", "?span=3m", "?span=4w"])
+def test_no_number_is_on_top_of_another(
+    page: Page, several_repos: str, width: int, span: str
+) -> None:
+    """Created and closed are often equal or 0, so their points are at one place."""
+    page.set_viewport_size({"width": width, "height": 900})
+    page.goto(f"{several_repos}/metrics{span}")
+    expect(page.locator(".times")).to_be_visible()
+    charts = page.evaluate(
+        """() => [...document.querySelectorAll(".numbers section > svg")].map((svg) =>
+          [...svg.querySelectorAll("text")]
+            .filter((x) => getComputedStyle(x).opacity === "1")
+            .map((x) => [x.textContent, x.getBoundingClientRect()])
+            .map(([text, x]) => [text, x.left, x.right, x.top, x.bottom]))"""
+    )
+    assert len(charts) == 2
+    for chart in charts:
+        assert len(chart) > 7
+        for a, b in itertools.combinations(chart, 2):
+            apart = a[2] <= b[1] or b[2] <= a[1] or a[4] <= b[3] or b[4] <= a[3]
+            assert apart, (a, b)
+
+
+@pytest.mark.parametrize(
+    ("width", "beside"), [(390, False), (1080, False), (1081, True)]
+)
+def test_open_is_beside_time_to_close(
+    page: Page, several_repos: str, width: int, beside: bool
+) -> None:
+    page.set_viewport_size({"width": width, "height": 900})
+    page.goto(f"{several_repos}/metrics")
+    first, second = (page.locator(".pair h2").nth(n).bounding_box() for n in (0, 1))
+    assert first
+    assert second
+    assert (first["y"] == second["y"]) is beside
 
 
 def test_a_repo_and_back(page: Page, several_repos: str) -> None:

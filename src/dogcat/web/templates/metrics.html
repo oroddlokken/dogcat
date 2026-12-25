@@ -4,35 +4,43 @@
 {% block numbers %}
 {% set columns = shown.columns %}
 {% set wide = 100 / columns | length %}
+{# The points of a line. "above" is the space above the highest one, and "zero" is where 0 is. -#}
+{% macro points(name, most, above, zero) %}{% for c in columns %}{{ ((loop.index0 + 0.5) * wide) | round(2) }},{{ (zero - (zero - above) * c[name] / most) | round(1) }} {% endfor %}{% endmacro %}
+{% macro under(name, most, above, zero) %}<polygon class="under" points="{{ (wide / 2) | round(2) }},{{ zero }} {{ points(name, most, above, zero) }}{{ (100 - wide / 2) | round(2) }},{{ zero }}"/>{% endmacro %}
 {% if shown.highest %}
 <section><p class="legend"><span><i class="created"></i>Created</span><span><i class="closed"></i>Closed</span></p>
-<svg height="400">
+<svg height="260">
+<svg height="214" viewBox="0 0 100 214" preserveAspectRatio="none">{{ under("closed", shown.highest, 24, 214) }}
+<polyline class="closed" points="{{ points("closed", shown.highest, 24, 214) }}"/><polyline class="created" points="{{ points("created", shown.highest, 24, 214) }}"/></svg>
 {% for c in columns %}
-{% set middle = ((loop.index0 + 0.5) * wide) | round(2) %}{% set left = ((loop.index0 + 0.1) * wide) | round(2) %}
-{% set up = (165 * c.created / shown.highest) | round(1) %}{% set down = (165 * c.closed / shown.highest) | round(1) %}
+{% set middle = ((loop.index0 + 0.5) * wide) | round(2) %}
+{% set created = (214 - 190 * c.created / shown.highest) | round(1) %}{% set closed = (214 - 190 * c.closed / shown.highest) | round(1) %}
+{# The higher number is above the points and the lower one below them. #}
+{% set up = created <= closed %}
 <g><title>{{ day(c.first) }}{% if c.last != c.first %} to {{ day(c.last) }}{% endif %}</title>
-<rect class="created" x="{{ left }}%" y="{{ 188 - up }}" width="{{ (0.8 * wide) | round(2) }}%" height="{{ up }}"/>
-<rect class="closed" x="{{ left }}%" y="190" width="{{ (0.8 * wide) | round(2) }}%" height="{{ down }}"/>
-{% if c.created %}<text x="{{ middle }}%" y="{{ 182 - up }}">{{ n(c.created) }}</text>{% endif %}
-{% if c.closed %}<text x="{{ middle }}%" y="{{ 205 + down }}">{{ n(c.closed) }}</text>{% endif %}
-<text class="date" x="{{ middle }}%" y="396">{{ day(c.first) }}</text></g>
+<circle class="closed" cx="{{ middle }}%" cy="{{ closed }}" r="4"/><circle class="created" cx="{{ middle }}%" cy="{{ created }}" r="4"/>
+<text class="created{{ "" if up else " low" }}" x="{{ middle }}%" y="{{ (created + (-11 if up else 20)) | round(1) }}">{{ n(c.created) }}</text>
+<text class="closed{{ " low" if up }}" x="{{ middle }}%" y="{{ (closed + (20 if up else -11)) | round(1) }}">{{ n(c.closed) }}</text>
+<text class="date" x="{{ middle }}%" y="256">{{ day(c.first) }}</text></g>
 {% endfor %}
 </svg></section>
 {% else %}<p class="sub">Nothing created or closed since {{ day(columns[0].first) }}.</p>{% endif %}
+<div class="pair">
 {% if shown.most_open %}
 <section><h2>Open</h2>
-<svg height="112">
-{% for c in columns %}{% if not loop.last %}<line class="trend" x1="{{ ((loop.index0 + 0.5) * wide) | round(2) }}%" y1="{{ (110 - 85 * c.open / shown.most_open) | round(1) }}" x2="{{ ((loop.index + 0.5) * wide) | round(2) }}%" y2="{{ (110 - 85 * loop.nextitem.open / shown.most_open) | round(1) }}"/>{% endif %}{% endfor %}
-{% for c in columns %}{% set middle = ((loop.index0 + 0.5) * wide) | round(2) %}{% set y = (110 - 85 * c.open / shown.most_open) | round(1) %}
-<circle class="closed" cx="{{ middle }}%" cy="{{ y }}" r="4"/><text x="{{ middle }}%" y="{{ y - 12 }}">{{ n(c.open) }}</text>{% endfor %}
-<line x2="100%" y1="111" y2="111"/>
+<svg height="190">
+<svg height="160" viewBox="0 0 100 160" preserveAspectRatio="none">{{ under("open", shown.most_open, 24, 160) }}<polyline class="closed" points="{{ points("open", shown.most_open, 24, 160) }}"/></svg>
+{% for c in columns %}{% set middle = ((loop.index0 + 0.5) * wide) | round(2) %}{% set y = (160 - 136 * c.open / shown.most_open) | round(1) %}
+<g><circle class="closed" cx="{{ middle }}%" cy="{{ y }}" r="3"/><text x="{{ middle }}%" y="{{ (y - 11) | round(1) }}">{{ n(c.open) }}</text>
+{% if columns | length < 10 or loop.index0 % 3 == 0 %}<text class="date" x="{{ middle }}%" y="182">{{ day(c.first) }}</text>{% endif %}</g>{% endfor %}
 </svg></section>
 {% endif %}
 {% if shown.times %}
 {% set most = shown.times | map(attribute="issues") | max %}
 <section><h2>Time to close</h2>
-<table class="times"><tbody>{% for t in shown.times %}<tr><th scope="row">{{ t.text }}</th><td><svg height="14" aria-hidden="true"><rect class="closed" width="{{ (100 * t.issues / most) | round(2) }}%" height="14"/></svg></td><td>{{ n(t.issues) }}</td></tr>{% endfor %}</tbody></table></section>
+<table class="times"><tbody>{% for t in shown.times %}<tr><th scope="row">{{ t.text }}</th><td><svg height="10" aria-hidden="true"><rect class="closed" width="{{ (100 * t.issues / most) | round(2) }}%" height="10" rx="4"/></svg></td><td>{{ n(t.issues) }}</td></tr>{% endfor %}</tbody></table></section>
 {% endif %}
+</div>
 {% if shown.repos and not repo and not single %}
 <section><table class="weeks"><thead><tr><th scope="col">Closed</th>{% for c in columns %}<th scope="col"><span>{{ day(c.first) }}</span></th>{% endfor %}</tr></thead><tbody>
 {% for r in shown.repos %}<tr><th scope="row"><a href="{{ url_for('metrics', repo=r.name, **metrics_kept) }}" title="{{ r.name }}">{{ r.name }}</a></th>{% for c in r.cells %}<td class="c{{ c.shade }}">{{ n(c.issues) if c.issues }}</td>{% endfor %}</tr>

@@ -165,6 +165,41 @@ def test_a_column_of_one_day_has_one_date(client: FlaskClient) -> None:
     assert all(" to " in x for x in weeks)
 
 
+def test_each_date_has_created_and_closed(client: FlaskClient) -> None:
+    """The higher number is above the points and the lower one below them."""
+    html = _html(client, "/metrics")
+    places = {
+        name: [
+            float(y)
+            for y in re.findall(
+                rf'<circle class="{name}"[^>]* cy="([^"]*)" r="4"', html
+            )
+        ]
+        for name in ("created", "closed")
+    }
+    numbers = {
+        name: [
+            float(y)
+            for y in re.findall(
+                rf'<text class="{name}(?: low)?"[^>]* y="([^"]*)"', html
+            )
+        ]
+        for name in ("created", "closed")
+    }
+    assert len(places["created"]) == len(numbers["created"]) == 7
+    assert len(places["closed"]) == len(numbers["closed"]) == 7
+    for created, closed, created_text, closed_text in zip(
+        places["created"],
+        places["closed"],
+        numbers["created"],
+        numbers["closed"],
+        strict=True,
+    ):
+        assert (created_text < closed_text) is (created <= closed)
+        assert min(created_text, closed_text) < min(created, closed)
+        assert max(created_text, closed_text) > max(created, closed)
+
+
 def test_page_of_one_repo(client: FlaskClient) -> None:
     html = _html(client, "/metrics?repo=orchard")
     assert "<title>orchard metrics " in html

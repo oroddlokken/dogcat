@@ -9,6 +9,7 @@
 ### Changed
 
 - **Metrics in `dcat web` shows the last 7 days at first.** "7 days" is a new choice in the timespan menu, with a column for each day. The default was 3 months, which is still in the menu (closes dogcat-3t8r).
+- **The Overview of Metrics in `dcat web` is easier to read.** Created and closed issues are two lines in different colours, with both numbers on each date, in place of wide bars. Open issues and the time to close are beside each other in a wide window, and days without closed issues are empty in the table of the repos (closes dogcat-5w9y).
 
 ### Development
 

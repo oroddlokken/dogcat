@@ -9,20 +9,21 @@
   --ink: #10201a; --mut: #4d6058; --hair: #cddbd3; --paper: #fff; --list: #edf4ef; --code: #edf4ef;
   --acc: #0e3f31; --selbg: #0e3f31; --sel: #ffe7a0; --pill: #fff; --pill-ink: #0e3f31;
   --red: #b8260f; --red-on-pill: #b8260f; --yel: #ffd24a; --focus: #0e7a5a;
+  --made: #c98500; --made-text: #8a5a00; /* created issues in a chart, and their number */
   --badge: 55% 86%; --badge-ink: 70% 18%;
   --rest: 600px; /* what the list must leave for the other columns */
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
     --g: #0a2119; --g2: #17453a; --ink: #e2ebe6; --mut: #9fb3a9; --hair: #26302b; --paper: #000; --list: #0c100e; --code: #161d19;
-    --acc: #8fe0c0; --selbg: #1c6049; --sel: #6b5410; --pill: #d9ebe2; --pill-ink: #0c2b22; --red: #ff8d75; --red-on-pill: #a3200b; --focus: #5fd0a5;
+    --acc: #8fe0c0; --selbg: #1c6049; --sel: #6b5410; --pill: #d9ebe2; --pill-ink: #0c2b22; --red: #ff8d75; --red-on-pill: #a3200b; --focus: #5fd0a5; --made: #d9962b; --made-text: #d9962b;
     --badge: 38% 25%; --badge-ink: 70% 88%;
   }
 }
 :root[data-theme="dark"] {
   color-scheme: dark;
   --g: #0a2119; --g2: #17453a; --ink: #e2ebe6; --mut: #9fb3a9; --hair: #26302b; --paper: #000; --list: #0c100e; --code: #161d19;
-  --acc: #8fe0c0; --selbg: #1c6049; --sel: #6b5410; --pill: #d9ebe2; --pill-ink: #0c2b22; --red: #ff8d75; --red-on-pill: #a3200b; --focus: #5fd0a5;
+  --acc: #8fe0c0; --selbg: #1c6049; --sel: #6b5410; --pill: #d9ebe2; --pill-ink: #0c2b22; --red: #ff8d75; --red-on-pill: #a3200b; --focus: #5fd0a5; --made: #d9962b; --made-text: #d9962b;
   --badge: 38% 25%; --badge-ink: 70% 88%;
 }
 :root[data-theme="light"] { color-scheme: light; }
@@ -503,23 +504,33 @@ html.mac .off-mac, html:not(.mac) .on-mac { display: none; }
 .numbers text { fill: var(--ink); font-size: 13px; text-anchor: middle; }
 .numbers .date { fill: var(--mut); }
 .numbers line { stroke: var(--hair); }
-.numbers .trend { stroke: var(--acc); stroke-width: 2; }
-.numbers .created { --made: color-mix(in srgb, var(--acc) 58%, var(--paper)); fill: var(--made); background: var(--made); }
-.numbers .closed { fill: var(--acc); background: var(--acc); }
+.numbers polyline { fill: none; stroke: var(--acc); stroke-width: 2; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+.numbers polyline.created { stroke: var(--made); }
+.numbers .under { fill: color-mix(in srgb, var(--acc) 9%, var(--paper)); }
+.numbers :is(circle, i).created { fill: var(--made); background: var(--made); }
+.numbers text.created { fill: var(--made-text); }
+/* An outline in the colour behind a number, where a steep line goes through it. */
+.numbers text:is(.created, .closed) { stroke: var(--paper); stroke-width: 4px; stroke-linejoin: round; paint-order: stroke; }
+.numbers text.low { stroke: color-mix(in srgb, var(--acc) 9%, var(--paper)); }
+.numbers :is(circle, rect, i, text).closed { fill: var(--acc); background: var(--acc); }
 .legend { display: flex; gap: 18px; margin-bottom: 18px; }
 .legend i { display: inline-block; width: 11px; height: 11px; margin-right: 7px; }
 .numbers table { width: 100%; }
 .numbers th { font-weight: 400; text-align: left; white-space: nowrap; }
+.pair { display: grid; gap: 36px 56px; margin-top: 36px; }
+@media (width > 1080px) { .pair:has(> section + section) { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.pair + section { margin-top: 36px; }
 .times { border-collapse: collapse; }
 .times :is(th, td) { padding: 7px 0; border-bottom: 1px solid var(--hair); }
 .times th { width: 110px; }
+.pair .times :is(th, td) { padding: 5px 0; border: 0; }
 .times td:last-child { width: 76px; text-align: right; }
 .weeks { table-layout: fixed; border-spacing: 2px; margin-inline: -2px; font-size: 13px; }
 .weeks th:first-child { width: 150px; overflow: hidden; text-overflow: ellipsis; }
 .weeks :is(td, thead th:not(:first-child)) { text-align: center; }
 .weeks thead th:not(:first-child) { color: var(--mut); }
-.weeks td { height: 26px; padding: 0; background: var(--shade); }
-.c0 { --shade: var(--list); }
+.weeks td { height: 26px; padding: 0; border-radius: 4px; background: var(--shade); }
+.c0 { --shade: none; }
 .c1 { --shade: color-mix(in srgb, var(--acc) 12%, var(--paper)); }
 .c2 { --shade: color-mix(in srgb, var(--acc) 26%, var(--paper)); }
 .c3 { --shade: color-mix(in srgb, var(--acc) 40%, var(--paper)); }
