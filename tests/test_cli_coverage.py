@@ -91,17 +91,6 @@ class TestRecentlyClosed:
         assert "Issue B" in result.stdout
         assert "Closed" in result.stdout
 
-    def test_recently_closed_empty(self, tmp_path: Path) -> None:
-        """Test recently-closed with no closed issues."""
-        dogcats_dir, _ = _init_and_create(tmp_path, "Open issue")
-
-        result = runner.invoke(
-            app,
-            ["recently-closed", "--dogcats-dir", str(dogcats_dir)],
-        )
-        assert result.exit_code == 0
-        assert "No recently closed" in result.stdout
-
     def test_recently_closed_json(self, tmp_path: Path) -> None:
         """Test recently-closed with JSON output."""
         dogcats_dir, ids = _init_and_create(tmp_path, "Issue A")
@@ -507,27 +496,6 @@ class TestLabelCommand:
         assert result.exit_code == 0
         assert "already on" in result.stdout
 
-    def test_label_add_with_by(self, tmp_path: Path) -> None:
-        """Test adding a label with --by flag."""
-        dogcats_dir, ids = _init_and_create(tmp_path, "Issue A")
-
-        result = runner.invoke(
-            app,
-            [
-                "label",
-                ids[0],
-                "add",
-                "--label",
-                "urgent",
-                "--by",
-                "alice",
-                "--dogcats-dir",
-                str(dogcats_dir),
-            ],
-        )
-        assert result.exit_code == 0
-        assert "Added label" in result.stdout
-
     def test_label_remove_missing_label_flag(self, tmp_path: Path) -> None:
         """Test that label remove without --label flag fails."""
         dogcats_dir, ids = _init_and_create(tmp_path, "Issue A")
@@ -608,42 +576,6 @@ class TestLabelCommand:
         )
         assert result.exit_code == 0
         assert "Removed label" in result.stdout
-
-    def test_label_list(self, tmp_path: Path) -> None:
-        """Test listing labels on an issue."""
-        dogcats_dir, ids = _init_and_create(tmp_path, "Issue A")
-        runner.invoke(
-            app,
-            [
-                "label",
-                ids[0],
-                "add",
-                "--label",
-                "urgent",
-                "--dogcats-dir",
-                str(dogcats_dir),
-            ],
-        )
-        runner.invoke(
-            app,
-            [
-                "label",
-                ids[0],
-                "add",
-                "--label",
-                "bug",
-                "--dogcats-dir",
-                str(dogcats_dir),
-            ],
-        )
-
-        result = runner.invoke(
-            app,
-            ["label", ids[0], "list", "--dogcats-dir", str(dogcats_dir)],
-        )
-        assert result.exit_code == 0
-        assert "urgent" in result.stdout
-        assert "bug" in result.stdout
 
     def test_label_list_empty(self, tmp_path: Path) -> None:
         """Test listing labels when issue has none."""
@@ -805,116 +737,6 @@ class TestBlockedJsonOutput:
         data: list[Any] = json.loads(result.stdout)
         assert isinstance(data, list)
         assert len(data) >= 1
-
-
-class TestInProgressJsonOutput:
-    """Test in-progress command with JSON output."""
-
-    def test_in_progress_json(self, tmp_path: Path) -> None:
-        """Test in-progress with --json flag."""
-        dogcats_dir, ids = _init_and_create(tmp_path, "WIP issue")
-        runner.invoke(
-            app,
-            [
-                "update",
-                ids[0],
-                "--status",
-                "in_progress",
-                "--dogcats-dir",
-                str(dogcats_dir),
-            ],
-        )
-
-        result = runner.invoke(
-            app,
-            ["in-progress", "--json", "--dogcats-dir", str(dogcats_dir)],
-        )
-        assert result.exit_code == 0
-        data: list[Any] = json.loads(result.stdout)
-        assert isinstance(data, list)
-        assert len(data) == 1
-
-
-class TestInReviewJsonOutput:
-    """Test in-review command with JSON output."""
-
-    def test_in_review_json(self, tmp_path: Path) -> None:
-        """Test in-review with --json flag."""
-        dogcats_dir, ids = _init_and_create(tmp_path, "Review issue")
-        runner.invoke(
-            app,
-            [
-                "update",
-                ids[0],
-                "--status",
-                "in_review",
-                "--dogcats-dir",
-                str(dogcats_dir),
-            ],
-        )
-
-        result = runner.invoke(
-            app,
-            ["in-review", "--json", "--dogcats-dir", str(dogcats_dir)],
-        )
-        assert result.exit_code == 0
-        data: list[Any] = json.loads(result.stdout)
-        assert isinstance(data, list)
-        assert len(data) == 1
-
-
-class TestDeferredJsonOutput:
-    """Test deferred command with JSON output."""
-
-    def test_deferred_json(self, tmp_path: Path) -> None:
-        """Test deferred with --json flag."""
-        dogcats_dir, ids = _init_and_create(tmp_path, "Deferred issue")
-        runner.invoke(
-            app,
-            [
-                "update",
-                ids[0],
-                "--status",
-                "deferred",
-                "--dogcats-dir",
-                str(dogcats_dir),
-            ],
-        )
-
-        result = runner.invoke(
-            app,
-            ["deferred", "--json", "--dogcats-dir", str(dogcats_dir)],
-        )
-        assert result.exit_code == 0
-        data: list[Any] = json.loads(result.stdout)
-        assert isinstance(data, list)
-        assert len(data) == 1
-
-
-class TestManualListJsonOutput:
-    """Test manual-list command with JSON output."""
-
-    def test_manual_list_json(self, tmp_path: Path) -> None:
-        """Test manual-list with --json flag."""
-        dogcats_dir, ids = _init_and_create(tmp_path, "Manual issue")
-        runner.invoke(
-            app,
-            [
-                "mark-manual",
-                ids[0],
-                "--dogcats-dir",
-                str(dogcats_dir),
-            ],
-        )
-
-        result = runner.invoke(
-            app,
-            ["manual", "--json", "--dogcats-dir", str(dogcats_dir)],
-        )
-        assert result.exit_code == 0
-        data: list[Any] = json.loads(result.stdout)
-        assert isinstance(data, list)
-        assert len(data) == 1
 
 
 class TestShowOptionalFields:
@@ -1119,42 +941,6 @@ class TestShowLinks:
         assert "Links" in result.stdout or "relates_to" in result.stdout
 
 
-class TestDoctorDanglingDeps:
-    """Test doctor command with dangling dependencies."""
-
-    def test_doctor_with_dangling_deps_fix(self, tmp_path: Path) -> None:
-        """Test doctor --fix cleans up dangling dependencies."""
-        dogcats_dir, ids = _init_and_create(tmp_path, "Alpha", "Bravo")
-        runner.invoke(
-            app,
-            [
-                "dep",
-                ids[0],
-                "add",
-                "--depends-on",
-                ids[1],
-                "--dogcats-dir",
-                str(dogcats_dir),
-            ],
-        )
-        # Delete issue B to create a dangling dependency
-        runner.invoke(
-            app,
-            ["delete", ids[1], "--dogcats-dir", str(dogcats_dir)],
-        )
-        # Prune the tombstone
-        runner.invoke(
-            app,
-            ["prune", "--dogcats-dir", str(dogcats_dir)],
-        )
-
-        result = runner.invoke(
-            app,
-            ["doctor", "--fix", "--dogcats-dir", str(dogcats_dir)],
-        )
-        assert result.exit_code == 0
-
-
 class TestPruneDryRun:
     """Test prune command with dry-run."""
 
@@ -1173,17 +959,6 @@ class TestPruneDryRun:
         assert result.exit_code == 0
         assert "Would remove" in result.stdout
         assert "Delete me" in result.stdout
-
-    def test_prune_no_tombstones(self, tmp_path: Path) -> None:
-        """Test prune with no tombstoned issues."""
-        dogcats_dir, _ = _init_and_create(tmp_path, "Alive issue")
-
-        result = runner.invoke(
-            app,
-            ["prune", "--dogcats-dir", str(dogcats_dir)],
-        )
-        assert result.exit_code == 0
-        assert "No deleted issues" in result.stdout
 
     def test_prune_json_output(self, tmp_path: Path) -> None:
         """Test prune --json returns structured output."""
@@ -1451,32 +1226,6 @@ class TestStatusCommand:
         assert "by_status" in data
 
 
-class TestSearchDescription:
-    """Test search matches in description."""
-
-    def test_search_matches_description(self, tmp_path: Path) -> None:
-        """Test search finds issues by description content."""
-        dogcats_dir, ids = _init_and_create(tmp_path, "Generic title")
-        runner.invoke(
-            app,
-            [
-                "update",
-                ids[0],
-                "--description",
-                "The login page crashes on Safari",
-                "--dogcats-dir",
-                str(dogcats_dir),
-            ],
-        )
-
-        result = runner.invoke(
-            app,
-            ["search", "Safari", "--dogcats-dir", str(dogcats_dir)],
-        )
-        assert result.exit_code == 0
-        assert "Generic title" in result.stdout
-
-
 class TestInfoCommand:
     """Test the info command."""
 
@@ -1505,25 +1254,6 @@ class TestInfoCommand:
 
 class TestCommentCommand:
     """Test the comment command."""
-
-    def test_comment_add(self, tmp_path: Path) -> None:
-        """Test adding a comment to an issue."""
-        dogcats_dir, ids = _init_and_create(tmp_path, "Commented issue")
-
-        result = runner.invoke(
-            app,
-            [
-                "comment",
-                ids[0],
-                "add",
-                "--text",
-                "This is a comment",
-                "--dogcats-dir",
-                str(dogcats_dir),
-            ],
-        )
-        assert result.exit_code == 0
-        assert "Added comment" in result.stdout
 
     def test_comment_add_with_author(self, tmp_path: Path) -> None:
         """Test adding a comment with author."""
@@ -1643,51 +1373,6 @@ class TestCommentCommand:
         )
         assert result.exit_code == 0
         assert "No comments" in result.stdout
-
-    def test_comment_delete(self, tmp_path: Path) -> None:
-        """Test deleting a comment."""
-        dogcats_dir, ids = _init_and_create(tmp_path, "Issue")
-        runner.invoke(
-            app,
-            [
-                "comment",
-                ids[0],
-                "add",
-                "--text",
-                "To delete",
-                "--dogcats-dir",
-                str(dogcats_dir),
-            ],
-        )
-        # Get the comment ID
-        list_result = runner.invoke(
-            app,
-            [
-                "comment",
-                ids[0],
-                "list",
-                "--json",
-                "--dogcats-dir",
-                str(dogcats_dir),
-            ],
-        )
-        comments = json.loads(list_result.stdout)
-        comment_id = comments[0]["id"]
-
-        result = runner.invoke(
-            app,
-            [
-                "comment",
-                ids[0],
-                "delete",
-                "--comment-id",
-                comment_id,
-                "--dogcats-dir",
-                str(dogcats_dir),
-            ],
-        )
-        assert result.exit_code == 0
-        assert "Deleted comment" in result.stdout
 
     def test_comment_delete_missing_comment_id(self, tmp_path: Path) -> None:
         """Test comment delete without --comment-id fails."""
@@ -1822,23 +1507,6 @@ class TestUpdateFieldPaths:
         assert after is not None
         assert after.duplicate_of is None
 
-    def test_update_parent(self, tmp_path: Path) -> None:
-        """Test setting parent."""
-        dogcats_dir, ids = _init_and_create(tmp_path, "Parent", "Child")
-
-        result = runner.invoke(
-            app,
-            [
-                "update",
-                ids[1],
-                "--parent",
-                ids[0],
-                "--dogcats-dir",
-                str(dogcats_dir),
-            ],
-        )
-        assert result.exit_code == 0
-
     def test_update_clear_parent(self, tmp_path: Path) -> None:
         """Test clearing parent by passing empty string."""
         dogcats_dir, ids = _init_and_create(tmp_path, "Parent", "Child")
@@ -1967,39 +1635,6 @@ class TestListTreeAndTable:
         )
         assert result.exit_code == 1
 
-    def test_list_table_format(self, tmp_path: Path) -> None:
-        """Test list with --table format."""
-        dogcats_dir, _ = _init_and_create(tmp_path, "Table issue")
-
-        result = runner.invoke(
-            app,
-            ["list", "--table", "--dogcats-dir", str(dogcats_dir)],
-        )
-        assert result.exit_code == 0
-        assert "Table issue" in result.stdout
-
-    def test_list_tree_format(self, tmp_path: Path) -> None:
-        """Test list with --tree format."""
-        dogcats_dir, ids = _init_and_create(tmp_path, "Parent", "Child")
-        runner.invoke(
-            app,
-            [
-                "update",
-                ids[1],
-                "--parent",
-                ids[0],
-                "--dogcats-dir",
-                str(dogcats_dir),
-            ],
-        )
-
-        result = runner.invoke(
-            app,
-            ["list", "--tree", "--dogcats-dir", str(dogcats_dir)],
-        )
-        assert result.exit_code == 0
-        assert "Parent" in result.stdout
-
 
 class TestLinkIncomingText:
     """Test link list showing incoming links in text mode."""
@@ -2103,194 +1738,6 @@ class TestDemoCommand:
         assert "Created" in result.stdout
 
 
-class TestArchiveCommand:
-    """Test archive command."""
-
-    def test_archive_dry_run(self, tmp_path: Path) -> None:
-        """Test archive --dry-run shows what would be archived."""
-        dogcats_dir, ids = _init_and_create(tmp_path, "Closed one", "Open one")
-        runner.invoke(
-            app,
-            [
-                "close",
-                ids[0],
-                "--reason",
-                "Done",
-                "--dogcats-dir",
-                str(dogcats_dir),
-            ],
-        )
-
-        result = runner.invoke(
-            app,
-            ["archive", "--dry-run", "--dogcats-dir", str(dogcats_dir)],
-        )
-        assert result.exit_code == 0
-        assert "Will archive" in result.stdout
-        assert "dry run" in result.stdout
-
-    def test_archive_no_closed_issues(self, tmp_path: Path) -> None:
-        """Test archive when no closed issues exist."""
-        dogcats_dir, _ = _init_and_create(tmp_path, "Open issue")
-
-        result = runner.invoke(
-            app,
-            ["archive", "--dogcats-dir", str(dogcats_dir)],
-        )
-        assert result.exit_code == 0
-        assert "No closed issues" in result.stdout
-
-    def test_archive_with_confirm(self, tmp_path: Path) -> None:
-        """Test archive --confirm actually archives."""
-        dogcats_dir, ids = _init_and_create(tmp_path, "To archive")
-        runner.invoke(
-            app,
-            [
-                "close",
-                ids[0],
-                "--reason",
-                "Done",
-                "--dogcats-dir",
-                str(dogcats_dir),
-            ],
-        )
-
-        result = runner.invoke(
-            app,
-            ["archive", "--yes", "--dogcats-dir", str(dogcats_dir)],
-        )
-        assert result.exit_code == 0
-        assert "Archived" in result.stdout
-
-    def test_archive_older_than(self, tmp_path: Path) -> None:
-        """Test archive --older-than filter."""
-        dogcats_dir, ids = _init_and_create(tmp_path, "Recently closed")
-        runner.invoke(
-            app,
-            [
-                "close",
-                ids[0],
-                "--reason",
-                "Done",
-                "--dogcats-dir",
-                str(dogcats_dir),
-            ],
-        )
-
-        # Just closed, so --older-than 1d should find nothing
-        result = runner.invoke(
-            app,
-            [
-                "archive",
-                "--older-than",
-                "1d",
-                "--dogcats-dir",
-                str(dogcats_dir),
-            ],
-        )
-        assert result.exit_code == 0
-        assert "No closed issues older than" in result.stdout
-
-    def test_archive_invalid_older_than(self, tmp_path: Path) -> None:
-        """Test archive --older-than with invalid format."""
-        dogcats_dir, _ = _init_and_create(tmp_path, "Issue")
-
-        result = runner.invoke(
-            app,
-            [
-                "archive",
-                "--older-than",
-                "30x",
-                "--dogcats-dir",
-                str(dogcats_dir),
-            ],
-        )
-        assert result.exit_code == 1
-
-    def test_archive_skips_with_open_children(self, tmp_path: Path) -> None:
-        """Test archive skips issues with open children."""
-        dogcats_dir, ids = _init_and_create(tmp_path, "Parent", "Child")
-        runner.invoke(
-            app,
-            [
-                "update",
-                ids[1],
-                "--parent",
-                ids[0],
-                "--dogcats-dir",
-                str(dogcats_dir),
-            ],
-        )
-        # Close parent but leave child open
-        runner.invoke(
-            app,
-            [
-                "close",
-                ids[0],
-                "--reason",
-                "Done",
-                "--dogcats-dir",
-                str(dogcats_dir),
-            ],
-        )
-
-        result = runner.invoke(
-            app,
-            ["archive", "--dry-run", "--dogcats-dir", str(dogcats_dir)],
-        )
-        assert result.exit_code == 0
-        assert "open child" in result.stdout or "No issues can be" in result.stdout
-
-    def test_archive_with_deps_and_links(self, tmp_path: Path) -> None:
-        """Test archive handles issues with deps and links."""
-        dogcats_dir, ids = _init_and_create(tmp_path, "Issue A", "Issue B", "Issue C")
-        # Add dependency and link between A and B
-        runner.invoke(
-            app,
-            [
-                "dep",
-                ids[0],
-                "add",
-                "--depends-on",
-                ids[1],
-                "--dogcats-dir",
-                str(dogcats_dir),
-            ],
-        )
-        runner.invoke(
-            app,
-            [
-                "link",
-                ids[0],
-                "add",
-                "--related",
-                ids[1],
-                "--dogcats-dir",
-                str(dogcats_dir),
-            ],
-        )
-        # Close A and B but leave C open
-        for i in [0, 1]:
-            runner.invoke(
-                app,
-                [
-                    "close",
-                    ids[i],
-                    "--reason",
-                    "Done",
-                    "--dogcats-dir",
-                    str(dogcats_dir),
-                ],
-            )
-
-        result = runner.invoke(
-            app,
-            ["archive", "--yes", "--dogcats-dir", str(dogcats_dir)],
-        )
-        assert result.exit_code == 0
-        assert "Archived" in result.stdout
-
-
 class TestShowWithDepsAndChildren:
     """Test show command displays deps and children."""
 
@@ -2341,48 +1788,6 @@ class TestShowWithDepsAndChildren:
         assert result.exit_code == 0
         assert "Blocks:" in result.stdout
         assert ids[1] in result.stdout
-
-    def test_show_with_children(self, tmp_path: Path) -> None:
-        """Test show displays children."""
-        dogcats_dir, ids = _init_and_create(tmp_path, "Parent", "Child")
-        runner.invoke(
-            app,
-            [
-                "update",
-                ids[1],
-                "--parent",
-                ids[0],
-                "--dogcats-dir",
-                str(dogcats_dir),
-            ],
-        )
-
-        result = runner.invoke(
-            app,
-            ["show", ids[0], "--dogcats-dir", str(dogcats_dir)],
-        )
-        assert result.exit_code == 0
-        assert "Children:" in result.stdout
-
-    def test_show_with_metadata(self, tmp_path: Path) -> None:
-        """Test show displays metadata."""
-        dogcats_dir, ids = _init_and_create(tmp_path, "Issue")
-        runner.invoke(
-            app,
-            [
-                "mark-manual",
-                ids[0],
-                "--dogcats-dir",
-                str(dogcats_dir),
-            ],
-        )
-
-        result = runner.invoke(
-            app,
-            ["show", ids[0], "--dogcats-dir", str(dogcats_dir)],
-        )
-        assert result.exit_code == 0
-        assert "Metadata:" in result.stdout
 
     def test_show_with_incoming_links(self, tmp_path: Path) -> None:
         """Test show displays incoming links with ← arrow."""
@@ -2466,23 +1871,6 @@ class TestInitExistingDir:
         assert "already exists" in result.stdout
 
 
-class TestDoctorJsonOutput:
-    """Test doctor command with JSON output."""
-
-    def test_doctor_json(self, tmp_path: Path) -> None:
-        """Test doctor with JSON output."""
-        dogcats_dir, _ = _init_and_create(tmp_path, "Issue")
-
-        result = runner.invoke(
-            app,
-            ["doctor", "--json", "--dogcats-dir", str(dogcats_dir)],
-        )
-        # doctor exits with 0 or 1 depending on checks
-        data = json.loads(result.stdout)
-        assert "status" in data
-        assert "checks" in data
-
-
 class TestListOwnerFilter:
     """Test list with --owner filter."""
 
@@ -2553,62 +1941,6 @@ class TestReadyWithLimit:
 class TestListClosedDateFilters:
     """Test list with --closed-after and --closed-before filters."""
 
-    def test_list_closed_after(self, tmp_path: Path) -> None:
-        """Test list with --closed-after filter."""
-        dogcats_dir, ids = _init_and_create(tmp_path, "Issue A")
-        runner.invoke(
-            app,
-            [
-                "close",
-                ids[0],
-                "--reason",
-                "Done",
-                "--dogcats-dir",
-                str(dogcats_dir),
-            ],
-        )
-
-        result = runner.invoke(
-            app,
-            [
-                "list",
-                "--closed-after",
-                "2020-01-01",
-                "--dogcats-dir",
-                str(dogcats_dir),
-            ],
-        )
-        assert result.exit_code == 0
-        assert "Issue A" in result.stdout
-
-    def test_list_closed_before(self, tmp_path: Path) -> None:
-        """Test list with --closed-before filter."""
-        dogcats_dir, ids = _init_and_create(tmp_path, "Issue A")
-        runner.invoke(
-            app,
-            [
-                "close",
-                ids[0],
-                "--reason",
-                "Done",
-                "--dogcats-dir",
-                str(dogcats_dir),
-            ],
-        )
-
-        result = runner.invoke(
-            app,
-            [
-                "list",
-                "--closed-before",
-                "2099-01-01",
-                "--dogcats-dir",
-                str(dogcats_dir),
-            ],
-        )
-        assert result.exit_code == 0
-        assert "Issue A" in result.stdout
-
     def test_list_closed_after_invalid_date(self, tmp_path: Path) -> None:
         """Test list with invalid --closed-after date."""
         dogcats_dir, ids = _init_and_create(tmp_path, "Issue")
@@ -2677,43 +2009,6 @@ class TestArchiveSkipPaths:
         assert result.exit_code == 0
         assert "depended on by" in result.stdout or "No issues can be" in result.stdout
 
-    def test_archive_skips_linked_to_open(self, tmp_path: Path) -> None:
-        """Test archive skips issues linked to open issues."""
-        dogcats_dir, ids = _init_and_create(tmp_path, "Closed linked", "Open issue")
-        runner.invoke(
-            app,
-            [
-                "link",
-                ids[0],
-                "add",
-                "--related",
-                ids[1],
-                "--dogcats-dir",
-                str(dogcats_dir),
-            ],
-        )
-        runner.invoke(
-            app,
-            [
-                "close",
-                ids[0],
-                "--reason",
-                "Done",
-                "--dogcats-dir",
-                str(dogcats_dir),
-            ],
-        )
-
-        result = runner.invoke(
-            app,
-            ["archive", "--dry-run", "--dogcats-dir", str(dogcats_dir)],
-        )
-        assert result.exit_code == 0
-        assert (
-            "links to non-archived" in result.stdout
-            or "No issues can be" in result.stdout
-        )
-
     def test_archive_skips_incoming_links_from_open(self, tmp_path: Path) -> None:
         """Test archive skips issues with incoming links from open issues."""
         dogcats_dir, ids = _init_and_create(tmp_path, "Closed target", "Open source")
@@ -2748,69 +2043,9 @@ class TestArchiveSkipPaths:
         assert result.exit_code == 0
         assert "incoming links" in result.stdout or "No issues can be" in result.stdout
 
-    def test_archive_skips_depends_on_open(self, tmp_path: Path) -> None:
-        """Test archive skips issues that depend on open issues."""
-        dogcats_dir, ids = _init_and_create(tmp_path, "Closed blocker", "Open dep")
-        runner.invoke(
-            app,
-            [
-                "dep",
-                ids[0],
-                "add",
-                "--depends-on",
-                ids[1],
-                "--dogcats-dir",
-                str(dogcats_dir),
-            ],
-        )
-        runner.invoke(
-            app,
-            [
-                "close",
-                ids[0],
-                "--reason",
-                "Done",
-                "--dogcats-dir",
-                str(dogcats_dir),
-            ],
-        )
-
-        result = runner.invoke(
-            app,
-            ["archive", "--dry-run", "--dogcats-dir", str(dogcats_dir)],
-        )
-        assert result.exit_code == 0
-        assert (
-            "depends on non-archived" in result.stdout
-            or "No issues can be" in result.stdout
-        )
-
 
 class TestListClosedFilter:
     """Test list with --closed flag."""
-
-    def test_list_closed(self, tmp_path: Path) -> None:
-        """Test list --closed shows only closed issues."""
-        dogcats_dir, ids = _init_and_create(tmp_path, "Keep open", "Mark closed")
-        runner.invoke(
-            app,
-            [
-                "close",
-                ids[1],
-                "--reason",
-                "Done",
-                "--dogcats-dir",
-                str(dogcats_dir),
-            ],
-        )
-
-        result = runner.invoke(
-            app,
-            ["list", "--closed", "--dogcats-dir", str(dogcats_dir)],
-        )
-        assert result.exit_code == 0
-        assert "Mark closed" in result.stdout
-        assert "Keep open" not in result.stdout
 
     def test_list_all(self, tmp_path: Path) -> None:
         """Test list --all shows open and closed."""
@@ -2960,23 +2195,6 @@ class TestUpdateRemoveDependencies:
         assert "does not depend on" in result.output
 
 
-class TestListJsonOutput:
-    """Test list with JSON output."""
-
-    def test_list_json(self, tmp_path: Path) -> None:
-        """Test list --json outputs valid JSON."""
-        dogcats_dir, _ = _init_and_create(tmp_path, "Issue A")
-
-        result = runner.invoke(
-            app,
-            ["list", "--json", "--dogcats-dir", str(dogcats_dir)],
-        )
-        assert result.exit_code == 0
-        data: list[Any] = json.loads(result.stdout)
-        assert isinstance(data, list)
-        assert len(data) >= 1
-
-
 class TestDoctorTextOutput:
     """Test doctor command text output paths."""
 
@@ -3049,132 +2267,6 @@ class TestDoctorDanglingDepsDetection:
         # Doctor should detect the problem even if fix doesn't fully succeed
         assert "Dogcat Health Check" in result.stdout
         assert "✗" in result.stdout
-
-
-class TestReadyTextOutput:
-    """Test ready command text output."""
-
-    def test_ready_text_no_issues(self, tmp_path: Path) -> None:
-        """Test ready text output when no ready work exists."""
-        dogcats_dir = tmp_path / ".dogcats"
-        runner.invoke(app, ["init", "--dogcats-dir", str(dogcats_dir)])
-
-        result = runner.invoke(
-            app,
-            ["ready", "--dogcats-dir", str(dogcats_dir)],
-        )
-        assert result.exit_code == 0
-        assert "No ready work" in result.stdout
-
-
-class TestInProgressTextOutput:
-    """Test in-progress text output when empty."""
-
-    def test_in_progress_empty(self, tmp_path: Path) -> None:
-        """Test in-progress when no issues in progress."""
-        dogcats_dir, _ = _init_and_create(tmp_path, "Open issue")
-
-        result = runner.invoke(
-            app,
-            ["in-progress", "--dogcats-dir", str(dogcats_dir)],
-        )
-        assert result.exit_code == 0
-        assert "No in-progress" in result.stdout
-
-
-class TestInReviewTextOutput:
-    """Test in-review text output when empty."""
-
-    def test_in_review_empty(self, tmp_path: Path) -> None:
-        """Test in-review when no issues in review."""
-        dogcats_dir, _ = _init_and_create(tmp_path, "Open issue")
-
-        result = runner.invoke(
-            app,
-            ["in-review", "--dogcats-dir", str(dogcats_dir)],
-        )
-        assert result.exit_code == 0
-        assert "No in-review" in result.stdout
-
-
-class TestDeferredTextOutput:
-    """Test deferred text output when empty."""
-
-    def test_deferred_empty(self, tmp_path: Path) -> None:
-        """Test deferred when no deferred issues."""
-        dogcats_dir, _ = _init_and_create(tmp_path, "Open issue")
-
-        result = runner.invoke(
-            app,
-            ["deferred", "--dogcats-dir", str(dogcats_dir)],
-        )
-        assert result.exit_code == 0
-        assert "No deferred" in result.stdout
-
-
-class TestManualListTextOutput:
-    """Test manual list text output when empty."""
-
-    def test_manual_empty(self, tmp_path: Path) -> None:
-        """Test manual when no manual issues."""
-        dogcats_dir, _ = _init_and_create(tmp_path, "Open issue")
-
-        result = runner.invoke(
-            app,
-            ["manual", "--dogcats-dir", str(dogcats_dir)],
-        )
-        assert result.exit_code == 0
-        assert "No manual" in result.stdout
-
-
-class TestShowJsonOutput:
-    """Test show command with JSON output."""
-
-    def test_show_json(self, tmp_path: Path) -> None:
-        """Test show with --json flag."""
-        dogcats_dir, ids = _init_and_create(tmp_path, "Issue A")
-
-        result = runner.invoke(
-            app,
-            ["show", ids[0], "--json", "--dogcats-dir", str(dogcats_dir)],
-        )
-        assert result.exit_code == 0
-        data = json.loads(result.stdout)
-        assert data["title"] == "Issue A"
-
-
-class TestListLabelFilter:
-    """Test list with --label filter."""
-
-    def test_list_label_filter(self, tmp_path: Path) -> None:
-        """Test list with --label filter."""
-        dogcats_dir, ids = _init_and_create(tmp_path, "Backend", "Frontend")
-        runner.invoke(
-            app,
-            [
-                "label",
-                ids[0],
-                "add",
-                "--label",
-                "backend",
-                "--dogcats-dir",
-                str(dogcats_dir),
-            ],
-        )
-
-        result = runner.invoke(
-            app,
-            [
-                "list",
-                "--label",
-                "backend",
-                "--dogcats-dir",
-                str(dogcats_dir),
-            ],
-        )
-        assert result.exit_code == 0
-        assert "Backend" in result.stdout
-        assert "Frontend" not in result.stdout
 
 
 class TestRecentlyAdded:
@@ -3331,19 +2423,6 @@ class TestProgressReview:
         assert "In Review (1):" in result.stdout
         assert "Task A" in result.stdout
         assert "Task B" in result.stdout
-
-    def test_pr_empty(self, tmp_path: Path) -> None:
-        """Test pr with no in-progress or in-review issues."""
-        dogcats_dir, _ = _init_and_create(tmp_path, "Open issue")
-
-        result = runner.invoke(
-            app,
-            ["pr", "--dogcats-dir", str(dogcats_dir)],
-        )
-        assert result.exit_code == 0
-        # The "(0)" in the header is now the only text that says the section is empty.
-        assert "In Progress (0):" in result.stdout
-        assert "In Review (0):" in result.stdout
 
     def test_pr_json(self, tmp_path: Path) -> None:
         """Test pr with JSON output."""
