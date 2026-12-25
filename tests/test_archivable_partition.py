@@ -6,7 +6,7 @@ Each skip-reason test covers one branch and asserts the reason string.
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 import pytest
 
@@ -24,9 +24,9 @@ def storage(tmp_path: Path) -> JSONLStorage:
 
 
 def _make(
-    storage: JSONLStorage, issue_id: str, status: Status = Status.CLOSED, **kw: object
+    storage: JSONLStorage, issue_id: str, status: Status = Status.CLOSED, **kw: Any
 ) -> Issue:
-    issue = Issue(id=issue_id, title=f"Issue {issue_id}", status=status, **kw)  # type: ignore[arg-type]
+    issue = Issue(id=issue_id, title=f"Issue {issue_id}", status=status, **kw)
     return storage.create(issue)
 
 
@@ -213,7 +213,7 @@ class TestPartitionArchivableInIsolation:
             def get_incoming_links(self, _issue_id: str) -> list[object]:
                 return []
 
-        partition = partition_archivable([clean, blocked], FakeQueries())  # type: ignore[arg-type]
+        partition = partition_archivable([clean, blocked], FakeQueries())  # type: ignore[arg-type]  # ty: ignore[invalid-argument-type]
         assert [i.full_id for i in partition.archivable] == [clean.full_id]
         assert len(partition.skipped) == 1
         skipped_issue, reason = partition.skipped[0]

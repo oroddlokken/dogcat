@@ -8,6 +8,7 @@ dicts/lists without a constructed store.
 from __future__ import annotations
 
 from datetime import UTC, datetime
+from typing import Any
 
 from dogcat._queries import children_of, dangling_dependencies, filter_issues
 from dogcat.models import (
@@ -22,8 +23,8 @@ from dogcat.models import (
 _TS = datetime(2026, 7, 14, tzinfo=UTC)
 
 
-def _issue(issue_id: str, **kw: object) -> Issue:
-    return Issue(id=issue_id, title=issue_id, created_at=_TS, updated_at=_TS, **kw)  # type: ignore[arg-type]
+def _issue(issue_id: str, **kw: Any) -> Issue:
+    return Issue(id=issue_id, title=issue_id, created_at=_TS, updated_at=_TS, **kw)
 
 
 class TestFilterIssues:

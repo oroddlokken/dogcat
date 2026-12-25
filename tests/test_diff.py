@@ -8,11 +8,15 @@ every end-to-end test while writing wrong events to the event log.
 from __future__ import annotations
 
 from enum import Enum
+from typing import TYPE_CHECKING
 
 import pytest
 
 from dogcat._diff import field_value, tracked_changes
 from dogcat.models import IssueType, Status
+
+if TYPE_CHECKING:
+    from collections.abc import Iterable
 
 
 class _ColorEnum(Enum):
@@ -166,7 +170,9 @@ class TestTrackedChanges:
         ],
         ids=["list", "tuple", "set", "frozenset", "iterator"],
     )
-    def test_tracked_accepts_any_iterable(self, tracked: object, label: str) -> None:
+    def test_tracked_accepts_any_iterable(
+        self, tracked: Iterable[str], label: str
+    ) -> None:
         """``tracked`` accepts any iterable, not only sets.
 
         The implementation coerces to frozenset, so a plain
@@ -175,7 +181,7 @@ class TestTrackedChanges:
         del label
         old = {"a": 1, "b": 2}
         new = {"a": 9, "b": 2}
-        changes = tracked_changes(old, new, tracked)  # type: ignore[arg-type]
+        changes = tracked_changes(old, new, tracked)
         assert changes == {"a": {"old": 1, "new": 9}}
 
     def test_no_changes_returns_empty(self) -> None:

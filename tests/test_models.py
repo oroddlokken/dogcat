@@ -682,7 +682,7 @@ class TestValidation:
     def test_validate_issue_type_invalid(self) -> None:
         """Test that invalid issue type raises TypeError."""
         with pytest.raises(TypeError, match="IssueType must be"):
-            validate_issue_type("invalid")  # type: ignore
+            validate_issue_type("invalid")
 
     def test_validate_issue_valid(self) -> None:
         """Test that valid issue doesn't raise."""

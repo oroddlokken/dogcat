@@ -292,7 +292,7 @@ class TestUnrecognisedValuesRender:
         """Non int priority sorts and labels."""
         issues = [
             Issue(id="b", title="B", priority=1),
-            Issue(id="a", title="A", priority="high"),  # pyright: ignore[reportArgumentType]
+            Issue(id="a", title="A", priority="high"),  # pyright: ignore[reportArgumentType]  # ty: ignore[invalid-argument-type]
             Issue(id="c", title="C", priority=0),
         ]
         ordered = sorted(issues, key=lambda i: priority_sort_key(i.priority))
@@ -309,7 +309,7 @@ class TestUnrecognisedValuesRender:
         bad = storage.create(Issue(id="bad1", title="Bad"))
         loaded = storage.get(bad.full_id)
         assert loaded is not None
-        loaded.priority = "high"  # pyright: ignore[reportAttributeAccessIssue]
+        loaded.priority = "high"  # pyright: ignore[reportAttributeAccessIssue]  # ty: ignore[invalid-assignment]
 
         app = DogcatTUI(storage)
         async with app.run_test(size=SPLIT) as pilot:

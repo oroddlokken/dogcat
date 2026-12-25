@@ -42,6 +42,10 @@ lint-js:
 lint-pyright:
     PYRIGHT_PYTHON_FORCE_VERSION=latest uv run pyright src tests scripts/compare_pages.py dcat.py benchmark.py tabcomp.py
 
+# lint using ty
+lint-ty:
+    uv run ty check src tests scripts/compare_pages.py dcat.py benchmark.py tabcomp.py
+
 # --locked fails when pyproject.toml no longer matches uv.lock, so a stale lock is
 # reported here instead of at the next `uv sync`. audit dependencies for known
 # vulnerabilities (needs network)
@@ -52,6 +56,7 @@ audit:
 # run all linters
 lint-all:
     just lint
+    just lint-ty
     just lint-pyright
 
 # find dead code with vulture

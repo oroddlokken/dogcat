@@ -5,6 +5,7 @@ from __future__ import annotations
 import multiprocessing
 import time
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import pytest
 
@@ -14,16 +15,19 @@ from dogcat.locking import (
     advisory_file_lock,
 )
 
+if TYPE_CHECKING:
+    from multiprocessing.synchronize import Event
+
 
 def test_default_timeout_constant_is_positive() -> None:
     """The configured default timeout must be positive."""
     assert DEFAULT_LOCK_TIMEOUT_SECS > 0
 
 
-def _hold_lock_and_signal(lock_path: str, started: object, hold_secs: float) -> None:
+def _hold_lock_and_signal(lock_path: str, started: Event, hold_secs: float) -> None:
     """Acquire the lock in a child process, signal, then sleep."""
     with advisory_file_lock(Path(lock_path)):
-        started.set()  # type: ignore[attr-defined]
+        started.set()
         time.sleep(hold_secs)
 
 

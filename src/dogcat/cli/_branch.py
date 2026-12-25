@@ -69,7 +69,7 @@ def with_branch(func: Callable[..., Any]) -> Callable[..., Any]:
             if dogcats_dir == ".dogcats"
             else resolve_dogcats_dir(dogcats_dir)
         )
-        command = (ctx.info_name if ctx is not None else None) or func.__name__
+        command = (ctx.info_name if ctx is not None else None) or func.__name__  # ty: ignore[missing-attribute]
         try:
             with branch_store(resolved, branch, command=command) as write:
                 # Config reads (namespace, for one) use dogcats_dir, so point it at the
@@ -89,7 +89,7 @@ def with_branch(func: Callable[..., Any]) -> Callable[..., Any]:
             typer.echo(f"Nothing changed on {branch}; no commit made", err=True)
         return result
 
-    wrapper.__signature__ = sig.replace(  # type: ignore[attr-defined]
+    wrapper.__signature__ = sig.replace(  # type: ignore[attr-defined]  # ty: ignore[missing-attribute]
         parameters=[*sig.parameters.values(), branch_param, ctx_param]
     )
     wrapper.__annotations__ = {

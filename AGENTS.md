@@ -160,7 +160,7 @@ touches `.dogcats/`, and `dcat doctor --post-merge` after.
 ## Development
 
 Run `just test-changed` during development for fast feedback and `just test-all` before committing.
-Run `just lint` to check, `just fmt` to fix formatting, and `just lint-all` (adds pyright) before
+Run `just lint` to check, `just fmt` to fix formatting, and `just lint-all` (adds ty and pyright) before
 committing — CI runs the same recipe, so a lint failure there reproduces locally.
 
 Run `pnpm install --frozen-lockfile` once in a fresh clone: `just lint` and `just fmt` also check

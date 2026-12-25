@@ -66,6 +66,7 @@ dev = [
     "pytest-testmon>=2.2.0",
     "hypothesis>=6.168.5",
     "playwright>=1.66.1",
+    "ty==1.5.0",
 ]
 
 [tool.ruff]
@@ -208,6 +209,18 @@ reportUnusedFunction = "none"   # Vulture handles this
 deprecateTypingAliases = true
 # basedpyright rules:
 reportUnreachable = true
+
+[tool.ty.environment]
+# ty checks dcat.py as a standalone script, because of its inline metadata, and
+# then does not add src by itself.
+root = ["src", "."]
+extra-paths = ["tests", "scripts"]
+
+[[tool.ty.overrides]]
+include = ["tests/**"]
+[tool.ty.overrides.rules]
+# storage.get(...).title: a missing issue is None, and fails the test there.
+missing-union-attribute = "ignore"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

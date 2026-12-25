@@ -136,8 +136,9 @@ def _safe_enum(
     """
     value_map = _ENUM_VALUE_MAPS.get(enum_cls)
     if value_map is None:
-        value_map = {member.value: member for member in enum_cls}
-        _ENUM_VALUE_MAPS[enum_cls] = value_map
+        value_map = _ENUM_VALUE_MAPS[enum_cls] = {
+            member.value: member for member in enum_cls
+        }
     try:
         member = value_map.get(raw_value)
     except TypeError:

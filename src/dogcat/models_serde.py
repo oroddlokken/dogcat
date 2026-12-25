@@ -193,7 +193,7 @@ def _field_type_problem(data: dict[str, Any]) -> tuple[str, str, object] | None:
     if not isinstance(labels, list) or not all(
         isinstance(label, str) for label in cast("list[object]", labels)
     ):
-        return "labels", "a list of strings", cast("object", labels)
+        return "labels", "a list of strings", cast("object", labels)  # ty: ignore[redundant-cast]
     for key in _OPTIONAL_STR_FIELDS:
         value: object = data.get(key)
         if value is not None and not isinstance(value, str):

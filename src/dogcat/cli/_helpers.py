@@ -90,7 +90,7 @@ def with_ns_shim(func: Callable[..., Any]) -> Callable[..., Any]:
         kwargs.pop("namespace", None)
         return func(**kwargs)
 
-    wrapper.__signature__ = sig.replace(parameters=new_params)  # type: ignore[attr-defined]
+    wrapper.__signature__ = sig.replace(parameters=new_params)  # type: ignore[attr-defined]  # ty: ignore[missing-attribute]
     wrapper.__annotations__ = {
         **get_type_hints(func, include_extras=True),
         "all_namespaces": bool,
@@ -139,7 +139,7 @@ def _make_alias(
         kwargs.update(defaults)
         return source_fn(**kwargs)
 
-    wrapper.__signature__ = sig.replace(parameters=new_params)  # type: ignore[attr-defined]
+    wrapper.__signature__ = sig.replace(parameters=new_params)  # type: ignore[attr-defined]  # ty: ignore[missing-attribute]
     wrapper.__doc__ = doc
     wrapper.__module__ = source_fn.__module__
     # Same annotation problem as above, one layer out: the wrapper's code object is

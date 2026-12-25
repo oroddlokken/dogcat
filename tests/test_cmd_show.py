@@ -2,6 +2,7 @@
 
 import json
 from pathlib import Path
+from typing import Any
 
 import pytest
 from typer.testing import CliRunner
@@ -770,9 +771,9 @@ class TestShowSharedWork:
         calls = {"n": 0}
         real = dogcat.deps.get_blocked_issues
 
-        def counting(storage: object) -> object:
+        def counting(storage: Any) -> object:
             calls["n"] += 1
-            return real(storage)  # pyright: ignore[reportArgumentType]
+            return real(storage)
 
         monkeypatch.setattr(dogcat.deps, "get_blocked_issues", counting)
         return calls
@@ -851,10 +852,10 @@ class TestShowSharedWork:
 
         def counting(
             self: dogcat.event_log.EventLog,
-            **kwargs: object,
+            **kwargs: Any,
         ) -> list[dogcat.event_log.EventRecord]:
             calls["n"] += 1
-            return real(self, **kwargs)  # pyright: ignore[reportArgumentType]
+            return real(self, **kwargs)
 
         monkeypatch.setattr(dogcat.event_log.EventLog, "read", counting)
 

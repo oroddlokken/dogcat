@@ -155,7 +155,7 @@ def add_pages(
         def rows(agent: Agent) -> Iterator[ListRow]:
             for name, full_id in agent.links:
                 repo = repos.get(name)
-                issue = repo and repo.issues.get(full_id)
+                issue = repo.issues.get(full_id) if repo else None
                 if repo and issue and states_of(repo)[full_id] == "in_progress":
                     yield ListRow(repo, issue, "in_progress")
 
@@ -233,7 +233,7 @@ def add_pages(
         # can be a newer snapshot than the one of the list, which has no history then.
         repo = stores.get(shown.repo.name, history=True)
         full_id = shown.issue.full_id
-        issue = repo and (repo.issues.get(full_id) or repo.deleted.get(full_id))
+        issue = repo.issues.get(full_id) or repo.deleted.get(full_id) if repo else None
         if not repo or not issue:  # removed from the file since the list was made
             return None
         repos = [repo if x.name == repo.name else x for x in stores.repos()]
@@ -536,7 +536,7 @@ def _opened(stores: Stores) -> ListRow | None:
     """Return the issue in the address of a list, ``?open=<repo>/<ID>``."""
     name, _, full_id = request.args.get("open", "").rpartition("/")
     repo = stores.get(name)
-    issue = repo and (repo.issues.get(full_id) or repo.deleted.get(full_id))
+    issue = repo.issues.get(full_id) or repo.deleted.get(full_id) if repo else None
     return ListRow(repo, issue, repo.states()[full_id]) if repo and issue else None
 
 

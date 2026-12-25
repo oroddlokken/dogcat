@@ -70,6 +70,8 @@ from dogcat.models_serde import precheck_issue_record
 from dogcat.write_hook import WriteHookRejectedError, run_pre_write_hook
 
 if TYPE_CHECKING:
+    # JSONLStorage.list hides the builtin in the annotations of its methods.
+    import builtins
     from collections.abc import Callable, Generator, Sequence
     from contextlib import AbstractContextManager
     from typing import Concatenate, ParamSpec
@@ -632,7 +634,7 @@ class JSONLStorage(EventEmitterMixin):
         _reload: bool = True,
         _prune_event_ids: set[str] | None = None,
         _rename_event_ids: dict[str, str] | None = None,
-        _extra_records: list[dict[str, Any]] | None = None,
+        _extra_records: builtins.list[dict[str, Any]] | None = None,
     ) -> None:
         """Body of :meth:`_save` that assumes the advisory lock is already held.
 
@@ -694,7 +696,7 @@ class JSONLStorage(EventEmitterMixin):
                 self._rebuild_indexes()
             raise
 
-    def _append(self, records: list[dict[str, Any]]) -> None:
+    def _append(self, records: builtins.list[dict[str, Any]]) -> None:
         """Append records to the JSONL file without rewriting it.
 
         Builds the payload in memory first and writes it in a single call
@@ -870,7 +872,7 @@ class JSONLStorage(EventEmitterMixin):
         issue_type: IssueType = IssueType.TASK,
         owner: str | None = None,
         parent: str | None = None,
-        labels: list[str] | None = None,
+        labels: builtins.list[str] | None = None,
         external_ref: str | None = None,
         design: str | None = None,
         acceptance: str | None = None,
@@ -1000,7 +1002,7 @@ class JSONLStorage(EventEmitterMixin):
 
     def _cascade_id_rename(
         self, old_full_id: str, new_full_id: str
-    ) -> list[dict[str, Any]]:
+    ) -> builtins.list[dict[str, Any]]:
         """Rewrite every reference to ``old_full_id`` as ``new_full_id``.
 
         Walks the three reference collections (issues for parent /
@@ -1113,7 +1115,7 @@ class JSONLStorage(EventEmitterMixin):
     def list(
         self,
         filters: FilterSpec | dict[str, Any] | None = None,
-    ) -> list[Issue]:
+    ) -> builtins.list[Issue]:
         """List all issues, optionally filtered.
 
         Args:
@@ -1368,10 +1370,10 @@ class JSONLStorage(EventEmitterMixin):
 
     def _rewrite_with_new_ids(
         self,
-        records: list[dict[str, Any]],
-        events: list[dict[str, Any]],
+        records: builtins.list[dict[str, Any]],
+        events: builtins.list[dict[str, Any]],
         id_map: dict[str, str],
-        removed_versions: dict[str, tuple[datetime, list[datetime]]],
+        removed_versions: dict[str, tuple[datetime, builtins.list[datetime]]],
     ) -> None:
         """Rewrite the store after issue IDs were changed in memory.
 
@@ -1501,7 +1503,7 @@ class JSONLStorage(EventEmitterMixin):
         old_namespace: str,
         new_namespace: str,
         updated_by: str | None = None,
-    ) -> list[Issue]:
+    ) -> builtins.list[Issue]:
         """Rename all issues in a namespace, cascading all references.
 
         Performs a single file rewrite for the entire batch, unlike calling
@@ -1940,7 +1942,7 @@ class JSONLStorage(EventEmitterMixin):
         if removed:
             self._append([dependency_to_record(d, op="remove") for d in removed])
 
-    def get_dependencies(self, issue_id: str) -> list[Dependency]:
+    def get_dependencies(self, issue_id: str) -> builtins.list[Dependency]:
         """Get all dependencies of an issue.
 
         Args:
@@ -1955,7 +1957,7 @@ class JSONLStorage(EventEmitterMixin):
         resolved_id = self._resolve_or_raise(issue_id)
         return list(self._deps_by_issue.get(resolved_id, []))
 
-    def get_dependents(self, issue_id: str) -> list[Dependency]:
+    def get_dependents(self, issue_id: str) -> builtins.list[Dependency]:
         """Get all issues that depend on this one.
 
         Args:
@@ -2073,7 +2075,7 @@ class JSONLStorage(EventEmitterMixin):
         if removed:
             self._append([link_to_record(lnk, op="remove") for lnk in removed])
 
-    def get_links(self, issue_id: str) -> list[Link]:
+    def get_links(self, issue_id: str) -> builtins.list[Link]:
         """Get all links from an issue.
 
         Args:
@@ -2088,7 +2090,7 @@ class JSONLStorage(EventEmitterMixin):
         resolved_id = self._resolve_or_raise(issue_id)
         return list(self._links_by_from.get(resolved_id, []))
 
-    def get_incoming_links(self, issue_id: str) -> list[Link]:
+    def get_incoming_links(self, issue_id: str) -> builtins.list[Link]:
         """Get all links pointing to an issue.
 
         Args:
@@ -2103,7 +2105,7 @@ class JSONLStorage(EventEmitterMixin):
         resolved_id = self._resolve_or_raise(issue_id)
         return list(self._links_by_to.get(resolved_id, []))
 
-    def get_children(self, issue_id: str) -> list[Issue]:
+    def get_children(self, issue_id: str) -> builtins.list[Issue]:
         """Get all child issues of an issue.
 
         Args:
@@ -2151,7 +2153,9 @@ class JSONLStorage(EventEmitterMixin):
         self._load_stat = None
         self._rebuild_indexes()
 
-    def archivable_partition(self, candidates: list[Issue]) -> ArchivePartition:
+    def archivable_partition(
+        self, candidates: builtins.list[Issue]
+    ) -> ArchivePartition:
         """Split ``candidates`` into archivable issues and skipped-with-reason.
 
         The decision logic is in :func:`dogcat._archive.partition_archivable`; this
@@ -2270,7 +2274,7 @@ class JSONLStorage(EventEmitterMixin):
         self._sizes = RecordSizes()
 
     @property
-    def all_dependencies(self) -> list[Dependency]:
+    def all_dependencies(self) -> builtins.list[Dependency]:
         """Return all dependency records as a new list.
 
         The list is a copy, so appending to it does not add a dependency;
@@ -2279,7 +2283,7 @@ class JSONLStorage(EventEmitterMixin):
         return list(self._dependencies)
 
     @property
-    def all_links(self) -> list[Link]:
+    def all_links(self) -> builtins.list[Link]:
         """Return all link records as a new list.
 
         Copy semantics as in :attr:`all_dependencies`.
@@ -2315,7 +2319,7 @@ class JSONLStorage(EventEmitterMixin):
                 return False
         return not self._id_collision
 
-    def find_dangling_dependencies(self) -> list[Dependency]:
+    def find_dangling_dependencies(self) -> builtins.list[Dependency]:
         """Find dependencies that reference non-existent issues.
 
         Returns:
@@ -2324,7 +2328,7 @@ class JSONLStorage(EventEmitterMixin):
         """
         return dangling_dependencies(self._dependencies, self._issues)
 
-    def remove_dependencies(self, deps_to_remove: list[Dependency]) -> None:
+    def remove_dependencies(self, deps_to_remove: builtins.list[Dependency]) -> None:
         """Remove specific dependency records and rewrite storage.
 
         Args:
@@ -2350,7 +2354,7 @@ class JSONLStorage(EventEmitterMixin):
             self._rebuild_indexes()
             self._save_locked(_reload=False)
 
-    def prune_tombstones(self) -> list[str]:
+    def prune_tombstones(self) -> builtins.list[str]:
         """Permanently remove tombstoned issues and orphaned events from storage.
 
         The reload asks for event issue_ids so the orphan scan below reads

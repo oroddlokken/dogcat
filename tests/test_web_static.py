@@ -7,7 +7,7 @@ import shutil
 from collections import Counter
 from functools import partial
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 import pytest
 import web_test_helpers
@@ -173,8 +173,8 @@ def asked(monkeypatch: pytest.MonkeyPatch) -> list[str]:
     """Return the paths that the servers of this test answer, without /version."""
     paths: list[str] = []
 
-    def recording(stores: Stores, *, reload: bool = True, **options: object) -> Flask:
-        app = create_app(stores, reload=reload, **options)  # pyright: ignore[reportArgumentType]
+    def recording(stores: Stores, *, reload: bool = True, **options: Any) -> Flask:
+        app = create_app(stores, reload=reload, **options)
 
         def record(response: Response) -> Response:
             if request.path != "/version":

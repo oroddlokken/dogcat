@@ -3,6 +3,7 @@
 import json
 from datetime import UTC
 from pathlib import Path
+from typing import Any
 
 import meteorjson as orjson
 import pytest
@@ -2268,9 +2269,9 @@ class TestSingleParsePerCommand:
         loads: list[object] = []
         real_load = JSONLStorage._load
 
-        def counting_load(self: JSONLStorage, **kwargs: object) -> None:
+        def counting_load(self: JSONLStorage, **kwargs: Any) -> None:
             loads.append(kwargs)
-            real_load(self, **kwargs)  # type: ignore[arg-type]
+            real_load(self, **kwargs)
 
         monkeypatch.setattr(JSONLStorage, "_load", counting_load)
 
@@ -2331,7 +2332,7 @@ class TestSingleParsePerCommand:
 
         def counting_open(self: Path, *args: object, **kwargs: object) -> object:
             opened.append(str(self))
-            return real_open(self, *args, **kwargs)  # type: ignore[arg-type]
+            return real_open(self, *args, **kwargs)  # type: ignore[arg-type]  # ty: ignore[no-matching-overload]
 
         monkeypatch.setattr(Path, "open", counting_open)
 

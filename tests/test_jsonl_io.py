@@ -212,7 +212,7 @@ class TestAppendJsonlPayload:
             if self == target and "a+b" in args:
                 msg = "disk full"
                 raise OSError(msg)
-            return real_open(self, *args, **kwargs)  # type: ignore[arg-type]
+            return real_open(self, *args, **kwargs)  # type: ignore[arg-type]  # ty: ignore[no-matching-overload]
 
         monkeypatch.setattr(Path, "open", boom)
 
@@ -238,7 +238,7 @@ class TestAppendJsonlPayload:
         def counting_open(self: Path, *args: object, **kwargs: object) -> object:
             if self == target:
                 opens.append(args[0] if args else kwargs.get("mode"))
-            return real_open(self, *args, **kwargs)  # type: ignore[arg-type]
+            return real_open(self, *args, **kwargs)  # type: ignore[arg-type]  # ty: ignore[no-matching-overload]
 
         monkeypatch.setattr(Path, "open", counting_open)
         append_jsonl_payload(target, b"x\n")
