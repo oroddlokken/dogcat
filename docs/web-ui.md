@@ -149,6 +149,22 @@ Every other address answers only GET and HEAD.
   the clock and on the hidden repos.
 - The charts have x and widths in percent and no `viewBox`, which would scale the text too.
 
+### Ready as Markdown
+
+`/ready.md` is the Ready page as Markdown, for an agent that looks for something to work on. `/ready`
+returns the same text when the Accept header names `text/markdown` and does not prefer HTML. A browser
+gets HTML, and so does `Accept: */*`, which curl sends. `ready_markdown.py` writes the text.
+
+- It has the issues of the HTML page with the same address: `type`, `pri`, `label`, `nolabel` and `flt`
+  mean the same. The server applies `flt` here, since there is no script.
+- Cookies are not used. The issues of a repo that is hidden in the browser are included, and the same
+  work in two repos is always one entry, with both IDs.
+- Each repo with an issue in the list has its full folder path, which `dcat -C` needs. With a `.dogcatrc`
+  that is the folder of the `.dogcatrc`. The path is quoted for the shell. The other repos are only
+  counted, except one whose file, or some of its lines, cannot be read: its line says so.
+- Titles, labels, names, IDs, folders and the filter are in code spans on one line, so that they cannot
+  add a heading, a list item or a link. Use `_code` for any other text from users too.
+
 ### Running agents
 
 With `--agents claude-code` there is an Agents tab with the live sessions whose folder is in one of the

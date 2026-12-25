@@ -101,8 +101,8 @@ def ready_groups(
 ) -> list[Group]:
     """Return what can be started, by priority and newest first in each.
 
-    The browser applies the text of the filter, so only its type, priority or label is
-    used here.
+    Only the type, priority or label of the filter is used here. The browser applies its
+    text, and ``ready_markdown.py`` does so for the Markdown.
     """
     rows: list[ListRow] = []
     for repo in repos:

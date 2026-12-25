@@ -15,8 +15,8 @@ if TYPE_CHECKING:
 
 TEXT_KEY = "flt"
 # Not a value of "label", since a label can have any name.
-_NO_LABEL_KEY = "nolabel"
-_CHOICE_KEYS = ("type", "pri", "label", _NO_LABEL_KEY)
+NO_LABEL_KEY = "nolabel"
+_CHOICE_KEYS = ("type", "pri", "label", NO_LABEL_KEY)
 _MANY_LABELS = 12
 
 
@@ -38,7 +38,7 @@ class Filter:
     @property
     def name(self) -> str:
         """The chosen filter as a button names it, "" without one."""
-        if self.key == _NO_LABEL_KEY:
+        if self.key == NO_LABEL_KEY:
             return "No label"
         return f"P{self.value}" if self.key == "pri" else self.value
 
@@ -54,7 +54,7 @@ class Filter:
             return issue.issue_type.value == self.value
         if self.key == "pri":
             return str(issue.priority) == self.value
-        if self.key == _NO_LABEL_KEY:
+        if self.key == NO_LABEL_KEY:
             return not issue.labels
         return self.key != "label" or self.value in issue.labels
 
@@ -100,7 +100,7 @@ def read_filter(arguments: Mapping[str, str], *, choices: bool) -> Filter:
     if choices:
         for key in _CHOICE_KEYS:
             if value := arguments.get(key):
-                return Filter(text, key, "1" if key == _NO_LABEL_KEY else value)
+                return Filter(text, key, "1" if key == NO_LABEL_KEY else value)
     return Filter(text)
 
 
@@ -141,7 +141,7 @@ def filter_links(
             "Label",
             [
                 *(link("label", *x) for x in labels.most_common(_MANY_LABELS)),
-                *(link(_NO_LABEL_KEY, *x) for x in unlabelled.items()),
+                *(link(NO_LABEL_KEY, *x) for x in unlabelled.items()),
             ],
         ),
     ]

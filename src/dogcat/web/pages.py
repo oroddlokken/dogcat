@@ -9,7 +9,7 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any
 
-from flask import Response, render_template, request, url_for
+from flask import Response, make_response, render_template, request, url_for
 from markupsafe import Markup
 
 from dogcat.web.activity import build_activity
@@ -37,9 +37,15 @@ from dogcat.web.lists import (
 from dogcat.web.metrics import TIMESPANS, build_metrics, read_timespan
 from dogcat.web.open_work import build_open_work
 from dogcat.web.overview import build_overview
+from dogcat.web.ready_markdown import (
+    MARKDOWN_TYPE,
+    prefers_markdown,
+    ready_markdown,
+)
 from dogcat.web.references import Key, ReferenceCache
 from dogcat.web.search import INCLUDE, read_include, search_issues
 from dogcat.web.static_files import content_version, versioned_response
+from dogcat.web.text import UNITS, time_ago
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator, Mapping, Sequence
@@ -84,7 +90,6 @@ _METRICS_VIEWS = (
     ("activity", "Activity"),
     ("open", "Open work"),
 )
-_UNITS = ((86400 * 365, "y"), (86400 * 30, "mo"), (86400, "d"), (3600, "h"), (60, "m"))
 
 
 def add_pages(
@@ -114,7 +119,11 @@ def add_pages(
 
     def pairs() -> dict[Key, Key]:
         """Return the issues that are one row, none when each has its own."""
-        if stores.single or _two_rows():
+        return {} if _two_rows() else same_work()
+
+    def same_work() -> dict[Key, Key]:
+        """Return the issues that are the same work, whatever this browser shows."""
+        if stores.single:
             return {}
         return references.get(stores.repos()).pairs(_remember_states())
 
@@ -468,12 +477,28 @@ def add_pages(
             filter=asked,
         )
 
-    @app.get("/ready")
-    def ready() -> str:
+    def ready_page() -> str:
         asked = asked_filter()
         groups = ready_groups(shown_repos(), pairs(), asked)
         found = "No ready issues with this filter." if asked.key else "No ready issues."
         return listing("Ready", "ready", groups, empty=found, filter=asked)
+
+    @app.get("/ready")
+    def ready() -> Response:
+        markdown = prefers_markdown(request.accept_mimetypes)
+        response = ready_text() if markdown else make_response(ready_page())
+        response.vary.add("Accept")
+        return response
+
+    @app.get("/ready.md")
+    def ready_text() -> Response:
+        """Return the ready issues of every repo. No cookie changes the answer."""
+        asked = asked_filter()
+        repos = stores.repos()
+        groups = ready_groups(repos, same_work(), asked)
+        folders = [(repo, stores.folder(repo.name)) for repo in repos]
+        text = ready_markdown(groups, folders, asked)
+        return Response(text, mimetype=MARKDOWN_TYPE)
 
     @app.get("/closed")
     def closed() -> str:
@@ -606,20 +631,16 @@ def _remember_states() -> Callable[[Repo], dict[str, str]]:
 def ago(moment: datetime) -> Markup:
     """Return how long ago a time was, with the full time as a tooltip."""
     moment = moment.astimezone()
-    seconds = (datetime.now(UTC) - moment).total_seconds()
-    text = "just now"
-    for size, unit in _UNITS:
-        if seconds >= size:
-            text = f"{int(seconds // size)}{unit} ago"
-            break
-    return Markup('<time title="{}">{}</time>').format(f"{moment:%Y-%m-%d %H:%M}", text)
+    return Markup('<time title="{}">{}</time>').format(
+        f"{moment:%Y-%m-%d %H:%M}", time_ago(moment)
+    )
 
 
 def lasted(moment: datetime) -> Markup:
     """Return how long something has lasted, with its start as a tooltip."""
     moment = moment.astimezone()
     seconds = (datetime.now(UTC) - moment).total_seconds()
-    text = next((f"{int(seconds // n)}{u}" for n, u in _UNITS if seconds >= n), "<1m")
+    text = next((f"{int(seconds // n)}{u}" for n, u in UNITS if seconds >= n), "<1m")
     return Markup('<time title="{}">{}</time>').format(f"{moment:%Y-%m-%d %H:%M}", text)
 
 

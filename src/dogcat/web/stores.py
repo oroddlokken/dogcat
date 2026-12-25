@@ -299,12 +299,24 @@ class Stores:
             identities: Repo name to where the user's identity in that repo is found.
                 Each one is looked up once, in the background, for ``Repo.me``.
         """
+        known = identities or {}
+        self._folders = {
+            name: known[name].folder if name in known else path.parent
+            for name, path in sources
+        }
         self.single = single
         self.names = tuple(name for name, _ in sources)
-        me = _look_up(identities or {})
+        me = _look_up(known)
         self._sources = {
             name: _Source(name, path, me.get(name)) for name, path in sources
         }
+
+    def folder(self, name: str) -> Path:
+        """Return the folder of a repo, where ``dcat`` finds its store.
+
+        With a ``.dogcatrc`` this is the folder of that file.
+        """
+        return self._folders[name]
 
     def load_in_background(self) -> None:
         """Start reading every store, without waiting for it.

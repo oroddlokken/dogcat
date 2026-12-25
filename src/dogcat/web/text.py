@@ -6,7 +6,7 @@ Only this module marks text from a store as safe HTML, and only after escaping i
 from __future__ import annotations
 
 import re
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any
 
 from markdown_it import MarkdownIt
@@ -17,6 +17,9 @@ if TYPE_CHECKING:
 
     # Returns the link for an issue ID, or None when the ID gets no link.
     IdLink = Callable[[str], Markup | None]
+
+# The seconds in each unit of time, and its short name.
+UNITS = ((86400 * 365, "y"), (86400 * 30, "mo"), (86400, "d"), (3600, "h"), (60, "m"))
 
 # HTML in the text is shown as text, and markdown-it does not make links of
 # "javascript:" and similar addresses.
@@ -63,6 +66,13 @@ def describe_changes(fields: Mapping[str, Mapping[str, Any]]) -> str:
 def field_name(field: str) -> str:
     """Return the name of a field as it is written in a page."""
     return _FIELD_NAMES.get(field, field.replace("_", " "))
+
+
+def time_ago(moment: datetime) -> str:
+    """Return how long ago a time was, for example "5mo ago"."""
+    seconds = (datetime.now(UTC) - moment.astimezone()).total_seconds()
+    found = (f"{int(seconds // n)}{unit} ago" for n, unit in UNITS if seconds >= n)
+    return next(found, "just now")
 
 
 def _checkbox(match: re.Match[str]) -> str:
