@@ -31,15 +31,11 @@ FIXTURES_DIR = REPO_ROOT / "tests" / "fixtures"
 SCHEMA_TAGS: list[str] = [
     "v0.1.0",
     "v0.2.0",
-    "v0.3.0",
-    "v0.4.0",
     "v0.5.0",
     "v0.6.3",
     "v0.8.0",
     "v0.9.0",
-    "v0.10.1",
     "v0.12.0",
-    "v0.13.0",
 ]
 
 
