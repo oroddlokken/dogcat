@@ -71,6 +71,16 @@ def test_board_counts(page: Page, several_repos: str) -> None:
     assert _headings(page) == before
 
 
+def test_the_markdown_link_follows_the_text(page: Page, several_repos: str) -> None:
+    page.goto(f"{several_repos}/ready?type=bug&flt=lamp")
+    link = page.get_by_role("link", name="Markdown version")
+    expect(link).to_have_attribute("href", "/ready.md?type=bug&flt=lamp")
+    _field(page).fill("clean & press")
+    expect(link).to_have_attribute("href", "/ready.md?type=bug&flt=clean+%26+press")
+    _field(page).fill("")
+    expect(link).to_have_attribute("href", "/ready.md?type=bug")
+
+
 @pytest.mark.parametrize("path", [_LIST, _BOARD, "/"])
 def test_a_closed_issue_that_is_not_loaded(
     page: Page, several_repos: str, path: str

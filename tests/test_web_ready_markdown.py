@@ -8,7 +8,7 @@ import shlex
 import subprocess
 from datetime import datetime
 from html import unescape
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 import pytest
 from cli_test_helpers import runner
@@ -49,8 +49,18 @@ def _text(client: FlaskClient, path: str = "/ready.md") -> str:
 
 
 def _entries(text: str) -> list[str]:
-    """Return the two lines of each issue."""
-    return re.findall(r"^- .*\n  .*$", text.split("\n## Issues\n")[1], re.MULTILINE)
+    """Return the lines of each issue."""
+    issues = text.split("\n## Issues\n")[1]
+    return re.findall(r"^- .*(?:\n  .*)+", issues, re.MULTILINE)
+
+
+def _one(folder: Path, **fields: Any) -> list[str]:
+    """Return the lines of the only issue, without their indentation."""
+    s = StoreFile(folder / "shop", "shop")
+    s.add("bell", "Fix the bell", **fields)
+    client = create_app(Stores([("shop", s.save())])).test_client()
+    (entry,) = _entries(_text(client))
+    return [line.strip() for line in entry.splitlines()]
 
 
 def _ids(text: str) -> list[str]:
@@ -108,6 +118,47 @@ class TestAccept:
         assert "Accept" in answer.vary
 
 
+class TestLinks:
+    """How the Ready page points to the Markdown."""
+
+    @pytest.mark.parametrize(
+        "query", ["", "?type=bug&flt=clean+%26+press", "?nolabel=1", "?flt=zebra"]
+    )
+    @pytest.mark.parametrize("single", [True, False])
+    def test_both_keep_the_filter(
+        self, sources: list[tuple[str, Path]], query: str, single: bool
+    ) -> None:
+        """They lead to the issues of the page, also when it has none."""
+        shown = sources[:1] if single else sources
+        client = create_app(Stores(shown, single=single)).test_client()
+        head, body = client.get(f"/ready{query}").get_data(as_text=True).split("<body")
+        tag = re.search(r'<link rel="alternate" type="text/markdown"[^>]*>', head)
+        link = re.search(r'<a class="as-md" data-keep [^>]*>Markdown version</a>', body)
+        assert tag
+        assert link
+        expected = _text(client, f"/ready.md{query}")
+        for found in (tag, link):
+            href = re.search(r'href="([^"]*)"', found[0])
+            assert href
+            assert href[1].startswith("/ready.md")
+            assert _ids(_text(client, unescape(href[1]))) == _ids(expected)
+            assert ("?" in href[1]) == bool(query)
+
+    @pytest.mark.parametrize(
+        "path",
+        [
+            *("/", "/latest", "/closed", "/repos", "/search?q=e", "/metrics"),
+            *("/r/orchard", "/board?repo=orchard", "/graph?repo=orchard"),
+            *("/i/orchard?id=orchard-pres", "/r/nothing"),
+        ],
+    )
+    def test_only_on_ready(self, client: FlaskClient, path: str) -> None:
+        """The other pages have no Markdown."""
+        html = client.get(path).get_data(as_text=True)
+        assert "ready.md" not in html
+        assert "text/markdown" not in html
+
+
 class TestIssues:
     """Which issues there are, and what is said about each."""
 
@@ -156,11 +207,13 @@ class TestIssues:
                 "- `till-bell` in `shop`: `Fix the bell`\n"
                 "  P1, bug, manual (needs a person), updated 2d ago, "
                 "labels `door` `front desk`, 2 comments, "
-                "parent `till-epic` `Open the shop`"
+                "parent `till-epic` `Open the shop`\n"
+                "  no description, no acceptance criteria"
             ),
             (
                 "- `till-epic` in `shop`: `Open the shop`\n"
-                "  P2, epic, updated 3d ago, 1 open subtask"
+                "  P2, epic, updated 3d ago\n"
+                "  no description, no acceptance criteria, 1 open subtask"
             ),
         ]
 
@@ -182,6 +235,73 @@ class TestIssues:
         ]
         assert "\n1 ready issue at " in text
         assert all(line.endswith(", 1 issue") for line in _repos(text))
+
+
+class TestEffort:
+    """What tells how much work an issue is."""
+
+    def test_short_description(self, tmp_path: Path) -> None:
+        """The whole text is shown, and its length is that of the text as written."""
+        text = "Climb the *ladder*.\n\nTurn the `screw`."
+        assert _one(tmp_path, description=text, acceptance="It rings.")[2:] == [
+            f"description {len(text)} characters, acceptance criteria",
+            "> ``Climb the *ladder*. Turn the `screw`.``",
+        ]
+
+    def test_long_description_is_cut_after_a_word(self, tmp_path: Path) -> None:
+        """Many lines give one line."""
+        text = "Turn the screw.\n" * 100
+        _, _, facts, quote = _one(tmp_path, description=text)
+        assert facts.startswith("description 1599 characters, ")
+        assert quote.endswith(" Turn the …`")
+        assert 280 < len(quote) <= 300 + len("> ` …`")
+
+    def test_long_word_is_cut(self, tmp_path: Path) -> None:
+        """Text without a space, for example in Japanese."""
+        assert _one(tmp_path, description="x" * 999)[3] == f"> `{'x' * 300} …`"
+
+    @pytest.mark.parametrize("text", [None, "", " \n"])
+    def test_no_description(self, tmp_path: Path, text: str | None) -> None:
+        """It says so, and there is no quote."""
+        assert _one(tmp_path, description=text)[2:] == [
+            "no description, no acceptance criteria"
+        ]
+
+    @pytest.mark.parametrize(
+        ("text", "found"),
+        [
+            ("Why.\n\n## Acceptance criteria\n- It rings.", True),
+            ("Why.\nAcceptance: it rings.", True),
+            ("Why.\n\n**Acceptance criteria:**\n- It rings.", True),
+            ("The user's acceptance criteria are missing.", False),
+            ("- Acceptance of cards is slow.", False),
+        ],
+    )
+    def test_criteria_in_the_description(
+        self, tmp_path: Path, text: str, found: bool
+    ) -> None:
+        """A heading or a label counts, since many issues have no separate field."""
+        facts = _one(tmp_path, description=text)[2]
+        assert facts.endswith(f", {'' if found else 'no '}acceptance criteria")
+
+    def test_subtasks_and_blocked_issues(self, tmp_path: Path) -> None:
+        """Only the open ones, and also for an issue that is not an epic."""
+        s = StoreFile(tmp_path / "shop", "shop")
+        bell = s.add("bell", "Fix the bell", priority=0)
+        s.add("wire", "Buy wire", parent=bell)
+        s.add("tape", "Buy tape", parent=bell, status=Status.CLOSED)
+        for name, status in (
+            ("open", Status.OPEN),
+            ("sign", Status.DEFERRED),
+            ("shut", Status.CLOSED),
+            ("gone", Status.TOMBSTONE),
+        ):
+            s.depend(s.add(name, "Wait for the bell", status=status), bell)
+        client = create_app(Stores([("shop", s.save())])).test_client()
+        assert _entries(_text(client))[0].splitlines()[2] == (
+            "  no description, no acceptance criteria, 1 open subtask, "
+            "blocks `shop-open` `shop-sign`"
+        )
 
 
 class TestHead:
@@ -293,6 +413,53 @@ class TestTextFromUsers:
         assert not re.search(r"example|\[|<b>|name", "".join(plain))
         spans = [x.content for x in inline if x.type == "code_inline"]
         assert " ".join(HOSTILE.split()) in spans
+
+    @pytest.mark.parametrize(
+        "text",
+        [
+            HOSTILE,
+            "# Why\n\nA text\n===\n\n---\n\n    code\n\n* a\n+ b\n\n| a |\n|---|",
+            "```python\nprint()\n```\n\n~~~\nopen",
+            "> quoted\n\nnot quoted\n\n[a]: https://x.example\n[a] ![b](c.png)",
+            "```` a ``` b `` c ` d",
+            "`" * 400,
+            "<details>\n<!-- https://x.example www.x.example",
+            "\\` a \\",
+            "line\u2028# b\x0b- c\x85- d",
+            f"{'word ' * 58}`code that is cut` and `` more",
+        ],
+    )
+    def test_excerpt_is_one_quoted_paragraph(self, tmp_path: Path, text: str) -> None:
+        """Nothing in it starts something else, and the next issue is outside it."""
+        s = StoreFile(tmp_path / "shop", "shop")
+        s.add("bell", "Fix the bell", description=text, priority=1)
+        s.add("till", "Oil the till", description="It squeaks.")
+        shop = create_app(Stores([("shop", s.save())])).test_client()
+        tokens = MarkdownIt("gfm-like", {"linkify": False}).parse(_text(shop))
+        issues = tokens[
+            max(n for n, x in enumerate(tokens) if x.type == "heading_close") + 1 :
+        ]
+        paragraph = ["paragraph_open", "inline", "paragraph_close"]
+        quote = ["blockquote_open", *paragraph, "blockquote_close"]
+        item = ["list_item_open", *paragraph, *quote, "list_item_close"]
+        assert [x.type for x in issues] == [
+            *paragraph,
+            "bullet_list_open",
+            *item,
+            *item,
+            "bullet_list_close",
+        ]
+        excerpts = [
+            after.children
+            for token, after in itertools.pairwise(
+                x for x in issues if x.type in {"blockquote_open", "inline"}
+            )
+            if token.type == "blockquote_open"
+        ]
+        for children in excerpts:
+            assert [x.type for x in children or ()] == ["code_inline"]
+        shown = (excerpts[0] or [])[0].content.removesuffix(" …")
+        assert " ".join(text.split()).startswith(shown)
 
     def test_address_is_in_a_code_span(self, tmp_path: Path) -> None:
         """GitHub's Markdown makes a link of a bare address."""

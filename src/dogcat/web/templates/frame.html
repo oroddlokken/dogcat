@@ -17,6 +17,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>{{ title }} · dogcat</title>
+{% if tab == "ready" %}<link rel="alternate" type="text/markdown" title="Markdown version" href="{{ url_for('ready_text', **filter.address) }}">
+{% endif -%}
 <link rel="stylesheet" href="{{ url_for('static', filename='ui.css') }}">
 <link rel="stylesheet" href="{{ url_for('colours', version=colours_version) }}">
 <link rel="icon" href="{{ url_for('static', filename='icon.svg') }}" type="image/svg+xml">

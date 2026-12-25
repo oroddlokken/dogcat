@@ -70,7 +70,7 @@ export function sift() {
   }
 }
 
-/** The links to the other view of the same issues, and to other filters, keep the text. */
+/** The links to other views and filters, and to the Markdown of Ready, keep the text. */
 function keepText() {
   const text = field()?.value.trim() ?? "";
   for (const link of all("a[data-keep]")) {

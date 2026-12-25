@@ -125,6 +125,30 @@ def test_accessibility(
         check_accessibility(page)
 
 
+@pytest.mark.parametrize("size", [_NARROW, _TABLET, _NARROWEST, _PHONE])
+@pytest.mark.parametrize("query", ["", "?type=bug", "?flt=zebra", "?label=nothing"])
+def test_the_markdown_link_fits(
+    page: Page, several_repos: str, size: dict[str, int], query: str
+) -> None:
+    """It is on one line in the list pane, between the filter field and the issues."""
+    page.set_viewport_size({"width": size["width"], "height": size["height"]})
+    page.goto(f"{several_repos}/ready{query}")
+    link = page.get_by_role("link", name="Markdown version")
+    box, pane = link.bounding_box(), page.locator(".mid").bounding_box()
+    field = page.locator(".mid .flt").bounding_box()
+    below = page.locator(".mid header ~ *:visible").first.bounding_box()
+    assert box
+    assert pane
+    assert field
+    assert below
+    assert pane["x"] <= box["x"]
+    assert box["x"] + box["width"] <= pane["x"] + pane["width"]
+    assert field["y"] + field["height"] <= box["y"]
+    assert box["y"] + box["height"] <= below["y"]
+    phone = size["width"] <= 760
+    assert box["height"] == 44 if phone else box["height"] < 30
+
+
 class TestNarrow:
     """From 761 to 1080 pixels."""
 

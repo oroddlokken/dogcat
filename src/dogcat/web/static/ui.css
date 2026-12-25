@@ -168,6 +168,7 @@ html.mac .off-mac, html:not(.mac) .on-mac { display: none; }
 .flt { flex: 1; min-width: 0; padding: 6px 11px; border: 1px solid var(--mut); border-radius: 6px; background: var(--paper); }
 .flt::placeholder { color: var(--mut); }
 .shut-too { flex: none; font: inherit; color: inherit; background: var(--paper); border: 1px solid var(--mut); border-radius: 6px; padding: 6px 9px; white-space: nowrap; cursor: pointer; }
+.as-md { display: block; width: fit-content; margin: 8px 0 0 auto; font-size: 13px; color: var(--mut); }
 .in-search { display: none; }
 .inc { display: flex; flex-wrap: wrap; gap: 2px 16px; padding: 10px 18px; border-bottom: 1px solid var(--hair); font-size: 13.5px; color: var(--mut); }
 .inc label { display: flex; align-items: center; gap: 6px; padding: 2px 0; }
@@ -701,9 +702,9 @@ dialog::backdrop { background: rgb(0 0 0 / 35%); }
   .reason button:hover, .title-ed button:hover { background: var(--paper); color: var(--acc); }
   .title-ed .undo:hover { background: var(--acc); border-color: var(--acc); color: var(--paper); }
   .read:has(> .title-ed) > h1:hover { background: var(--code); box-shadow: 0 0 0 5px var(--code); }
-  :is(.ord button, .read .every, .more, .older, .keygo, .lnk, .ref, .dmgs a, .md a, .sw a, .col h2 button, .mid :is(.pick, .done), .fold > summary, :is(.rail, .read) summary):hover { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 4px; }
+  :is(.ord button, .read .every, .more, .older, .keygo, .lnk, .ref, .dmgs a, .md a, .sw a, .as-md, .col h2 button, .mid :is(.pick, .done), .fold > summary, :is(.rail, .read) summary):hover { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 4px; }
 }
-:is(.it:not([aria-current]), .lnk, .ref, .dmgs a, .md a, .sw a, .back, :is(.mid, .read) button, .read > h1:has(+ .retitle), .board > .read ~ .unread, :is(.mid, .read) summary):active { --mut: var(--ink); color: var(--ink); background: var(--press); }
+:is(.it:not([aria-current]), .lnk, .ref, .dmgs a, .md a, .sw a, .as-md, .back, :is(.mid, .read) button, .read > h1:has(+ .retitle), .board > .read ~ .unread, :is(.mid, .read) summary):active { --mut: var(--ink); color: var(--ink); background: var(--press); }
 :is(.top nav a, .topview > summary, .drawer, .rail :is(a, summary, button):not([aria-pressed="true"])):active { color: #fff; background: var(--top-press); }
 
 /* Phone: tabs at the bottom, and the list and the issue are separate pages */
@@ -750,6 +751,7 @@ dialog::backdrop { background: rgb(0 0 0 / 35%); }
   .hist summary { padding-block: 12px; margin-block: -12px; }
   .sw a { padding-block: 12px; margin-block: -12px; }
   .lnk { padding-block: 11px; }
+  .as-md { display: flex; align-items: center; min-height: 44px; margin-block: 0 -10px; }
   .ed > summary { padding-block: 12px; margin-block: -12px; }
   .ch button, .reason :is(input, button), .title-ed button { min-height: 44px; }
   /* What is pressed answers before the server does. */

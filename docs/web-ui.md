@@ -155,6 +155,9 @@ Every other address answers only GET and HEAD.
 returns the same text when the Accept header names `text/markdown` and does not prefer HTML. A browser
 gets HTML, and so does `Accept: */*`, which curl sends. `ready_markdown.py` writes the text.
 
+- `/ready` points to it with `<link rel="alternate">` in the head and the link "Markdown version" below
+  the filter field, since some tools drop the head when they make text of a page. No other page has them.
+  Both have the filter of the address, and the visible link follows the text in the filter field.
 - It has the issues of the HTML page with the same address: `type`, `pri`, `label`, `nolabel` and `flt`
   mean the same. The server applies `flt` here, since there is no script.
 - Cookies are not used. The issues of a repo that is hidden in the browser are included, and the same
@@ -162,7 +165,13 @@ gets HTML, and so does `Accept: */*`, which curl sends. `ready_markdown.py` writ
 - Each repo with an issue in the list has its full folder path, which `dcat -C` needs. With a `.dogcatrc`
   that is the folder of the `.dogcatrc`. The path is quoted for the shell. The other repos are only
   counted, except one whose file, or some of its lines, cannot be read: its line says so.
-- Titles, labels, names, IDs, folders and the filter are in code spans on one line, so that they cannot
+- Each issue has facts that tell how much work it is, so that an agent can find an easy one on this page
+  alone: the length of the description, whether there are acceptance criteria, the number of open
+  subtasks and the open issues that it blocks. The agent judges from them; there is no score. Criteria
+  below a heading or label "Acceptance" in the description count too.
+- Below the facts is the start of the description as a quote, cut after a word at 300 characters. With
+  about 90 issues the page is then about 50 KB. 160 characters gave 38 KB, but often only the background.
+- Titles, labels, names, IDs, folders, excerpts and the filter are in code spans on one line, so that they cannot
   add a heading, a list item or a link. Use `_code` for any other text from users too.
 
 ### Running agents
@@ -261,7 +270,7 @@ email = "me@work.example"
 - Latest: closed issues are hidden until the button beside the filter field, "Show closed" or "Hide closed", shows them. That is every issue that is closed now, also one with a later comment. The browser remembers the choice. The headings count only what is shown, and there is no button without closed issues.
 - Closed: by day, like Latest, with the time each issue was closed on the left. The heading of a day counts every issue closed that day, also those that are not loaded yet.
 - Latest and Closed have the same filter field as Ready. It finds issues that are not loaded yet, and the headings then count only the matches. Its text is kept between Board, Ready, Latest and Closed. The type, priority and label filters do not apply to these two.
-- Ready: the issues whose state is ready, so not those in progress, which `dcat ready` includes. It has a heading with a count for each priority, and the same filter field as the board. The most recently updated is first in each priority. Epics are among the others and have their number of open subtasks. Subtasks name their epic.
+- Ready: the issues whose state is ready, so not those in progress, which `dcat ready` includes. It has a heading with a count for each priority, and the same filter field as the board. The most recently updated is first in each priority. Epics are among the others and have their number of open subtasks. Subtasks name their epic. The link "Markdown version" at the right below the filter field is for agents.
 - Every row and card has the issue's ID in the lower right corner. In lists that mix repos it is a badge in the colour of the repo, which replaces the repo's name; a pair has both IDs.
 - Repo page: grouped by state by default. Display has six groupings, the same choice for all repos: by state, by state folded, by state with epic name, by epic folded, by epic unfolded, by priority. In progress is always on top, and closed issues are folded. A filter field matches title, ID, type, priority, labels, state and "manual" (its text says "Title, ID or label"), and finds closed issues that are not loaded yet. While it is used, the numbers in the headings are only the matches, "Ready (2)".
 - Rows show the full title, or one line (key d, or Display), where the facts and the ID stay on the line and the title is cut. From 761 to 1080 pixels a repo's one-line rows have the facts and the ID on a second line. In lists that mix repos, one-line titles have the facts and the repo on a second line. So do Latest and Closed, also for a single repo.

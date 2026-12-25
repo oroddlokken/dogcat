@@ -13,6 +13,7 @@ from collections import Counter
 from datetime import datetime
 from typing import TYPE_CHECKING
 
+from dogcat.models import Status
 from dogcat.web.damage import damage_summary
 from dogcat.web.filters import NO_LABEL_KEY
 from dogcat.web.text import time_ago
@@ -28,6 +29,12 @@ if TYPE_CHECKING:
     from dogcat.web.stores import Repo
 
 MARKDOWN_TYPE = "text/markdown"
+_EXCERPT_LENGTH = 300
+# The heading, or the words before a colon, of the criteria in a description.
+_CRITERIA = re.compile(
+    r"^[ \t#*_>-]*acceptance(?: criteria)?[*_]*[ \t]*(?::|$)",
+    re.IGNORECASE | re.MULTILINE,
+)
 
 
 def prefers_markdown(accept: MIMEAccept) -> bool:
@@ -126,18 +133,49 @@ def _issue_lines(row: ListRow) -> list[str]:
     if row.manual:
         facts.append("manual (needs a person)")
     facts.append(f"updated {time_ago(issue.updated_at)}")
-    if row.subtasks:
-        facts.append(_count(row.subtasks, "open subtask"))
     if issue.labels:
         facts.append(f"labels {' '.join(map(_code, issue.labels))}")
     if issue.comments:
         facts.append(_count(len(issue.comments), "comment"))
     if issue.parent and row.epic:
         facts.append(f"parent {_code(issue.parent)} {_code(row.epic)}")
+    excerpt = _excerpt(issue.description or "")
     return [
         f"- {_place(row)}{same}: {_code(issue.title)}",
         f"  {', '.join(facts)}",
+        f"  {', '.join(_effort(row))}",
+        *([f"  > {_code(excerpt)}"] if excerpt else []),
     ]
+
+
+def _effort(row: ListRow) -> list[str]:
+    """Return what tells how much work an issue is, for the agent to judge from."""
+    issue, repo = row.issue, row.repo
+    text = (issue.description or "").strip()
+    has_criteria = (issue.acceptance or "").strip() or _CRITERIA.search(text)
+    facts = [
+        f"description {_count(len(text), 'character')}" if text else "no description",
+        "acceptance criteria" if has_criteria else "no acceptance criteria",
+    ]
+    if subtasks := repo.count_open_subtasks(issue.full_id):
+        facts.append(_count(subtasks, "open subtask"))
+    blocked = [
+        _code(x.full_id)
+        for x in repo.needed_by(issue.full_id)
+        if x.status != Status.CLOSED
+    ]
+    if blocked:
+        facts.append(f"blocks {' '.join(blocked)}")
+    return facts
+
+
+def _excerpt(text: str) -> str:
+    """Return the start of a text on one line, cut after a word."""
+    line = " ".join(text.split())
+    if len(line) <= _EXCERPT_LENGTH:
+        return line
+    start, space, _ = line[: _EXCERPT_LENGTH + 1].rpartition(" ")
+    return f"{start if space else line[:_EXCERPT_LENGTH]} …"
 
 
 def _place(row: ListRow) -> str:

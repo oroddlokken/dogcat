@@ -4,7 +4,8 @@
 {% block list %}
 {% set current = chosen.issue if chosen else none %}
 <header>{% if repo and not single %}{{ parts.views(repo, "board" if tab == "board" else "repo", filter) }}{% else %}<h1 class="vh">{{ heading }}</h1>{% endif %}
-{% if groups or filter.key %}<div class="tools">{{ filters.field() }}</div>{% endif %}</header>
+{% if groups or filter.key %}<div class="tools">{{ filters.field() }}</div>{% endif %}
+{% if tab == "ready" %}<a class="as-md" data-keep href="{{ url_for('ready_text', **filter.address) }}">Markdown version</a>{% endif %}</header>
 <p class="none nohit" hidden>No match.</p>
 {% include "damage.html" %}
 {% if repo and groups and groups[0].closed %}<p class="none">{{ no_open }}</p>{% endif %}
