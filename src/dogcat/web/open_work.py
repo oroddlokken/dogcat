@@ -1,7 +1,8 @@
 """Metrics, Open work: which open issues are stuck, forgotten or old.
 
-No limit is a fixed number of days. Each repo has its own, from its own closed issues:
-the value that 95% of them were at or below.
+Each repo has its own limits, from its own closed issues: the value that 95% of them
+were at or below. An issue is also forgotten after 90 days, whatever the repo closed
+since.
 """
 
 from __future__ import annotations
@@ -43,6 +44,8 @@ _SHARE = 0.95
 _FEWEST_CLOSED = 20  # for a limit
 _NEARLY_DONE = 0.75  # of the subtasks of an epic
 _HIGH_PRIORITY = 1
+# In a repo where little is closed, an issue would never be passed by enough others.
+_FORGOTTEN_AFTER = timedelta(days=90)
 
 _TOO_LONG = "In progress too long"
 _NOT_STARTED = "P0 and P1, not started"
@@ -51,7 +54,7 @@ _SNOOZE_ENDED = "Snooze ended"
 _FORGOTTEN = "Forgotten"
 _NEARLY = "Epics nearly done"
 # In the order of the page.
-_LISTS = (_TOO_LONG, _NOT_STARTED, _BLOCKERS, _SNOOZE_ENDED, _FORGOTTEN, _NEARLY)
+_LISTS = (_TOO_LONG, _NOT_STARTED, _BLOCKERS, _SNOOZE_ENDED, _NEARLY, _FORGOTTEN)
 
 # How long, or how many others.
 _Value = TypeVar("_Value", timedelta, int)
@@ -234,11 +237,12 @@ class _RepoNow:
 
     def _forgotten(self, issue: Issue, changed: datetime) -> list[_Place]:
         state, limit = self.states[issue.full_id], self.pace.passed
-        if state not in ("ready", "deferred") or limit is None:
-            return []
-        if self.pace.closed_since(changed) <= limit:
-            return []
         quiet = self.now - changed
+        passed = limit is not None and self.pace.closed_since(changed) > limit
+        if state not in ("ready", "deferred"):
+            return []
+        if not passed and quiet <= _FORGOTTEN_AFTER:
+            return []
         word = "deferred, " if state == "deferred" else ""
         fact = f"{word}unchanged for {_written(quiet)}"
         return [_Place(_FORGOTTEN, quiet.total_seconds(), fact)]

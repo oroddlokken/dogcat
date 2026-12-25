@@ -307,12 +307,13 @@ email = "me@work.example"
 - Time to close: how many issues were closed within each time, from under 5 minutes to more than 7 days.
 - All repos: a table with a row per repo and the same columns, with the number of closed issues, darker where it is higher. The colours have the same scale for every repo. The repo that closed most is first, and one that closed nothing is not there.
 - In the left column, the repos and "All" lead to their metrics.
+- The charts and lists have the full width of the window.
 - Text is a heading, a label or a number. No sentence explains a number, and nothing is compared with an earlier period.
 - A reopened issue counts as closed only at its last close, and an issue filed in two repos counts once. Archived issues are not counted.
 - Flow: how long closed issues were waiting before their start, in progress and in review, in the same groups as Time to close, and the ten that took longest from in progress to closed, with their time in each status. Issues that were never in progress are left out.
 - Activity: a calendar of closed issues for up to 52 weeks, and the issues of one day below it. A day is a link. The last day with closed issues is chosen at first. The colours have the same numbers as in the table of the repos.
-- Open work: the open issues by age, each bar divided into ready or started, blocked, and deferred or snoozed. Below are the lists In progress too long, P0 and P1 not started, Blockers, Snooze ended, Forgotten and Epics nearly done, without the empty ones.
-- Open work has no fixed number of days for "too long" and "forgotten". The limit is what 95% of the closed issues of the same repo were at or below: the time in progress, and how many others were closed meanwhile. A repo with fewer than 20 closed issues has none. The page does not explain this.
+- Open work: the open issues by age, each bar divided into ready or started, blocked, and deferred or snoozed. Below are the lists In progress too long, P0 and P1 not started, Blockers, Snooze ended, Epics nearly done and Forgotten, without the empty ones.
+- Open work: the limits for "too long" and "forgotten" are what 95% of the closed issues of the same repo were at or below: the time in progress, and how many others were closed meanwhile. A repo with fewer than 20 closed issues has none. An issue that is unchanged for 90 days is forgotten in every repo, since nothing passes it where nothing is closed. The page does not explain this.
 
 ### Damaged files and names
 

@@ -487,14 +487,14 @@ html.mac .off-mac, html:not(.mac) .on-mac { display: none; }
 .metrics > .mid { background: var(--paper); border: 0; }
 .metrics > .read { display: none; }
 .metrics .mid > header { padding: 14px 24px 14px; }
-.metrics .mid > header { display: flex; flex-wrap: wrap; align-items: center; max-width: 1100px; }
+.metrics .mid > header { display: flex; flex-wrap: wrap; align-items: center; }
 .metrics .mid > header > .hd { flex: 1 0 100%; margin-bottom: 12px; }
 .span { position: relative; margin-left: auto; }
 .span > summary { display: flex; align-items: center; gap: 6px; color: var(--mut); white-space: nowrap; }
 .span > nav { position: absolute; right: 0; top: calc(100% + 6px); z-index: 4; width: 130px; padding: 5px; background: var(--paper); border: 1px solid var(--mut); border-radius: 6px; box-shadow: 0 8px 24px rgb(0 0 0 / 18%); }
 .span a { display: block; padding: 6px 10px; border-radius: 5px; }
 .span a[aria-current] { background: var(--selbg); color: #fff; }
-.numbers { max-width: 1100px; padding: 10px 24px 40px; }
+.numbers { padding: 10px 24px 40px; }
 .numbers:focus { outline: 0; }
 .numbers > section + section { margin-top: 36px; }
 .mid .numbers h2 { position: static; display: block; padding: 0 0 12px; border: 0; background: none; color: var(--ink); font-size: 16px; }
@@ -509,7 +509,7 @@ html.mac .off-mac, html:not(.mac) .on-mac { display: none; }
 .legend i { display: inline-block; width: 11px; height: 11px; margin-right: 7px; }
 .numbers table { width: 100%; }
 .numbers th { font-weight: 400; text-align: left; white-space: nowrap; }
-.times { max-width: 700px; border-collapse: collapse; }
+.times { border-collapse: collapse; }
 .times :is(th, td) { padding: 7px 0; border-bottom: 1px solid var(--hair); }
 .times th { width: 110px; }
 .times td:last-child { width: 76px; text-align: right; }
@@ -543,8 +543,9 @@ html.mac .off-mac, html:not(.mac) .on-mac { display: none; }
   .went .long > :is(.rn, .iid) { grid-area: 3 / 2; justify-self: end; margin-top: 4px; }
 }
 
-/* Metrics, Activity: a calendar of closed issues, and those of one day. --cell is the size of a day. */
-.activity { --cell: 17px; }
+/* Metrics, Activity: a calendar of closed issues, and those of one day. --cell is the size of a day: the
+   width beside the left column, without the weekdays and the scrollbar, for 52 weeks. */
+.activity { --cell: min(30px, (100vw - 326px) / 52 - 2px); }
 .activity > section + section { margin-top: 32px; }
 .activity .cal { display: flex; flex-wrap: wrap; row-gap: 14px; }
 .activity table { width: auto; border-spacing: 2px; margin: 0; }
@@ -573,7 +574,8 @@ html.mac .off-mac, html:not(.mac) .on-mac { display: none; }
 .activity .done-at b { font-weight: 600; }
 .activity .done-at time { color: var(--mut); }
 @media (width >= 1300px) { .activity table + table th, .activity table + table td:first-child:empty { display: none; } }
-@media (760px < width < 1300px) { .activity { --cell: 23px; } .activity table:nth-child(even) :is(th, thead td:first-child) { display: none; } }
+@media (760px < width <= 1080px) { .activity.activity { --cell: min(36px, (100vw - 106px) / 26 - 2px); } }
+@media (760px < width < 1300px) { .activity { --cell: min(36px, (100vw - 326px) / 26 - 2px); } .activity table:nth-child(even) :is(th, thead td:first-child) { display: none; } }
 @media (width <= 760px) {
   .activity { --cell: min(36px, (100vw - 50px) / 13 - 2px); }
   .activity .cal { display: block; }
@@ -591,7 +593,6 @@ html.mac .off-mac, html:not(.mac) .on-mac { display: none; }
 .activity .done-at:active { background: var(--press); }
 
 /* Metrics, Open work */
-.open-work { max-width: 820px; }
 .open-work section + section { margin-top: 36px; }
 .open-work .can-start { fill: var(--acc); background: var(--acc); }
 .open-work .is-blocked { fill: var(--red); background: var(--red); }

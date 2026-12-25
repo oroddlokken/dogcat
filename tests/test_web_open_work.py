@@ -112,7 +112,7 @@ def test_no_limit_with_few_closed_issues(shop: StoreFile) -> None:
     for n in range(19):
         _closed(shop, f"c{n}", 1)
     _open(shop, "a", 300, status=Status.IN_PROGRESS)
-    _open(shop, "b", 300)
+    _open(shop, "b", 80)
     assert _lists(_work(shop)) == {}
     _closed(shop, "one-more", 1)
     assert list(_lists(_work(shop))) == ["In progress too long", "Forgotten"]
@@ -167,6 +167,27 @@ def test_forgotten(shop: StoreFile) -> None:
             ("one", "unchanged for 1d"),
         ]
     }
+
+
+def test_forgotten_after_90_days_in_a_quiet_repo(shop: StoreFile) -> None:
+    """Nothing was closed, so no other issue has passed them."""
+    _open(shop, "in", 89.9)
+    _open(shop, "out", 90.1)
+    _open(shop, "off", 200, status=Status.DEFERRED)
+    _open(shop, "work", 200, status=Status.IN_PROGRESS)
+    assert _lists(_work(shop)) == {
+        "Forgotten": [
+            ("off", "deferred, unchanged for 200d"),
+            ("out", "unchanged for 90d"),
+        ]
+    }
+
+
+def test_forgotten_is_the_last_list(shop: StoreFile) -> None:
+    epic = _open(shop, "epic", 2, issue_type=IssueType.EPIC)
+    _closed(shop, "part", 1, parent=epic)
+    _open(shop, "old", 200)
+    assert list(_lists(_work(shop))) == ["Epics nearly done", "Forgotten"]
 
 
 def test_an_issue_in_another_list_is_not_forgotten_too(shop: StoreFile) -> None:
