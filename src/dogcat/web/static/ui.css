@@ -796,6 +796,10 @@ dialog::backdrop { background: rgb(0 0 0 / 35%); }
   .graph .ln { white-space: normal; }
 }
 
+/* Eight tabs with Agents. Text is wider on Linux than on macOS. */
+@media (360px <= width <= 400px) {
+  .top nav:has(.tab-agents) a { font-size: 12px; }
+}
 /* The narrowest phones: eight tabs with Agents, and a warning triangle on Repos */
 @media (width <= 359px) {
   .top nav a { font-size: 12px; }
