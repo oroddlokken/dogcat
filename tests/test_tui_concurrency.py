@@ -17,7 +17,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 from textual.app import App, ComposeResult
 from textual.widgets import Button, Checkbox, Input
-from tui_test_helpers import wait_for_workers
+from tui_test_helpers import wait_for_workers, wait_until
 
 from dogcat.constants import LOCK_FILENAME
 from dogcat.locking import LOCK_TIMEOUT_ENV_VAR
@@ -358,6 +358,40 @@ class TestDashboardWorkOffLoop:
 
         assert seen
         assert seen[0] != threading.get_ident()
+
+    @pytest.mark.asyncio
+    async def test_delete_finishing_after_the_list_is_gone(
+        self, tmp_path: Path
+    ) -> None:
+        """A delete that finishes without #issue-list does not raise NoMatches.
+
+        When a run_test block ends, Textual removes the widgets while the app still
+        handles messages, so a delete that finishes then failed the test at random
+        (dogcat-2949).
+        """
+        storage = _make_store(tmp_path)
+        issue = storage.create(Issue(id="gone1", title="Doomed"))
+        list_removed = threading.Event()
+        real_delete = storage.delete
+
+        def _delete_after_removal(full_id: str, *, deleted_by: str) -> None:
+            assert list_removed.wait(timeout=10)
+            real_delete(full_id, deleted_by=deleted_by)
+
+        app = DogcatTUI(storage)
+        # run_test raises an exception from a message handler when the block ends.
+        async with app.run_test() as pilot:
+            await pilot.pause()
+            with patch.object(storage, "delete", _delete_after_removal):
+                app._do_delete(issue.full_id)
+                await app.query_one("#main-pane").remove()
+                list_removed.set()
+                await asyncio.wait_for(wait_for_workers(app), timeout=10)
+            await wait_until(
+                pilot, lambda: not app._storage_busy, "the delete to be handled"
+            )
+
+        assert _reread(storage, issue.full_id).is_tombstone()
 
     @pytest.mark.asyncio
     async def test_refresh_reloads_on_a_worker_thread(self, tmp_path: Path) -> None:

@@ -730,10 +730,16 @@ class DogcatTUI(ConfirmQuitApp[None]):
             self.notify(event.error, severity="error")
             return
         self.notify(f"Deleted {event.issue_id}")
+        try:
+            option_list = self.query_one("#issue-list", OptionList)
+        except NoMatches:
+            # run_test removes the widgets at shutdown while the app still handles
+            # messages. The tombstone is on disk and there is no list to rebuild
+            # (dogcat-2949).
+            return
         # Rebuilt from the store rather than from the pre-delete list, so a write
         # committed while the worker ran is reflected too. The cursor stays at the
         # deleted row's position instead of jumping to the top.
-        option_list = self.query_one("#issue-list", OptionList)
         self._load_issues(fallback_index=option_list.highlighted or 0)
         option_list.focus()
         if self._split_mode and self._get_selected_issue_id() is None:
