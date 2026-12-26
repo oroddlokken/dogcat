@@ -125,8 +125,11 @@ def common_dir(cwd: str | Path | None = None) -> Path | None:
 
 
 def current_branch(cwd: str | Path | None = None) -> str | None:
-    """Return the current branch name, or None if HEAD can't be parsed."""
-    result = _run(["rev-parse", "--abbrev-ref", "HEAD"], cwd=cwd)
+    """Return the current branch name, or None outside a repo or on a detached HEAD.
+
+    The branch need not have a commit yet.
+    """
+    result = _run(["symbolic-ref", "--quiet", "--short", "HEAD"], cwd=cwd)
     if result is None or result.returncode != 0:
         return None
     out = result.stdout

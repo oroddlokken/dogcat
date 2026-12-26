@@ -50,10 +50,10 @@ def is_default_branch(dogcats_dir: Path) -> bool:
     """Check whether the working tree at ``dogcats_dir`` is on a default branch.
 
     ``True`` when there is genuinely no git repository (FileNotFoundError on
-    the binary or git reports "not a git repo"). Any other non-zero return — permission
-    denied, lock contention, internal git error — returns ``False`` and logs the stderr
-    so a transient problem neither removes the feature-branch protection nor goes
-    unlogged.
+    the binary or git reports "not a git repo"). ``False`` on a detached HEAD. Any other
+    non-zero return — permission denied, lock contention, internal git error — returns
+    ``False`` and logs the stderr so a transient problem neither removes the
+    feature-branch protection nor goes unlogged.
 
     The known-default-branch set is :data:`DEFAULT_BRANCH_NAMES` plus the
     user's ``init.defaultBranch`` git config when set.
@@ -63,16 +63,19 @@ def is_default_branch(dogcats_dir: Path) -> bool:
     # "permission denied" (not safe); the git module's helper collapses both
     # to None.
     #
+    # symbolic-ref and not "rev-parse --abbrev-ref HEAD", which fails in a repository
+    # without commits. With --quiet, a detached HEAD is rc=1 and prints nothing.
+    #
     # Force the C locale so stderr text matches the literal English match
     # below. Under non-English LC_ALL git emits localized strings and the substring
-    # check would fail, disabling auto-compaction with only the "git rev-parse failed"
-    # warning below. Time-bound the call so a stalled HOME / credential helper / LFS
-    # smudge cannot block dcat indefinitely.
+    # check would fail, disabling auto-compaction with only the "git symbolic-ref
+    # failed" warning below. Time-bound the call so a stalled HOME / credential helper /
+    # LFS smudge cannot block dcat indefinitely.
     try:
         from dogcat.git import _c_locale_env, _git_timeout
 
         result = subprocess.run(
-            ["git", "rev-parse", "--abbrev-ref", "HEAD"],  # noqa: S607  # PATH git
+            ["git", "symbolic-ref", "--quiet", "--short", "HEAD"],  # noqa: S607
             capture_output=True,
             text=True,
             check=False,
@@ -85,6 +88,8 @@ def is_default_branch(dogcats_dir: Path) -> bool:
     if result.returncode == 0:
         branch = result.stdout.strip()
         return branch in known_default_branches(dogcats_dir)
+    if result.returncode == 1:
+        return False  # detached HEAD
     stderr = (result.stderr or "").strip().lower()
     # "not a git repository" is the only non-zero outcome we treat as
     # "no repo here, safe to compact". Permission denied / locked index /
@@ -92,7 +97,7 @@ def is_default_branch(dogcats_dir: Path) -> bool:
     if "not a git repository" in stderr:
         return True
     logging.getLogger(__name__).warning(
-        "git rev-parse failed (rc=%s) under %s: %s. Skipping compaction to be safe.",
+        "git symbolic-ref failed (rc=%s) under %s: %s. Skipping compaction to be safe.",
         result.returncode,
         dogcats_dir,
         result.stderr.strip() if result.stderr else "<no stderr>",

@@ -11,6 +11,10 @@
 - **Metrics in `dcat web` shows the last 7 days at first.** "7 days" is a new choice in the timespan menu, with a column for each day. The default was 3 months, which is still in the menu (closes dogcat-3t8r).
 - **The Overview of Metrics in `dcat web` is easier to read.** Created and closed issues are two lines in different colours, with both numbers on each date, in place of wide bars. Open issues and the time to close are beside each other in a wide window, and days without closed issues are empty in the table of the repos (closes dogcat-5w9y).
 
+### Fixed
+
+- **Commands print no git error in a repo without commits.** `dcat comment`, `update`, `close` and `demo` could print `git rev-parse failed` before the first commit. The commit message of `--branch` now names a branch that has no commits, where it said "a detached HEAD" (closes dogcat-5fu8).
+
 ### Development
 
 - **CI tests the same code only once, and one run takes about half the time.** Lint, browser tests and the other tests run as parallel jobs. When all have passed, later runs of the same code and `publish.yml` skip them, and "Re-run all jobs" still runs everything (dogcat-bxpn, dogcat-4036).

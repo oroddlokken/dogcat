@@ -307,6 +307,28 @@ class TestStoreIntegrity:
         assert repo.git("log", "-1", "--format=%s", "main").stdout.strip() == "race"
 
 
+class TestCommitMessage:
+    """The commit message names the branch the command ran on."""
+
+    @pytest.mark.parametrize(
+        ("head", "source"),
+        [
+            (["checkout", "--detach"], "a detached HEAD"),
+            (["symbolic-ref", "HEAD", "refs/heads/new"], "new"),
+        ],
+        ids=["detached", "branch-without-commits"],
+    )
+    def test_written_from(self, repo: GitRepo, head: list[str], source: str) -> None:
+        """A branch without commits is named, not called a detached HEAD."""
+        repo.git(*head)
+
+        result = _dcat(repo, "create", "New issue", "--branch", "main")
+
+        assert result.exit_code == 0, result.output
+        message = repo.git("log", "-1", "--format=%B", "main").stdout
+        assert f"Written from {source} with" in message
+
+
 class TestRefusals:
     """Targets that can't be written fail before anything is committed."""
 
@@ -327,7 +349,7 @@ class TestRefusals:
     ) -> None:
         """A branch checked out in another worktree is refused."""
         repo.git("worktree", "add", str(tmp_path.parent / "wt-main"), "main")
-        result = _dcat(repo, "create", "X", "--branch", "main")
+        result = _dcat(repo, "create", "New issue", "--branch", "main")
         assert result.exit_code == 1
         assert "another worktree" in result.output
 
@@ -352,7 +374,7 @@ class TestRefusals:
         monkeypatch.chdir(other)
         old_main = _sha(repo, "main")
 
-        result = _dcat(repo, "create", "X", "--branch", "main")
+        result = _dcat(repo, "create", "New issue", "--branch", "main")
 
         assert result.exit_code == 1
         assert "not the one you are in" in result.output

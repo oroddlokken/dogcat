@@ -207,9 +207,7 @@ def branch_store(
 
 def _message(command: str, branch: str, ids: list[str], *, root: Path) -> str:
     subject = f"dcat {command} {' '.join(ids)}".rstrip()
-    # rev-parse --abbrev-ref prints the literal "HEAD" when detached.
-    current = git_helpers.current_branch(cwd=root)
-    source = current if current not in (None, "HEAD") else "a detached HEAD"
+    source = git_helpers.current_branch(cwd=root) or "a detached HEAD"
     return (
         f"{subject}\n\nWritten from {source} with `dcat {command} --branch {branch}`."
     )

@@ -791,7 +791,7 @@ class JSONLStorage(EventEmitterMixin):
     def _is_default_branch(self) -> bool:
         """Return whether the working tree is on a default branch (memoized).
 
-        Each ``dcat`` invocation forks ``git rev-parse`` per compaction check,
+        Each ``dcat`` invocation forks ``git symbolic-ref`` per compaction check,
         so a 26-id ``dcat close`` ran 26 forks. The result can't change
         mid-command (we're not switching branches under our own feet), so we
         memoize it on the instance — fresh storage per CLI invocation. The detection

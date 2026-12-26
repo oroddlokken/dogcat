@@ -1210,7 +1210,7 @@ class TestIsDefaultBranchLocale:
     """
 
     def test_subprocess_invoked_with_c_locale(self, temp_workspace: Path) -> None:
-        """The ``git rev-parse`` call passes LC_ALL=C / LANG=C in env."""
+        """The ``git symbolic-ref`` call passes LC_ALL=C / LANG=C in env."""
         from unittest.mock import patch
 
         storage_path = temp_workspace / ".dogcats" / "issues.jsonl"
@@ -3097,7 +3097,7 @@ class TestIsDefaultBranch:
     ) -> None:
         """On a feature branch, NOT eligible for compaction.
 
-        Mocks dispatch on the git subcommand: ``rev-parse --abbrev-ref HEAD``
+        Mocks dispatch on the git subcommand: ``symbolic-ref --short HEAD``
         returns the branch name; ``config init.defaultBranch`` returns rc=1
         (key unset) so the union with the user's configured default doesn't
         accidentally include the feature branch.
@@ -3195,8 +3195,106 @@ class TestIsDefaultBranch:
         with caplog.at_level("WARNING"):
             assert storage._is_default_branch() is False
         joined = " ".join(rec.getMessage() for rec in caplog.records)
-        assert "git rev-parse failed" in joined
+        assert "git symbolic-ref failed" in joined
         assert "Permission denied" in joined
+
+
+class TestDefaultBranchInRealRepo:
+    """The branch check against real git, before the first commit and after it."""
+
+    @staticmethod
+    def _run_first_commands(
+        repo: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> tuple[str, int]:
+        """Work on issues as a new user does; return the output and event count."""
+        from typer.testing import CliRunner
+
+        from dogcat.cli import app
+
+        monkeypatch.chdir(repo)
+        output: list[str] = []
+
+        def dcat(*args: str) -> str:
+            result = CliRunner().invoke(app, list(args))
+            assert result.exit_code == 0, result.output
+            output.append(result.output)
+            return result.output
+
+        dcat("init", "--namespace", "shop")
+        first = json.loads(dcat("create", "First", "--json"))["id"]
+        dcat("create", "Second", "--depends-on", f"shop-{first}")
+        third = f"shop-{json.loads(dcat('create', 'Third', '--json'))['id']}"
+        dcat("update", third, "--status", "in_progress")
+        dcat("comment", third, "add", "-t", "Text")
+        dcat("update", third, "--status", "in_review")
+        dcat("close", third, "--reason", "Done")
+
+        lines = (repo / ".dogcats" / "issues.jsonl").read_text().splitlines()
+        issue_records = sum(
+            json.loads(line).get("record_type", "issue") == "issue" for line in lines
+        )
+        return "".join(output), issue_records
+
+    @pytest.mark.parametrize("commits", [0, 1])
+    @pytest.mark.parametrize(
+        ("branch", "compacts"), [("main", True), ("feature-x", False)]
+    )
+    def test_same_rule_without_commits(
+        self,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        caplog: pytest.LogCaptureFixture,
+        commits: int,
+        branch: str,
+        compacts: bool,
+    ) -> None:
+        """Only the default branch compacts, and no git error is logged."""
+        from conftest import GitRepo
+
+        # So that a store this small is compacted.
+        monkeypatch.setattr("dogcat._compaction.COMPACTION_MIN_SUPERSEDED_BYTES", 0)
+        monkeypatch.setattr("dogcat._compaction.COMPACTION_RATIO", 0.1)
+        repo = GitRepo(tmp_path, tmp_path / ".dogcats", tmp_path / ".dogcats/x")
+        repo.git("init", "-b", branch)
+        for _ in range(commits):
+            repo.git("commit", "--allow-empty", "-m", "First commit")
+
+        output, issue_records = self._run_first_commands(tmp_path, monkeypatch)
+
+        assert "git" not in " ".join(r.getMessage() for r in caplog.records)
+        assert "fatal" not in output
+        # Three issues; the updates of the third add records until a compaction.
+        assert (issue_records < 7) is compacts
+
+    def test_demo_without_commits_logs_no_git_error(
+        self,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        caplog: pytest.LogCaptureFixture,
+    ) -> None:
+        """``dcat demo`` in a new repository prints no git error."""
+        from conftest import GitRepo
+        from typer.testing import CliRunner
+
+        from dogcat.cli import app
+
+        GitRepo(tmp_path, tmp_path, tmp_path).git("init", "-b", "main")
+        monkeypatch.chdir(tmp_path)
+
+        result = CliRunner().invoke(app, ["demo"])
+
+        assert result.exit_code == 0, result.output
+        assert "fatal" not in result.output
+        assert "git" not in " ".join(r.getMessage() for r in caplog.records)
+
+    def test_detached_head_is_not_a_default_branch(
+        self, git_repo: Any, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        """A detached HEAD skips compaction without a warning."""
+        git_repo.git("checkout", "--detach")
+
+        assert git_repo.storage()._is_default_branch() is False
+        assert not caplog.records
 
 
 class TestDefaultBranchCheckOutsideLock:
