@@ -143,85 +143,67 @@ class TestMultiDevWorkflows:
         assert "bob-label" in issue_a.labels
 
     def test_triangle_three_developers(self, git_repo: GitRepo) -> None:
-        """Triangle: Three devs, each creates issues, edits others' with LWW.
+        """Triangle: three devs edit each other's issues on diverged branches.
 
-        Dev1 creates issues 1a, 1b.
-        Dev2 creates issues 2a, 2b, edits 1b.
-        Dev3 creates issues 3a, 3b, edits 1a.
+        Main has issues 1a, 2a and 3a, and all three branches start there. Each dev
+        creates an issue on their own branch and edits the first issue of the other two,
+        so two branches edit each of 1a, 2a and 3a.
         They merge in sequence: main ← dev1 ← dev2 ← dev3.
-        Final: all six issues with all three edits applied (LWW semantics).
+        Final: all six issues, and the later edit of each shared issue.
         """
         repo = git_repo
         _install_merge_driver(repo)
+        # Log each start of the driver: a fast-forward or a no-op merge has none.
+        starts = repo.path / ".git" / "merge-driver-starts"
+        repo.git(
+            "config",
+            "merge.dcat-jsonl.driver",
+            f"echo %P >> .git/{starts.name} && {MERGE_DRIVER_CMD}",
+        )
 
-        # Dev1: create issues 1a, 1b
-        with as_developer(repo, "Dev1", "dev1@example.com"):
-            _create_issue(repo, "dev1a", "Dev1 Issue A")
-            _create_issue(repo, "dev1b", "Dev1 Issue B")
-            repo.create_branch("dev1-branch")
+        devs = ("dev1", "dev2", "dev3")
+        for dev in devs:
+            with as_developer(repo, dev, f"{dev}@example.com"):
+                _create_issue(repo, f"{dev}a", f"{dev} issue A")
+        for dev in devs:
+            repo.git("branch", f"{dev}-branch")
 
-        # Dev2: create issues 2a, 2b and edit 1b
-        repo.switch_branch("main")
-        with as_developer(repo, "Dev2", "dev2@example.com"):
-            _create_issue(repo, "dev2a", "Dev2 Issue A")
-            _create_issue(repo, "dev2b", "Dev2 Issue B")
-            _update_issue(
-                repo,
-                "test-dev1b",
-                {"status": "in_progress", "priority": 1},
-                "Dev2 edits dev1b",
-            )
-            repo.create_branch("dev2-branch")
+        for dev in devs:
+            repo.switch_branch(f"{dev}-branch")
+            with as_developer(repo, dev, f"{dev}@example.com"):
+                _create_issue(repo, f"{dev}b", f"{dev} issue B")
 
-        # Dev3: create issues 3a, 3b and edit 1a
-        repo.switch_branch("main")
-        with as_developer(repo, "Dev3", "dev3@example.com"):
-            _create_issue(repo, "dev3a", "Dev3 Issue A")
-            _create_issue(repo, "dev3b", "Dev3 Issue B")
-            _update_issue(
-                repo,
-                "test-dev1a",
-                {"status": "in_review", "priority": 0},
-                "Dev3 edits dev1a",
-            )
-            repo.create_branch("dev3-branch")
+        # In the order the edits are made. The later edit of dev2a is on the branch that
+        # is merged first, and those of dev1a and dev3a on the one merged after the
+        # other, so the merge order does not decide which edit is kept.
+        edits: list[tuple[str, str, dict[str, Any]]] = [
+            ("dev2", "dev1a", {"status": "in_progress", "priority": 1}),
+            ("dev3", "dev2a", {"status": "blocked", "priority": 3}),
+            ("dev1", "dev3a", {"status": "in_progress", "priority": 4}),
+            ("dev3", "dev1a", {"status": "in_review", "priority": 0}),
+            ("dev1", "dev2a", {"status": "in_review", "priority": 1}),
+            ("dev2", "dev3a", {"status": "deferred", "priority": 3}),
+        ]
+        for dev, issue_id, updates in edits:
+            repo.switch_branch(f"{dev}-branch")
+            with as_developer(repo, dev, f"{dev}@example.com"):
+                _update_issue(repo, f"test-{issue_id}", updates)
 
-        # Merge sequence: main ← dev1 ← dev2 ← dev3
         repo.switch_branch("main")
         with as_developer(repo, "Merger", "merger@example.com"):
-            # Merge dev1 into main
-            repo.merge("dev1-branch")
+            for dev in devs:
+                result = repo.merge(f"{dev}-branch")
+                assert result.returncode == 0, result.stdout + result.stderr
 
-            # Merge dev2 into main
-            repo.merge("dev2-branch")
+        # The first merge is a fast-forward, the other two merge diverged branches.
+        assert starts.read_text().splitlines() == [".dogcats/issues.jsonl"] * 2
 
-            # Merge dev3 into main
-            repo.merge("dev3-branch")
-
-        # Verify all six issues exist with edits applied
-        storage = JSONLStorage(str(repo.storage_path))
-
-        dev1a = storage.get("test-dev1a")
-        dev1b = storage.get("test-dev1b")
-        dev2a = storage.get("test-dev2a")
-        dev2b = storage.get("test-dev2b")
-        dev3a = storage.get("test-dev3a")
-        dev3b = storage.get("test-dev3b")
-
-        assert dev1a is not None
-        assert dev1b is not None
-        assert dev2a is not None
-        assert dev2b is not None
-        assert dev3a is not None
-        assert dev3b is not None
-
-        # Verify edits were applied (LWW semantics)
-        # Both Dev2 and Dev3 edited Dev1's issues; the later edit should be kept
-        # Dev3's edits are newer so should be present
-        assert dev1a.status == "in_review"
-        assert dev1a.priority == 0
-        assert dev1b.status == "in_progress"
-        assert dev1b.priority == 1
+        issues = {issue.id: issue for issue in repo.storage().list()}
+        assert sorted(issues) == ["dev1a", "dev1b", "dev2a", "dev2b", "dev3a", "dev3b"]
+        kept = {i: (issues[i].status, issues[i].priority) for i in issues}
+        assert kept["dev1a"] == ("in_review", 0)
+        assert kept["dev2a"] == ("in_review", 1)
+        assert kept["dev3a"] == ("deferred", 3)
 
     def test_late_comer_rebase_week_of_work(self, git_repo: GitRepo) -> None:
         """Late-comer rebase: Alice on feature for 'a week', main diverges.
