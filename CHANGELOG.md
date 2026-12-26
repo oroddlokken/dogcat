@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## 0.17.1 (2026-12-26)
+
 ### Added
 
 - **`dcat web` has a Markdown version of Ready, for agents.** Paste the address of Ready to an agent and ask it to find something to work on. The Markdown is at `/ready.md`, the page has a link to it, and `/ready` returns it when the Accept header asks for `text/markdown`. Each issue has the start of its description, the length of it, whether there are acceptance criteria, its open subtasks and what it blocks, so the agent can find an easy one without opening each. Each repo has the folder for `dcat -C`. The filter in the address applies, and repos that are hidden in the browser are included (closes dogcat-lbwm, dogcat-3kvg, dogcat-r23b).
