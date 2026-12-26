@@ -14,6 +14,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
+from dogcat import vibe_sessions
 from dogcat.agent_links import (
     AGENT_LINKS_FILENAME,
     AgentLink,
@@ -25,6 +26,7 @@ from dogcat.cli import app
 from dogcat.config import DogcatConfig, save_config
 from dogcat.global_config import save_global_config_value
 from dogcat.storage import JSONLStorage
+from dogcat.vibe_sessions import VibeSession
 from tests.cli_test_helpers import runner
 
 if TYPE_CHECKING:
@@ -163,6 +165,77 @@ class TestRecording:
         create("--status", "in_progress")
         assert "a-secret" not in (store / AGENT_LINKS_FILENAME).read_text()
         assert SESSION not in (store / "issues.jsonl").read_text()
+
+
+class TestVibeRecording:
+    """Vibe sets no session ID in the shell, only VIBE_SESSION."""
+
+    @pytest.fixture(autouse=True)
+    def vibe_shell(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """Set the shell of a command that Vibe runs, without a Claude Code variable."""
+        monkeypatch.delenv(VARIABLE)
+        monkeypatch.setenv("VIBE_SESSION", "1")
+
+    def live(self, monkeypatch: pytest.MonkeyPatch, *sessions: VibeSession) -> None:
+        """Make ``read_sessions`` return these sessions, as a Vibe home has them."""
+
+        def fake_read(_root: Path, **_kwargs: object) -> list[VibeSession]:
+            return list(sessions)
+
+        monkeypatch.setattr(vibe_sessions, "session_root", lambda: Path("/none"))
+        monkeypatch.setattr(vibe_sessions, "read_sessions", fake_read)
+
+    @staticmethod
+    def session(folder: Path, session_id: str) -> VibeSession:
+        """Return a live root session in ``folder``."""
+        return VibeSession(
+            session_id, "One", folder, "running", None, "Mend the gate", 1, True
+        )
+
+    def test_in_progress_links_the_live_session(
+        self, store: Path, git_repo: GitRepo, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """The live session whose folder is the repo is saved with the issue."""
+        self.live(monkeypatch, self.session(git_repo.path, "vibe-1"))
+        issue = create("--status", "in_progress")
+        assert linked(store) == [("vibe-1", issue)]
+
+    def test_a_session_in_a_subfolder_of_the_repo(
+        self, store: Path, git_repo: GitRepo, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """A session started below the repo still counts."""
+        self.live(monkeypatch, self.session(git_repo.path / "sub", "vibe-2"))
+        issue = create("--status", "in_progress")
+        assert linked(store) == [("vibe-2", issue)]
+
+    def test_the_newest_of_several_live_sessions(
+        self, store: Path, git_repo: GitRepo, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Several live sessions in the repo: the one updated last is linked."""
+        older = self.session(git_repo.path, "old")
+        newer = self.session(git_repo.path, "new")
+        self.live(monkeypatch, older._replace(updated=1), newer._replace(updated=2))
+        issue = create("--status", "in_progress")
+        assert linked(store) == [("new", issue)]
+
+    def test_no_live_session_in_the_repo(
+        self, store: Path, git_repo: GitRepo, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """An ended session, or one in another repo, links nothing."""
+        ended = self.session(git_repo.path, "ended")._replace(live=False)
+        elsewhere = self.session(Path("/elsewhere"), "elsewhere")
+        self.live(monkeypatch, ended, elsewhere)
+        create("--status", "in_progress")
+        assert not (store / AGENT_LINKS_FILENAME).exists()
+
+    def test_the_claude_variable_is_preferred(
+        self, store: Path, git_repo: GitRepo, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """A shell that has both variables is a Claude Code session."""
+        monkeypatch.setenv(VARIABLE, SESSION)
+        self.live(monkeypatch, self.session(git_repo.path, "vibe-1"))
+        issue = create("--status", "in_progress")
+        assert linked(store) == [(SESSION, issue)]
 
 
 class TestRemoving:

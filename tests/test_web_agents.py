@@ -26,6 +26,7 @@ from dogcat.web.agents import (
     Session,
     current_recap,
     parse_claude_code,
+    parse_vibe,
     read_claude_code,
     running_subagents,
 )
@@ -370,6 +371,117 @@ class TestRecap:
         rows = [{"sessionId": x, "cwd": "/x", "status": "idle"} for x in ("s", "t")]
         found = parse_claude_code(json.dumps(rows).encode(), tmp_path)
         assert [x.recap for x in found] == ["Mending the gate.", ""]
+
+
+class TestVibe:
+    """The session store that Vibe writes under $VIBE_HOME/logs/session."""
+
+    @staticmethod
+    def write(
+        root: Path,
+        session_id: str,
+        *,
+        status: str = "running",
+        cwd: str | None = "/x",
+        title: str | None = "One",
+        parent: str | None = None,
+        preview: str = "Mend the gate",
+        updated: int = 1,
+    ) -> None:
+        """Write the listing summary of one session."""
+        folder = root / "unified" / session_id
+        folder.mkdir(parents=True, exist_ok=True)
+        session: dict[str, Any] = {
+            "id": session_id,
+            "status": {"type": status},
+            "preview": preview,
+            "updatedAt": updated,
+        }
+        if title is not None:
+            session["title"] = title
+        if parent is not None:
+            session["parentSessionId"] = parent
+        entry: dict[str, Any] = {"session": session}
+        if cwd is not None:
+            entry["metadata"] = {"cwd": cwd}
+        (folder / "listing-summary.json").write_text(json.dumps({"entry": entry}))
+
+    def test_states(self, tmp_path: Path) -> None:
+        """A live session is working, waiting or idle; an exited one is not listed."""
+        self.write(tmp_path, "a", status="running")
+        self.write(tmp_path, "b", status="blocked")
+        self.write(tmp_path, "c", status="idle")
+        self.write(tmp_path, "d", status="running")  # exited: no lease held
+        self.write(tmp_path, "e", status="something-new")
+        found = parse_vibe(tmp_path, held=lambda x: x in {"a", "b", "c", "e"})
+        assert [(x.id, x.state) for x in found] == [
+            ("a", "working"),
+            ("b", "waiting"),
+            ("c", "idle"),
+            ("e", "unknown"),
+        ]
+
+    def test_name_and_recap(self, tmp_path: Path) -> None:
+        """The title is the name, the first prompt the recap, the ID without a title."""
+        self.write(tmp_path, "abcdef12", title=None, preview="Mend the gate")
+        self.write(tmp_path, "b", title="Hens", preview="")
+        found = parse_vibe(tmp_path, held=lambda _: True)
+        assert found[0].name == "abcdef12"[:8]
+        assert found[0].recap == "Mend the gate"
+        assert found[1].name == "Hens"
+        assert found[1].recap == ""
+
+    def test_subagents(self, tmp_path: Path) -> None:
+        """The live children of a session are its subagents, by their prompt."""
+        self.write(tmp_path, "s")
+        self.write(
+            tmp_path,
+            "child-a",
+            parent="s",
+            title=None,
+            preview="Read-only review of the history.\nMore.",
+            updated=2,
+        )
+        self.write(tmp_path, "child-b", parent="s", title="Explorer", updated=3)
+        self.write(tmp_path, "child-c", parent="s", updated=4)  # not live
+        self.write(tmp_path, "child-d", parent="other", updated=5)
+        found = parse_vibe(tmp_path, held=lambda x: x in {"s", "child-a", "child-b"})
+        assert [x.id for x in found] == ["s"]
+        assert found[0].subagents == (
+            "Explorer",
+            "Read-only review of the history.",
+        )
+
+    def test_long_subagent_prompt_is_cut(self, tmp_path: Path) -> None:
+        """The first line of the prompt is cut to a readable length."""
+        self.write(tmp_path, "s")
+        self.write(tmp_path, "c", parent="s", title=None, preview="x" * 200)
+        found = parse_vibe(tmp_path, held=lambda _: True)
+        assert found[0].subagents == ("x" * 79 + "…",)
+
+    @pytest.mark.parametrize(
+        "content",
+        [
+            "",
+            "not json",
+            "[]",
+            '{"entry": []}',
+            '{"entry": {"session": "x"}}',
+            '{"entry": {"session": {"id": "other"}}}',
+        ],
+    )
+    def test_broken_summaries_are_left_out(self, tmp_path: Path, content: str) -> None:
+        """A newer or older Vibe can write something else."""
+        folder = tmp_path / "unified" / "s"
+        folder.mkdir(parents=True)
+        (folder / "listing-summary.json").write_text(content)
+        assert parse_vibe(tmp_path, held=lambda _: True) == []
+
+    def test_without_a_folder_or_a_store(self, tmp_path: Path) -> None:
+        """A session without a working folder cannot be placed in a repo."""
+        self.write(tmp_path, "a", cwd=None)
+        assert parse_vibe(tmp_path, held=lambda _: True) == []
+        assert parse_vibe(tmp_path / "none") == []
 
 
 class TestSetting:

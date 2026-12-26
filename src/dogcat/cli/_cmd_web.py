@@ -70,7 +70,8 @@ def register(app: typer.Typer) -> None:
             metavar="NAMES",
             autocompletion=complete_harnesses,
             help="Show the running agents of these harnesses, with commas between "
-            "them. Known: claude-code. Default: DCAT_WEB_AGENTS, dogcatweb.toml, none.",
+            "them. Known: claude-code, vibe. Default: DCAT_WEB_AGENTS, dogcatweb.toml, "
+            "none.",
         ),
         reload: bool = typer.Option(
             False,

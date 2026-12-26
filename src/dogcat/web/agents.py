@@ -21,6 +21,7 @@ from glob import escape
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, NamedTuple, cast
 
+from dogcat import vibe_sessions
 from dogcat.agent_links import announce, read_links
 
 if TYPE_CHECKING:
@@ -342,9 +343,85 @@ _CLAUDE_STATES = {
     "stopped": IDLE,
 }
 
+
+def read_vibe() -> list[Session]:
+    """Return the sessions that Vibe saves under ``$VIBE_HOME/logs/session``.
+
+    Vibe has no command that lists them, so they are read from the files it
+    writes while it runs. A missing folder means no sessions, not an error.
+    """
+    return parse_vibe(vibe_sessions.session_root())
+
+
+def parse_vibe(
+    root: Path, *, held: Callable[[str], bool] | None = None
+) -> list[Session]:
+    """Return the live root sessions of a Vibe session store.
+
+    Vibe keeps every session it has ever run, so only a session whose lease a
+    live process has is listed: one whose TUI has exited is not shown at all,
+    whatever its last status was. The live child sessions of a session are its
+    subagents.
+
+    Args:
+        root: The ``logs/session`` folder of a Vibe home.
+        held: Whether a live process has the lease of a session, by ID.
+    """
+    found = vibe_sessions.read_sessions(root, held=held)
+    sessions: list[Session] = []
+    for item in found:
+        if item.parent is not None or item.folder is None or not item.live:
+            continue
+        state = _VIBE_STATES.get(item.status, UNKNOWN)
+        subagents = tuple(
+            sorted(
+                (
+                    _subagent_description(child)
+                    for child in found
+                    if child.parent == item.id and child.live
+                ),
+                key=str.lower,
+            )
+        )
+        sessions.append(
+            Session(
+                item.id,
+                item.title or item.id[:8],
+                item.folder,
+                state,
+                subagents,
+                item.preview,
+            )
+        )
+    return sessions
+
+
+_VIBE_STATES = {
+    "running": WORKING,
+    "blocked": WAITING,
+    "idle": IDLE,
+    "failed": IDLE,
+    "archived": IDLE,
+}
+
+# A subagent's preview is its whole prompt; the first line says what it does.
+_SUBAGENT_TEXT = 80
+
+
+def _subagent_description(child: vibe_sessions.VibeSession) -> str:
+    """Return what a running subagent of a Vibe session does."""
+    if child.title:
+        return child.title
+    first = child.preview.splitlines()[0].strip() if child.preview else ""
+    if len(first) > _SUBAGENT_TEXT:
+        first = first[: _SUBAGENT_TEXT - 1].rstrip() + "…"
+    return first or "Subagent"
+
+
 # The name in the settings, to the name in the pages and the adapter.
 ADAPTERS: dict[str, tuple[str, Callable[[], list[Session]]]] = {
     "claude-code": ("Claude Code", read_claude_code),
+    "vibe": ("Vibe", read_vibe),
 }
 
 

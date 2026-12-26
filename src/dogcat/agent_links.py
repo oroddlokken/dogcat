@@ -1,9 +1,10 @@
 """Which agent session works on which issue, in a local file that git ignores.
 
 No agent harness reports the issue that a session works on, so dcat records it: when a
-command run from an agent's shell sets an issue to in_progress, the session ID from the
-shell's environment is saved with the ID of the issue. ``dcat web`` matches the sessions
-with those that are running.
+command run from an agent's shell sets an issue to in_progress, the session is saved
+with the ID of the issue — from the session ID in the shell's environment, or for Vibe,
+which sets none, the live session in the repo. ``dcat web`` matches the sessions with
+those that are running.
 
 Links are recorded only for the stores that a running ``dcat web --agents`` shows. It
 calls :func:`announce` again and again to say which those are. A failure here is logged
@@ -41,8 +42,10 @@ AGENT_LINKS_FILENAME = ".agent_links"
 AGENT_LINKS_IGNORE = ".agent_links*"
 
 # The variable that each harness sets in the shell of the commands it runs. Only the
-# session ID is read: other variables of a harness can be secrets.
+# session ID is read: other variables of a harness can be secrets. Vibe sets no
+# session ID, only VIBE_SESSION, so its session is found by the repo it runs in.
 _SESSION_VARIABLES = (("claude-code", "CLAUDE_CODE_SESSION_ID"),)
+_VIBE_MARKER = "VIBE_SESSION"
 
 # A server that was killed or stopped does not count after this. dcat web announces its
 # stores at least every 15 seconds, and a restart takes a few more.
@@ -126,6 +129,8 @@ def _record(folder: Path, issue_id: str) -> None:
         ((name, value) for name, key in _SESSION_VARIABLES if (value := _env(key))),
         None,
     )
+    if session is None and _env(_VIBE_MARKER):
+        session = _vibe_session(folder)
     if not session or not is_tracked(folder):
         return
     if not (folder / AGENT_LINKS_FILENAME).exists() and not _make_ignored(folder):
@@ -151,6 +156,21 @@ def _record(folder: Path, issue_id: str) -> None:
 
 def _env(name: str) -> str:
     return os.environ.get(name, "").strip()
+
+
+def _vibe_session(folder: Path) -> tuple[str, str] | None:
+    """Return the harness name and ID of the live Vibe session in the store's repo.
+
+    Vibe sets no session ID in the shell of the commands it runs, so the session
+    of a command is the live one whose working folder is the repo the store is
+    in. None when there is none.
+    """
+    from dogcat import vibe_sessions
+
+    found = vibe_sessions.live_session_in(
+        vibe_sessions.read_sessions(vibe_sessions.session_root()), folder.parent
+    )
+    return ("vibe", found.id) if found else None
 
 
 def _cache_folder() -> Path:

@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Added
+
+- **`dcat web --agents vibe` shows the running Mistral Vibe sessions.** The Agents tab now also takes the `vibe` harness: it reads the session store under `$VIBE_HOME/logs/session` (or `~/.vibe`), where each session's `listing-summary.json` has its status, working folder, title and first prompt. Only sessions whose lease a live process has in `active/` are listed — one whose TUI has exited is not shown at all. `blocked` sessions appear as waiting for you, live child sessions are the subagents, and the first prompt is the recap. While it runs, a dcat command that sets an issue to `in_progress` from a Vibe shell (`VIBE_SESSION=1`, Vibe exports no session ID) links the issue to the live Vibe session in that repo (closes dogcat-5rlq).
+
 ## 0.17.1 (2026-12-26)
 
 ### Added

@@ -159,7 +159,7 @@ While `dcat web --agents claude-code` runs, dcat records which agent session set
 
 The server says which stores it shows in a file in the cache folder (`$XDG_CACHE_HOME/dogcat`, or `~/.cache/dogcat`). It refreshes the file at least every 15 seconds, and dcat commands ignore one that is older than a minute.
 
-The session ID is read from the environment of the shell that runs `dcat create` or `dcat update`. Only Claude Code is supported, through `CLAUDE_CODE_SESSION_ID`. A command that is not run by an agent records nothing, and neither does one with `--branch`.
+The session ID is read from the environment of the shell that runs `dcat create` or `dcat update`. Claude Code is supported through `CLAUDE_CODE_SESSION_ID`. Vibe sets no session ID, only `VIBE_SESSION=1`, so for Vibe the link is to the live session whose working folder is the repo, read from `$VIBE_HOME/logs/session`. A command that is not run by an agent records nothing, and neither does one with `--branch`.
 
 The links are in `.agent_links`, in the folder of `issues.jsonl`, so repos that share a store share the file too. It is never committed: `dcat init` adds it to `.gitignore`, and in a repo without that line dcat adds it to `.git/info/exclude`. If git still does not ignore the file, or the exclude file cannot be written, dcat prints a warning and records nothing.
 

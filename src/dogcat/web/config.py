@@ -30,7 +30,7 @@ EXCLUDE_NEEDS_DEPTH = (
 AGENTS_VARIABLE = "DCAT_WEB_AGENTS"
 # The agent harnesses that can be turned on. Each has an adapter in agents.py, which the
 # parent process of --reload must not import.
-HARNESSES = ("claude-code",)
+HARNESSES = ("claude-code", "vibe")
 _KEYS = ("host", "port", "agents", "allow_edit", "folder")
 _FOLDER_KEYS = ("path", "depth", "exclude", "name", "email")
 

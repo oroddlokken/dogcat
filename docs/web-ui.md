@@ -179,14 +179,22 @@ gets HTML, and so does `Accept: */*`, which curl sends. `ready_markdown.py` writ
 
 ### Running agents
 
-With `--agents claude-code` there is an Agents tab with the live sessions whose folder is in one of the
-repos. `claude-code` is the only harness so far. Without the setting no command is run and there is no tab.
+With `--agents claude-code,vibe` there is an Agents tab with the live sessions whose folder is in one of the
+repos. The harnesses are `claude-code` and `vibe`. Without the setting no command is run and there is no tab.
 
 - `agents.py` asks each harness in the background: every 2 seconds while a page is open, and otherwise
   every 15 seconds, so that a session that finishes meanwhile is noticed.
 - For Claude Code it runs `claude agents --json`. The output does not say when a status changed, so the
   time is from when `dcat web` first read it. A session that already had its status at the first read
   has no time, also after a restart of the server.
+- For Vibe there is no command to run. `read_vibe` reads the store that Vibe writes under
+  `$VIBE_HOME/logs/session` (or `~/.vibe`): each `unified/<id>/listing-summary.json` has the status
+  (`running`, `blocked` for waiting for you, `idle`), the working folder, the title and a preview of the
+  first prompt, which is the recap. Only a session whose lease a live process has in
+  `active/<id>.lock` is listed; one whose TUI has exited is not shown at all, whatever its last status
+  was. The live child sessions of a session (`parentSessionId`) are its subagents, described by the first
+  line of their prompt. Vibe does not document these files. A session whose files cannot be read is left
+  out, and the page does not say so.
 - The command does not list subagents. `running_subagents` reads them from
   `~/.claude/projects/<project>/<session>/subagents/`, or below `CLAUDE_CONFIG_DIR`. Claude Code does not
   document these files. The end of a transcript tells whether the subagent has ended, and a transcript
