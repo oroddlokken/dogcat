@@ -196,10 +196,10 @@ class StreamEmitter(FileSystemEventHandler):
                 old_issue = old_state[issue_id]
                 changes = {}
 
-                for field, new_value in new_issue.items():
-                    old_value = old_issue.get(field)
+                for field_name, new_value in new_issue.items():
+                    old_value = old_issue.get(field_name)
                     if old_value != new_value:
-                        changes[field] = FieldChange(old=old_value, new=new_value)
+                        changes[field_name] = FieldChange(old=old_value, new=new_value)
 
                 if changes:
                     # Determine event type
