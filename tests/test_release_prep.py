@@ -193,13 +193,19 @@ class TestRemoteOnlyBranch:
 class TestRejectedBranchPush:
     """A branch push the remote refuses must not leave a tag behind."""
 
+    @pytest.mark.parametrize("follow_tags", ["false", "true"])
     def test_rejected_push_publishes_no_tag(
         self,
         tmp_path: Path,
         remote_and_clone: tuple[Path, Path],
+        follow_tags: str,
     ) -> None:
-        """`push --tags` used to send the RC tag even when the branch failed."""
+        """`push --tags` used to send the RC tag even when the branch failed.
+
+        With `push.followTags` set, a plain push of the branch sends it too.
+        """
         remote, repo = remote_and_clone
+        _git(repo, "config", "push.followTags", follow_tags)
 
         # The remote branch contains a commit this clone's branch does not, so the
         # non-fast-forward push is rejected.

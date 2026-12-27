@@ -15,6 +15,10 @@
 - **A linked git worktree uses the `.dogcatrc` of the main worktree.** In a worktree without its own `.dogcatrc`, dcat used the main worktree's `.dogcats/`, which next to a `.dogcatrc` contains only `config.local.toml`. `dcat list` then printed no issues, and `dcat create` wrote a new `issues.jsonl` there and not to the shared store, both without a message. The store is now the one that `.dogcatrc` names, with the namespace and `visible_namespaces` of the main worktree's `config.local.toml`. Issues that an older version wrote to `issues.jsonl` in the main worktree's `.dogcats/` stay in that file: dcat does not move them to the shared store.
 - **A linked git worktree has the namespace of its repo when dcat uses the global default store.** The namespace was the folder name of the worktree, so `dcat list` in `myrepo/.worktrees/feature-x/` showed no issue of `myrepo`, and `dcat create` there made a `feature-x` issue that no other checkout listed. It is now the name of the main worktree root.
 
+### Development
+
+- **`just release-prep` publishes no RC tag when the push of the release branch is rejected and git's `push.followTags` is set.** That setting sent the tag together with the branch, which started the RC release workflow for a commit in no branch (closes dogcat-55pu).
+
 ## 0.17.1 (2026-12-26)
 
 ### Added
