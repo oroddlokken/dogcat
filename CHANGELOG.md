@@ -10,6 +10,10 @@
 
 - **The address of an open issue in `dcat web` is shorter.** It ends in `?open=<ID>`, where it had the name of the repo and `%2F` before the ID. The name is there only when several repos have an issue with the same ID, with a plain slash. A link with an ID that a later repo also has opens the issue of the first repo (closes dogcat-2mto).
 
+### Fixed
+
+- **A linked git worktree has the namespace of its repo when dcat uses the global default store.** The namespace was the folder name of the worktree, so `dcat list` in `myrepo/.worktrees/feature-x/` showed no issue of `myrepo`, and `dcat create` there made a `feature-x` issue that no other checkout listed. It is now the name of the main worktree root.
+
 ## 0.17.1 (2026-12-26)
 
 ### Added
