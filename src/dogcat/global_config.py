@@ -180,11 +180,21 @@ def derive_fallback_namespace() -> str | None:
     from myrepo/src/ must yield 'myrepo', never 'src', or generic folder names (src,
     tests, lib) become the namespace for issues from unrelated repos. Outside a repo the
     cwd name itself is used.
+
+    In a linked worktree the name of the main worktree root is used, so every worktree
+    of a repo has the namespace of that repo, and not one named after its own folder.
     """
-    from dogcat.git import repo_root
+    from dogcat.git import common_dir, repo_root
     from dogcat.namespace_slug import slug_from_dir
 
     root = repo_root(Path.cwd()) or Path.cwd()
+    # .git is a file in a linked worktree and in a submodule. Only the common dir of
+    # a linked worktree is named .git: a submodule's is in .git/modules/ of its
+    # superproject, and a bare repo has no main worktree to name the namespace after.
+    if (root / ".git").is_file():
+        git_dir = common_dir(root)
+        if git_dir is not None and git_dir.name == ".git":
+            root = git_dir.resolve().parent
     return slug_from_dir(root.name)
 
 

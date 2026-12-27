@@ -312,6 +312,101 @@ class TestFallbackNamespaceUsesRepoRoot:
         assert not ns_filter("tests")
 
 
+def _add_worktree(repo: Path, worktree: Path) -> None:
+    """Commit once in ``repo`` and add a linked worktree at ``worktree``."""
+    env = {**os.environ, "GIT_CONFIG_NOSYSTEM": "1", "HOME": "/dev/null"}
+    identity = ["-c", "user.name=Test", "-c", "user.email=test@example.com"]
+    for args in (
+        [*identity, "commit", "-q", "--allow-empty", "-m", "Initial"],
+        ["worktree", "add", "-q", "-b", "feature", str(worktree)],
+    ):
+        subprocess.run(
+            ["git", *args], cwd=repo, check=True, capture_output=True, env=env
+        )
+
+
+class TestFallbackNamespaceInLinkedWorktree:
+    """A linked worktree has the namespace of its repo, not of its own folder.
+
+    A worktree folder is named after a branch or a task. A namespace derived from it
+    would hide every issue of the repo from ``dcat list``, and new issues would be
+    created under a namespace that no other checkout shows.
+    """
+
+    def _setup(self, tmp_path: Path) -> tuple[Path, Path]:
+        global_store = tmp_path / "shared" / ".dogcats"
+        global_store.mkdir(parents=True)
+        save_global_config_value("default_storage", str(global_store))
+        repo = tmp_path / "myrepo"
+        repo.mkdir()
+        _git_init(repo)
+        worktree = tmp_path / "worktrees" / "feature-x"
+        worktree.parent.mkdir()
+        _add_worktree(repo, worktree)
+        return global_store, worktree
+
+    def test_worktree_uses_main_worktree_name(
+        self,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        """From a linked worktree the namespace is 'myrepo', not 'feature-x'."""
+        global_store, worktree = self._setup(tmp_path)
+
+        monkeypatch.chdir(worktree)
+        resolved = find_dogcats_dir()
+        assert resolved == str(global_store)
+        assert get_namespace(resolved) == "myrepo"
+
+    def test_worktree_subdir_uses_main_worktree_name(
+        self,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        """From a subdirectory of a linked worktree the namespace is still 'myrepo'."""
+        _, worktree = self._setup(tmp_path)
+        (worktree / "src").mkdir()
+
+        monkeypatch.chdir(worktree / "src")
+        assert get_namespace(find_dogcats_dir()) == "myrepo"
+
+    def test_worktree_filter_and_notice_use_main_worktree_name(
+        self,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        capsys: pytest.CaptureFixture[str],
+    ) -> None:
+        """The default filter and the stderr notice name 'myrepo' too."""
+        _, worktree = self._setup(tmp_path)
+
+        monkeypatch.chdir(worktree)
+        ns_filter = get_namespace_filter(find_dogcats_dir())
+        assert ns_filter is not None
+        assert ns_filter("myrepo")
+        assert not ns_filter("feature-x")
+        err = capsys.readouterr().err
+        assert "'myrepo'" in err
+        assert "'feature-x'" not in err
+
+    def test_submodule_keeps_its_own_name(
+        self,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        """A .git file whose common dir is not named .git changes nothing."""
+        self._setup(tmp_path)
+        checkout = tmp_path / "vendored"
+        checkout.mkdir()
+        _git_init(checkout)
+        git_dir = tmp_path / "super" / ".git" / "modules" / "vendored"
+        git_dir.parent.mkdir(parents=True)
+        (checkout / ".git").rename(git_dir)
+        (checkout / ".git").write_text(f"gitdir: {git_dir}\n")
+
+        monkeypatch.chdir(checkout)
+        assert get_namespace(find_dogcats_dir()) == "vendored"
+
+
 class TestGlobalDefaultStoreUsedOnlyWithoutLocalStore:
     """Repos NOT resolved via the fallback keep pre-global-config semantics.
 
