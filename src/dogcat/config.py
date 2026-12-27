@@ -49,6 +49,9 @@ _detected_namespace_cache: dict[
 # (start dir, HOME) -> boundary. Not stat-keyed: the git toplevel of a fixed
 # directory does not move within a process.
 _boundary_cache: dict[tuple[str, str | None], Path | None] = {}
+# Worktree root -> main worktree root that has a .dogcatrc. Not stat-keyed, for the
+# same reason, and because _find_rc_parent runs several times per command.
+_main_worktree_rc_cache: dict[str, Path | None] = {}
 
 
 def _stat_signature(path: Path) -> tuple[int, int, int] | None:
@@ -73,6 +76,7 @@ def clear_caches() -> None:
     _toml_cache.clear()
     _detected_namespace_cache.clear()
     _boundary_cache.clear()
+    _main_worktree_rc_cache.clear()
 
 
 def parse_dogcatrc(rc_path: str | Path) -> Path:
@@ -503,21 +507,49 @@ def _find_rc_parent() -> Path | None:
     or ``$HOME``) so we don't trust an arbitrary ancestor like
     ``/tmp/.dogcatrc`` planted by another user.
 
+    When the walk finds no store at all and the cwd is in a linked git worktree, the
+    main worktree root is checked too. That is the directory whose .dogcatrc
+    ``cli._helpers.find_dogcats_dir`` then uses, so the repo's config.local.toml
+    next to it applies in every worktree of the repo.
+
     Returns:
         The parent directory containing .dogcatrc, or None if not found.
     """
     current = Path.cwd()
     boundary = get_rc_walkup_boundary(current)
+    found_store = False
     while True:
         if (current / DOGCATRC_FILENAME).is_file():
             return current
+        found_store = found_store or (current / DOGCATS_DIR_NAME).is_dir()
         parent = current.parent
-        if parent == current:
-            return None
-        if boundary is not None and current == boundary:
-            # Stop at the boundary; do not trust ancestors above it.
-            return None
+        # Stop at the boundary; do not trust ancestors above it.
+        if parent == current or (boundary is not None and current == boundary):
+            break
         current = parent
+    if found_store:
+        return None
+    return _main_worktree_rc_parent(boundary)
+
+
+def _main_worktree_rc_parent(worktree_root: Path | None) -> Path | None:
+    """Return the main worktree root when it has a .dogcatrc, else None.
+
+    ``.git`` is a directory in a main worktree and a file in a linked one, so a main
+    worktree returns None here without a git process.
+    """
+    if worktree_root is not None and not (worktree_root / ".git").is_file():
+        return None
+    cache_key = str(worktree_root)
+    if cache_key not in _main_worktree_rc_cache:
+        from dogcat.git import common_dir
+
+        git_dir = common_dir(worktree_root)
+        main_root = git_dir.resolve().parent if git_dir is not None else None
+        if main_root is not None and not (main_root / DOGCATRC_FILENAME).is_file():
+            main_root = None
+        _main_worktree_rc_cache[cache_key] = main_root
+    return _main_worktree_rc_cache[cache_key]
 
 
 def _get_repo_local_config_path() -> Path | None:
