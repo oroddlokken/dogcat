@@ -1,11 +1,18 @@
 """Tests for CLI helper functions."""
 
+import os
+import subprocess
 from pathlib import Path
 from unittest.mock import patch
 
 import pytest
+from typer.testing import CliRunner
 
+from dogcat.cli import app
 from dogcat.cli._helpers import _find_dogcats_via_worktree, find_dogcats_dir
+from dogcat.config import get_namespace, get_namespace_filter
+from dogcat.constants import DOGCATRC_FILENAME
+from dogcat.storage import JSONLStorage
 
 
 class TestFindDogcatsViaWorktree:
@@ -292,3 +299,121 @@ class TestRcWalkupBoundary:
         monkeypatch.setattr(Path, "stat", fake_stat)
         # Must not propagate the OSError.
         refuse_if_rc_target_cross_user(rc, target)
+
+
+_GIT_ENV = {
+    **os.environ,
+    "GIT_CONFIG_NOSYSTEM": "1",
+    "HOME": "/dev/null",
+    "GIT_AUTHOR_NAME": "Test",
+    "GIT_AUTHOR_EMAIL": "test@example.com",
+    "GIT_COMMITTER_NAME": "Test",
+    "GIT_COMMITTER_EMAIL": "test@example.com",
+}
+
+
+class TestLinkedWorktreeOfRcRepo:
+    """A linked worktree uses the .dogcatrc of the main worktree.
+
+    .dogcatrc and .dogcats/config.local.toml are not committed in every repo, so a
+    new worktree has neither. The fallback then looked at the main worktree's
+    .dogcats/ only, which next to a .dogcatrc contains config.local.toml and no
+    issues: ``dcat list`` printed nothing and ``dcat create`` wrote a new issues.jsonl
+    there, both without a message.
+    """
+
+    def _setup(self, tmp_path: Path) -> tuple[Path, Path, Path]:
+        """Return the shared store, the main worktree and a linked worktree."""
+        shared = tmp_path / "shared" / ".dogcats"
+        shared.mkdir(parents=True)
+        (shared / "config.toml").write_text('namespace = "shared"\n')
+
+        repo = tmp_path / "backend-app"
+        (repo / ".dogcats").mkdir(parents=True)
+        (repo / DOGCATRC_FILENAME).write_text(f"{shared}\n")
+        (repo / ".dogcats" / "config.local.toml").write_text(
+            'namespace = "backend"\nvisible_namespaces = ["backend"]\n'
+        )
+        (repo / ".gitignore").write_text(".dogcatrc\n.dogcats/\n")
+
+        worktree = tmp_path / "worktrees" / "feature-x"
+        worktree.parent.mkdir()
+        for args in (
+            ["init", "-q"],
+            ["add", ".gitignore"],
+            ["commit", "-q", "-m", "Initial"],
+            ["worktree", "add", "-q", "-b", "feature", str(worktree)],
+        ):
+            subprocess.run(
+                ["git", *args], cwd=repo, check=True, capture_output=True, env=_GIT_ENV
+            )
+        return shared, repo, worktree
+
+    def test_worktree_uses_store_of_main_worktree_rc(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """The store is the one .dogcatrc names, not the main worktree's .dogcats/."""
+        shared, _, worktree = self._setup(tmp_path)
+        (worktree / "src").mkdir()
+
+        monkeypatch.chdir(worktree / "src")
+        assert find_dogcats_dir() == str(shared)
+
+    def test_worktree_uses_local_config_of_main_worktree(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Namespace and visibility come from config.local.toml next to .dogcatrc."""
+        _, _, worktree = self._setup(tmp_path)
+
+        monkeypatch.chdir(worktree)
+        resolved = find_dogcats_dir()
+        assert get_namespace(resolved) == "backend"
+        ns_filter = get_namespace_filter(resolved)
+        assert ns_filter is not None
+        assert ns_filter("backend")
+        assert not ns_filter("shared")
+
+    def test_create_in_worktree_writes_to_shared_store(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """``dcat create`` adds the issue to the shared store, in the repo namespace."""
+        shared, repo, worktree = self._setup(tmp_path)
+
+        monkeypatch.chdir(worktree)
+        result = CliRunner().invoke(app, ["create", "From a worktree"])
+
+        assert result.exit_code == 0, result.output
+        assert not (repo / ".dogcats" / "issues.jsonl").exists()
+        issues = JSONLStorage(str(shared / "issues.jsonl")).list()
+        assert [(i.namespace, i.title) for i in issues] == [
+            ("backend", "From a worktree")
+        ]
+
+    def test_worktree_with_own_store_ignores_main_worktree_rc(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """A store found on the walk is used with its own config alone."""
+        _, _, worktree = self._setup(tmp_path)
+        own = worktree / ".dogcats"
+        own.mkdir()
+        (own / "config.toml").write_text('namespace = "own"\n')
+
+        monkeypatch.chdir(worktree)
+        resolved = find_dogcats_dir()
+        assert resolved == str(own)
+        assert get_namespace(resolved) == "own"
+
+    def test_main_worktree_rc_with_missing_target_exits(
+        self,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+        capsys: pytest.CaptureFixture[str],
+    ) -> None:
+        """A broken .dogcatrc in the main worktree is an error, as on the walk."""
+        _, repo, worktree = self._setup(tmp_path)
+        (repo / DOGCATRC_FILENAME).write_text(f"{tmp_path / 'missing'}\n")
+
+        monkeypatch.chdir(worktree)
+        with pytest.raises(SystemExit):
+            find_dogcats_dir()
+        assert "nonexistent directory" in capsys.readouterr().err

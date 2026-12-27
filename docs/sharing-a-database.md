@@ -132,14 +132,14 @@ The issue gets a `frontend-xxxx` ID and shows up in the frontend repo's default 
 dcat looks for the store directory in this order and uses the first match:
 
 1. **Walk up from the cwd, checking `.dogcatrc` before `.dogcats/` at each level.** The cwd is just the first level of that walk, not a separate step: a `.dogcatrc` in the current directory takes precedence over a `.dogcats/` in the same directory. That ordering is deliberate — a repo that uses a shared store has a local `.dogcats/` containing only `config.local.toml`, so preferring the directory would make dcat use an empty store without printing an error. The walk is what makes `dcat` work from a subdirectory of a repo. It stops at `get_rc_walkup_boundary` (git toplevel, else `$HOME`) rather than at the filesystem root, and it refuses a `.dogcatrc` whose target is owned by another user. Both of those guards have an environment escape hatch — see the table below.
-2. **The main worktree's `.dogcats/`**, when the cwd is inside a linked git worktree. `git rev-parse --git-common-dir` resolves the main worktree root and `.dogcats/` there is used if present.
+2. **The main worktree's `.dogcatrc`, then its `.dogcats/`**, when the cwd is inside a linked git worktree. `git rev-parse --git-common-dir` resolves the main worktree root, and the first of the two that is present there is used, in the same order as on the walk. A worktree therefore needs no copy of an uncommitted `.dogcatrc`.
 3. **Global `default_storage`** from `$XDG_CONFIG_HOME/dogcat/config.toml` (default `~/.config/dogcat/config.toml`), tried only when neither of the above finds a store.
 
 For the chosen store, config is merged in this order (a later file overrides an earlier one):
 
 1. **Shared `config.toml`** in the shared `.dogcats/` directory
 2. **Shared `config.local.toml`** in the shared `.dogcats/` directory
-3. **The repo's `config.local.toml`** in `.dogcats/` next to the repo's `.dogcatrc` (when using `.dogcatrc` setup)
+3. **The repo's `config.local.toml`** in `.dogcats/` next to the repo's `.dogcatrc` (when using `.dogcatrc` setup). In a linked git worktree that uses the main worktree's `.dogcatrc`, this is the file in the main worktree.
 
 Settings in the repo's `config.local.toml` (namespace, visible_namespaces) always take precedence.
 

@@ -322,10 +322,7 @@ def walkup_find_store(start_dir: str | None = None) -> str | None:
             process rather than returning None, so the return type covers
             only the "walked cleanly" outcomes.
     """
-    from dogcat.config import (
-        get_rc_walkup_boundary,
-        refuse_if_rc_target_cross_user,
-    )
+    from dogcat.config import get_rc_walkup_boundary
 
     current = Path.cwd() if start_dir is None else Path(start_dir).resolve()
     boundary = get_rc_walkup_boundary(current)
@@ -334,20 +331,7 @@ def walkup_find_store(start_dir: str | None = None) -> str | None:
         # Check for .dogcatrc first
         rc_candidate = current / DOGCATRC_FILENAME
         if rc_candidate.is_file():
-            try:
-                target = parse_dogcatrc(rc_candidate)
-                refuse_if_rc_target_cross_user(rc_candidate, target)
-            except ValueError as e:
-                typer.echo(f"Error: {e}", err=True)
-                raise SystemExit(1) from e
-            if not target.is_dir():
-                typer.echo(
-                    f"Error: {DOGCATRC_FILENAME} points to "
-                    f"nonexistent directory: {target}",
-                    err=True,
-                )
-                raise SystemExit(1)
-            return str(target)
+            return _store_from_rc(rc_candidate)
 
         # Fall back to .dogcats/ directory
         candidate = current / ".dogcats"
@@ -362,6 +346,31 @@ def walkup_find_store(start_dir: str | None = None) -> str | None:
             # Stop at the boundary; do not trust ancestors above it.
             return None
         current = parent
+
+
+def _store_from_rc(rc_path: Path) -> str:
+    """Return the store that the .dogcatrc at ``rc_path`` names.
+
+    Raises:
+        SystemExit: With code 1 (after printing to stderr) when the file is
+            malformed, names a directory owned by another user, or names a
+            directory that does not exist.
+    """
+    from dogcat.config import refuse_if_rc_target_cross_user
+
+    try:
+        target = parse_dogcatrc(rc_path)
+        refuse_if_rc_target_cross_user(rc_path, target)
+    except ValueError as e:
+        typer.echo(f"Error: {e}", err=True)
+        raise SystemExit(1) from e
+    if not target.is_dir():
+        typer.echo(
+            f"Error: {DOGCATRC_FILENAME} points to nonexistent directory: {target}",
+            err=True,
+        )
+        raise SystemExit(1)
+    return str(target)
 
 
 def find_dogcats_dir(start_dir: str | None = None) -> str:
@@ -408,14 +417,18 @@ def _fallback_to_global_or_default() -> str:
 
 
 def _find_dogcats_via_worktree() -> str | None:
-    """Check the main git worktree root for a .dogcats directory.
+    """Check the main git worktree root for a .dogcatrc or a .dogcats directory.
 
     In a linked worktree, ``git rev-parse --git-common-dir`` points back to
     the main worktree's ``.git`` directory.  We resolve the main worktree root
-    from that and look for ``.dogcats`` there.
+    from that and look for ``.dogcatrc``, then ``.dogcats``, there.
 
     Returns:
         Path to .dogcats directory, or None if not found or not in a git repo.
+
+    Raises:
+        SystemExit: From :func:`_store_from_rc`, when the main worktree's
+            ``.dogcatrc`` is malformed or points at a nonexistent directory.
     """
     import dogcat.git as git_helpers
 
@@ -426,6 +439,11 @@ def _find_dogcats_via_worktree() -> str | None:
     # --git-common-dir returns the path to the shared .git directory.
     # The main worktree root is its parent.
     main_worktree_root = common_git_dir.resolve().parent
+    # .dogcatrc first, as in walkup_find_store: next to a .dogcatrc, .dogcats/ may
+    # contain only config.local.toml, and is then not the store.
+    rc_candidate = main_worktree_root / DOGCATRC_FILENAME
+    if rc_candidate.is_file():
+        return _store_from_rc(rc_candidate)
     candidate = main_worktree_root / ".dogcats"
     if candidate.is_dir():
         return str(candidate)
