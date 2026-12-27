@@ -33,8 +33,17 @@ export function select(row) {
 }
 
 /**
+ * Changes %2F in the query to a slash, which needs no escape there. URLSearchParams adds it.
+ * @param {URL} url
+ */
+export function plain(url) {
+  url.search = url.search.replaceAll("%2F", "/");
+  return url;
+}
+
+/**
  * The address of the page with this issue open, so that Reload and Back return to both.
- * @param {string} link
+ * @param {string} link The address of the issue's own page. The issue is already shown.
  */
 function addressWith(link) {
   const issue = new URL(link, location.href);
@@ -42,21 +51,20 @@ function addressWith(link) {
     for (const [key, value] of new URLSearchParams(location.search)) {
       if (key !== "id") issue.searchParams.set(key, value);
     }
-    return issue;
+    return plain(issue);
   }
-  return openAddress(issue, new URL(location.href));
+  return openAddress(new URL(location.href));
 }
 
 /**
- * The address of a list, board or graph with this issue open.
- * @param {string | URL} link The address of the issue's own page.
+ * The address of a list, board or graph with the shown issue open. The server gives the value,
+ * since it knows whether the ID needs the name of the repo.
  * @param {URL} page
  */
-function openAddress(link, page) {
-  const issue = new URL(link, location.href);
-  const repo = decodeURIComponent(issue.pathname.slice("/i/".length));
-  page.searchParams.set("open", `${repo}/${issue.searchParams.get("id")}`);
-  return page;
+function openAddress(page) {
+  const open = document.querySelector(".read")?.getAttribute("data-open");
+  if (open) page.searchParams.set("open", open);
+  return plain(page);
 }
 
 // List, Board and Graph of a repo keep the open issue. The links get it when they are clicked, since
@@ -69,9 +77,10 @@ for (const click of ["click", "auxclick"]) {
       if (!(link instanceof HTMLAnchorElement) || !wide()) return;
       const url = new URL(link.href);
       const open = new URLSearchParams(location.search).get("open");
-      if (location.pathname.startsWith("/i/")) openAddress(location.href, url);
+      if (location.pathname.startsWith("/i/")) openAddress(url);
       else if (open) url.searchParams.set("open", open);
       else url.searchParams.delete("open");
+      plain(url);
       link.setAttribute("href", url.pathname + url.search);
     },
     true,
@@ -94,7 +103,7 @@ export function isPlainClick(event) {
 
 /**
  * Shows an issue beside the list or the board.
- * @param {string} url
+ * @param {string} url The address of the issue's own page, or of a page with the issue open.
  * @param {{ row?: Element, address?: "replace" | "push" | "keep" }} [options] The row that was
  *   clicked, and what happens to the address: a new entry in the history with "push".
  */
@@ -112,9 +121,8 @@ export async function openIssue(url, { row, address = "replace" } = {}) {
     document.title = page.title;
     if (address === "push") history.pushState(null, "", addressWith(url));
     if (address === "replace") history.replaceState(history.state, "", addressWith(url));
-    const same = all(".mid .it").find(
-      (x) => x instanceof HTMLAnchorElement && x.href === new URL(url, location.href).href,
-    );
+    const own = read.getAttribute("data-url");
+    const same = all(".mid .it").find((x) => x.getAttribute("href") === own);
     if (!row) select(same ?? null);
     // The open issue makes the board narrower, which can move the card out of view.
     const card = document.querySelector(".cards .it[aria-current]");
@@ -160,7 +168,7 @@ const end = new IntersectionObserver((seen) => {
 export function listAddress() {
   const url = new URL(location.href);
   for (const [key, count] of batches) url.searchParams.set(key, String(count));
-  return url;
+  return plain(url);
 }
 
 /**
@@ -172,7 +180,7 @@ export function forgetBatches() {
   batches.clear();
   const here = new URL(location.href);
   for (const key of BATCH_KEYS) here.searchParams.delete(key);
-  history.replaceState(history.state, "", here);
+  history.replaceState(history.state, "", plain(here));
 }
 
 // Only the last list loads by itself. A list above it would move the ones below it away.
@@ -294,7 +302,7 @@ async function include(box) {
     const next = page.querySelector(".mid");
     if (!next) throw new Error("No results");
     batches.clear();
-    history.replaceState(history.state, "", url);
+    history.replaceState(history.state, "", plain(url));
     document.querySelector(".mid")?.replaceChildren(...document.importNode(next, true).childNodes);
     const read = page.querySelector(".read");
     if (read && !url.searchParams.has("open")) {

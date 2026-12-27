@@ -48,7 +48,7 @@ from dogcat.web.static_files import content_version, versioned_response
 from dogcat.web.text import UNITS, time_ago
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Iterator, Mapping, Sequence
+    from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 
     from flask import Flask
 
@@ -210,6 +210,7 @@ def add_pages(
         single = repos[0] if stores.single else None
         theme = request.cookies.get(THEME_COOKIE, "")
         view = "board" if "columns" in values else "graph" if "graph" in values else ""
+        issue_view: IssueView | None = values.get("view")
         defaults: dict[str, Any] = {
             "title": title,
             "tab": tab,
@@ -240,6 +241,7 @@ def add_pages(
             "filter_sections": [],
             "filter_url": filter_url(tab, repo, view=view),
             "side": request.cookies.get(SIDE_COOKIE, ""),
+            "open_value": _open_value(every, issue_view) if issue_view else "",
         }
         # Latest and Closed have only the text, so no link is marked there.
         chosen = None if tab in _TEXT_ONLY_TABS else values.get("filter")
@@ -609,11 +611,28 @@ def _batches(key: str = "k") -> int:
 
 
 def _opened(stores: Stores) -> ListRow | None:
-    """Return the issue in the address of a list, ``?open=<repo>/<ID>``."""
+    """Return the issue in the address of a list, ``?open=<ID>``.
+
+    ``?open=<repo>/<ID>`` is for an ID that is in several repos. Without the name, the
+    first repo with the ID is taken.
+    """
     name, _, full_id = request.args.get("open", "").rpartition("/")
-    repo = stores.get(name)
-    issue = repo.issues.get(full_id) or repo.deleted.get(full_id) if repo else None
-    return ListRow(repo, issue, repo.states()[full_id]) if repo and issue else None
+    if not full_id:
+        return None
+    for repo in [stores.get(name)] if name else stores.repos():
+        if not repo:
+            continue
+        issue = repo.issues.get(full_id) or repo.deleted.get(full_id)
+        if issue:
+            return ListRow(repo, issue, repo.states()[full_id])
+    return None
+
+
+def _open_value(repos: Iterable[Repo], view: IssueView) -> str:
+    """Return the value of ``open`` in an address, which :func:`_opened` reads."""
+    full_id = view.issue.full_id
+    found = [r for r in repos if full_id in r.issues or full_id in r.deleted]
+    return f"{view.repo.name}/{full_id}" if len(found) > 1 else full_id
 
 
 def _remember_states() -> Callable[[Repo], dict[str, str]]:

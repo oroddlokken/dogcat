@@ -7,6 +7,7 @@ import {
   isPlainClick,
   listAddress,
   openIssue,
+  plain,
   select,
   watchEnd,
 } from "./list.js";
@@ -125,7 +126,7 @@ function closeIssue() {
   read?.replaceChildren();
   const here = new URL(location.href);
   here.searchParams.delete("open");
-  history.replaceState(history.state, "", here);
+  history.replaceState(history.state, "", plain(here));
   document.title = `${columns?.getAttribute("data-title")} · dogcat`;
   select(null);
   const visible = card?.checkVisibility() ? card : columns;
@@ -181,15 +182,11 @@ document.addEventListener(
 );
 
 addEventListener("popstate", () => {
-  const open = new URLSearchParams(location.search).get("open");
-  if (!open) {
+  if (!new URLSearchParams(location.search).get("open")) {
     closeIssue();
     return;
   }
-  const slash = open.lastIndexOf("/");
-  const repo = open.slice(0, slash).split("/").map(encodeURIComponent).join("/");
-  const id = encodeURIComponent(open.slice(slash + 1));
-  void openIssue(`/i/${repo}?id=${id}`, { address: "keep" });
+  void openIssue(location.href, { address: "keep" });
 });
 
 document.addEventListener("dcat:replaced", foldColumns);

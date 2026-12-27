@@ -199,12 +199,33 @@ class TestPage:
     def test_open_issue_in_the_address(self, client: FlaskClient) -> None:
         """Every list keeps it, and its folded group is open."""
         for path in ("/", "/latest", "/ready", "/closed", "/r/orchard"):
-            answer = client.get(path, query_string={"open": "orchard/orchard-row3"})
+            answer = client.get(path, query_string={"open": "orchard-row3"})
             html = answer.get_data(as_text=True)
             assert "<title>Prune row 3 · dogcat</title>" in html
         assert re.search(r"<details[^>]*data-closed[^>]* open>", html)
 
-    @pytest.mark.parametrize("value", ["x", "orchard/nope", "nope/orchard-row3", "/"])
+    def test_address_of_the_open_issue(self, tmp_path: Path) -> None:
+        """The name of the repo is there only for an ID that several repos have."""
+        folders: list[tuple[str, Path]] = []
+        for name in ("a", "b"):
+            store = StoreFile(tmp_path / name, "shop")
+            store.add("same", f"Same in {name}")
+            store.add(f"only{name}", f"Only in {name}")
+            folders.append((name, store.save()))
+        client = create_app(Stores(folders)).test_client()
+        for asked, title, value in (
+            ("shop-onlyb", "Only in b", "shop-onlyb"),
+            ("b/shop-onlyb", "Only in b", "shop-onlyb"),
+            ("b/shop-same", "Same in b", "b/shop-same"),
+            ("shop-same", "Same in a", "a/shop-same"),
+        ):
+            html = client.get(f"/ready?open={asked}").get_data(as_text=True)
+            assert f"<h1>{title}</h1>" in html
+            assert f'data-open="{value}"' in html
+
+    @pytest.mark.parametrize(
+        "value", ["x", "orchard/nope", "nope/orchard-row3", "/", "orchard/"]
+    )
     def test_unknown_open_issue(self, client: FlaskClient, value: str) -> None:
         """The first issue is shown."""
         html = client.get("/r/orchard?open=" + value).get_data(as_text=True)

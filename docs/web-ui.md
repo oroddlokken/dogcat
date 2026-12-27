@@ -298,7 +298,7 @@ email = "me@work.example"
 - Graph: a dependency of or on an epic is written as "blocked by <ID>" and has no arrow, which would cross the cards in the box. The same goes for one of the arrows in a cycle. An epic in an epic is a card in the outer box.
 - An issue whose status is blocked, but with every dependency closed, has "No open blockers" in the "Blocked by" box.
 - The close reason is in a box like "Blocked by", above the description.
-- Opening an issue keeps the list and its address, so Reload and Back return to it. The filter's text is in the address too.
+- Opening an issue keeps the list and its address, so Reload and Back return to it. The address has only the ID, `?open=<ID>`, and `?open=<repo>/<ID>` when several repos have an issue with that ID. The filter's text is in the address too.
 - A change by an agent never takes the keyboard focus, closes a menu, folds what is open or moves the text you read: only the parts that differ are replaced. On the board, a link in an issue opens beside the columns too.
 - The issue page also shows related issues, duplicate of, duplicates and "snoozed until <date>".
 - External references to known issues are below the title, after the words "External reference": ID, title and state, on both issues, also when only one names the other. They are beside the words when they fit there, otherwise below them. The whole chain is there, one below the other, with one link for issues that are the same work, and it folds after five. A URL or an unknown ID is under "External reference" in the right column.

@@ -73,7 +73,7 @@
 {% endif %}
 <section class="mid" aria-label="{{ 'Metrics' if tab == 'metrics' else 'Issues' }}">{% block list %}{% endblock %}</section>
 {% if not wide and tab != "metrics" %}<div class="grip" role="separator" aria-orientation="vertical" aria-label="Width of the list" aria-valuemin="260" aria-valuenow="430" tabindex="0"></div>{% endif %}
-<section class="read" aria-label="Issue" id="read" tabindex="-1"{% if view %} data-url="{{ url_for('issue', name=view.repo.name, id=view.issue.full_id) }}"{% endif %}>{% block issue %}{% endblock %}</section>
+<section class="read" aria-label="Issue" id="read" tabindex="-1"{% if view %} data-url="{{ url_for('issue', name=view.repo.name, id=view.issue.full_id) }}" data-open="{{ open_value }}"{% endif %}>{% block issue %}{% endblock %}</section>
 {% block close %}{% endblock %}
 </main>
 </body>

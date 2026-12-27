@@ -98,7 +98,7 @@ def test_open_and_close(page: Page, several_repos: str, way: str) -> None:
         _close_with_a_click(page)
     expect(page.locator(".read")).to_be_hidden()
     _card(page, "Clean the press")
-    assert page.url.endswith("&open=orchard%2Forchard-pres")
+    assert page.url.endswith("&open=orchard-pres")
     page.reload()
     expect(page.locator(".read h1")).to_have_text("Clean the press")
     if way == "escape":
@@ -202,6 +202,36 @@ def test_a_link_in_the_issue_and_back(page: Page, several_repos: str) -> None:
     page.go_forward()
     expect(page.locator(".read h1")).to_have_text("Wash the press")
     assert page.evaluate("window.same")
+
+
+def test_an_id_that_two_repos_have(page: Page, tmp_path: Path) -> None:
+    """The address names the repo, and the other scripts do not escape its slash."""
+    folders: list[tuple[str, Path]] = []
+    for name in ("one", "git/two"):
+        store = StoreFile(tmp_path / name, "shop")
+        store.add("same", f"Same in {name}", description="See shop-next.")
+        store.add("next", f"Next in {name}")
+        store.link("shop-same", "shop-next")
+        folders.append((name, store.save()))
+    heading = page.locator(".read h1")
+    with running(Stores(folders)) as address:
+        page.goto(f"{address}/board?repo=git/two")
+        _card(page, "Same in git/two")
+        expect(heading).to_have_text("Same in git/two")
+        assert page.url.endswith("/board?repo=git/two&open=git/two/shop-same")
+        page.locator(".aside .lnk", has_text="Next in").click()
+        expect(heading).to_have_text("Next in git/two")
+        page.go_back()
+        expect(heading).to_have_text("Same in git/two")
+        expect(page.locator(".it[aria-current] b")).to_have_text("Same in git/two")
+        page.locator(".mid .flt").fill("same")
+        expect(page).to_have_url(
+            f"{address}/board?repo=git/two&open=git/two/shop-same&flt=same"
+        )
+        page.locator(".sw a", has_text="List").click()
+        expect(page.locator(".panes.list")).to_be_visible()
+        expect(heading).to_have_text("Same in git/two")
+        assert "open=git/two/shop-same" in page.url
 
 
 @pytest.mark.parametrize("width", [1700, 1440, 1000])

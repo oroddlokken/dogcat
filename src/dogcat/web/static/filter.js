@@ -1,6 +1,6 @@
 // The filter field: hides rows that do not match, and asks the server for those not loaded yet.
 
-import { fetchPage, forgetBatches, listAddress, watchEnd } from "./list.js";
+import { fetchPage, forgetBatches, listAddress, plain, watchEnd } from "./list.js";
 
 /** @type {(selector: string, from?: ParentNode) => HTMLElement[]} */
 const all = (selector, from = document) =>
@@ -77,6 +77,7 @@ function keepText() {
     const url = new URL(link.getAttribute("href") ?? "", location.href);
     if (text) url.searchParams.set("flt", text);
     else url.searchParams.delete("flt");
+    plain(url);
     link.setAttribute("href", url.pathname + url.search);
   }
 }
@@ -91,7 +92,7 @@ async function filter() {
   const here = new URL(location.href);
   if (text) here.searchParams.set("flt", text);
   else here.searchParams.delete("flt");
-  history.replaceState(history.state, "", here);
+  history.replaceState(history.state, "", plain(here));
   keepText();
   // The closed issues of a repo or of the board, or the whole list on Latest and Closed.
   const loads = () => document.querySelector(".mid [data-hits]");

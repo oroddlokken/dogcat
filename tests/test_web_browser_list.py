@@ -34,7 +34,7 @@ def test_open_reload_and_back(page: Page, several_repos: str) -> None:
     assert page.evaluate("window.same")  # the page was not loaded again
     expect(page).to_have_title("Clean the press · dogcat")
     expect(page.locator(".it[aria-current]")).to_have_count(1)
-    assert page.url.endswith("?open=orchard%2Forchard-pres")
+    assert page.url.endswith("?open=orchard-pres")
     page.reload()
     _heading(page, "Clean the press")
     page.locator(".aside .lnk", has_text="Wash the press").click()
