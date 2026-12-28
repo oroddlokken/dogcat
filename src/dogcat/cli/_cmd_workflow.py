@@ -30,6 +30,7 @@ from ._helpers import (
     parse_duration,
     parse_since,
     resolve_limit,
+    with_no_epic,
     with_ns_shim,
 )
 from ._json_state import echo_error, is_json, set_json
@@ -60,6 +61,7 @@ def register(app: typer.Typer) -> None:
     """Register workflow/status commands."""
 
     @app.command()
+    @with_no_epic
     def ready(
         limit_arg: int | None = typer.Argument(
             None, help="Show at most N issues (default: all)"
@@ -145,6 +147,7 @@ def register(app: typer.Typer) -> None:
             raise typer.Exit(1)
 
     @app.command()
+    @with_no_epic
     def blocked(
         limit_arg: int | None = typer.Argument(
             None, help="Show at most N issues (default: all)"
@@ -254,6 +257,7 @@ def register(app: typer.Typer) -> None:
             raise typer.Exit(1)
 
     @app.command("in-progress")
+    @with_no_epic
     def in_progress(
         limit_arg: int | None = typer.Argument(
             None, help="Show at most N issues (default: all)"
@@ -307,6 +311,7 @@ def register(app: typer.Typer) -> None:
         )
 
     @app.command("open")
+    @with_no_epic
     def open_issues(
         limit_arg: int | None = typer.Argument(
             None, help="Show at most N issues (default: all)"
@@ -360,6 +365,7 @@ def register(app: typer.Typer) -> None:
         )
 
     @app.command("in-review")
+    @with_no_epic
     def in_review(
         limit_arg: int | None = typer.Argument(
             None, help="Show at most N issues (default: all)"
@@ -536,6 +542,7 @@ def register(app: typer.Typer) -> None:
             raise typer.Exit(1)
 
     @app.command(name="ir", hidden=True)
+    @with_no_epic
     def in_review_shortcut(
         limit_arg: int | None = typer.Argument(
             None, help="Show at most N issues (default: all)"
@@ -588,6 +595,7 @@ def register(app: typer.Typer) -> None:
         )
 
     @app.command(name="ip", hidden=True)
+    @with_no_epic
     def in_progress_shortcut(
         limit_arg: int | None = typer.Argument(
             None, help="Show at most N issues (default: all)"
@@ -640,6 +648,7 @@ def register(app: typer.Typer) -> None:
         )
 
     @app.command("deferred")
+    @with_no_epic
     def deferred(
         limit_arg: int | None = typer.Argument(
             None, help="Show at most N issues (default: all)"
@@ -715,6 +724,7 @@ def register(app: typer.Typer) -> None:
         )
 
     @app.command("manual")
+    @with_no_epic
     def manual_list(
         limit_arg: int | None = typer.Argument(
             None, help="Show at most N issues (default: all)"
@@ -1029,6 +1039,7 @@ def register(app: typer.Typer) -> None:
     )
 
     @app.command(name="pr")
+    @with_no_epic
     def progress_review(
         exclude_type: ExcludeTypeFilterOpt = [],  # noqa: B006,
         no_parent: NoParentOpt = False,
@@ -1202,6 +1213,7 @@ def register(app: typer.Typer) -> None:
             raise typer.Exit(1)
 
     @app.command("snoozed")
+    @with_no_epic
     def snoozed_list(
         limit_arg: int | None = typer.Argument(
             None, help="Show at most N issues (default: all)"

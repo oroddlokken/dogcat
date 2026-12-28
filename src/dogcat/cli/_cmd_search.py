@@ -21,6 +21,7 @@ from ._helpers import (
     archived_hint,
     get_storage,
     open_archive_or_exit,
+    with_no_epic,
 )
 from ._json_state import echo_error, is_json, set_json
 from ._list_options import (
@@ -47,6 +48,7 @@ def register(app: typer.Typer) -> None:
     """Register search commands."""
 
     @app.command()
+    @with_no_epic
     def search(
         query: str = typer.Argument(
             ...,

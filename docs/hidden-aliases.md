@@ -51,6 +51,7 @@ of those aliases exists yet: add a row here in the change that adds the alias.
 | `dcat t` | `dcat tui` |
 | `dcat defer <id>` | `dcat update <id> --status deferred` |
 | `dcat mark-manual <id>` | `dcat update <id> --manual` |
+| `--no-epic` on every command that has `--exclude-type` | `--exclude-type epic` |
 | `--body` on `create` and `update` | `--description`; the GitHub CLI uses `--body` |
 
 ## Internal names

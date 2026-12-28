@@ -41,6 +41,7 @@ from ._helpers import (
     get_storage_or_exit,
     open_archive_or_exit,
     resolve_limit,
+    with_no_epic,
     with_ns_shim,
 )
 from ._json_state import echo_error, is_json, set_json
@@ -684,6 +685,7 @@ def register(app: typer.Typer) -> None:
     """Register read/display commands."""
 
     @app.command("list")
+    @with_no_epic
     def list_issues(
         parent_arg: str | None = typer.Argument(
             None,
@@ -940,6 +942,7 @@ def register(app: typer.Typer) -> None:
             raise typer.Exit(1)
 
     @app.command("show-all")
+    @with_no_epic
     def show_all(
         parent_arg: str | None = typer.Argument(
             None,
@@ -1076,6 +1079,7 @@ def register(app: typer.Typer) -> None:
             raise typer.Exit(1)
 
     @app.command("random")
+    @with_no_epic
     def random_issue(
         parent_arg: str | None = typer.Argument(
             None,

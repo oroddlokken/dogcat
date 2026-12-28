@@ -21,7 +21,7 @@ from dogcat.constants import (
     STATUS_SHORTHANDS,
     TYPE_SHORTHANDS,
 )
-from dogcat.models import Issue, is_manual_issue
+from dogcat.models import Issue, IssueType, is_manual_issue
 from dogcat.storage import JSONLStorage
 
 if TYPE_CHECKING:
@@ -95,6 +95,41 @@ def with_ns_shim(func: Callable[..., Any]) -> Callable[..., Any]:
         **get_type_hints(func, include_extras=True),
         "all_namespaces": bool,
         "namespace": "str | None",
+    }
+    return wrapper
+
+
+def with_no_epic(func: Callable[..., Any]) -> Callable[..., Any]:
+    """Decorate a Typer command with a hidden --no-epic option.
+
+    ``--no-epic`` is an alias for ``--exclude-type epic``: ``wrapper`` adds the
+    type to ``exclude_type``, so the decorated command needs that parameter and
+    does not receive ``no_epic``.
+    """
+    # eval_str for the reason spelled out in with_ns_shim above.
+    sig = inspect.signature(func, eval_str=True)
+    no_epic_param = inspect.Parameter(
+        "no_epic",
+        inspect.Parameter.KEYWORD_ONLY,
+        default=typer.Option(False, "--no-epic", hidden=True),
+        annotation=bool,
+    )
+
+    @functools.wraps(func)
+    def wrapper(**kwargs: Any) -> Any:
+        if kwargs.pop("no_epic", False):
+            kwargs["exclude_type"] = [
+                *(kwargs.get("exclude_type") or []),
+                IssueType.EPIC.value,
+            ]
+        return func(**kwargs)
+
+    wrapper.__signature__ = sig.replace(  # type: ignore[attr-defined]  # ty: ignore[missing-attribute]
+        parameters=[*sig.parameters.values(), no_epic_param]
+    )
+    wrapper.__annotations__ = {
+        **get_type_hints(func, include_extras=True),
+        "no_epic": bool,
     }
     return wrapper
 

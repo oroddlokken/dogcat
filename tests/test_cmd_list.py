@@ -4,7 +4,9 @@ import json
 from pathlib import Path
 
 import pytest
+import typer
 from cli_test_helpers import _create_multi_ns_issues, _set_ns_config
+from typer.core import TyperGroup
 from typer.testing import CliRunner
 
 from dogcat.cli import app
@@ -154,6 +156,62 @@ class TestCLIList:
         assert "An epic" not in result.stdout
         assert "A bug" not in result.stdout
         assert "A task" in result.stdout
+
+    @pytest.mark.parametrize(
+        ("extra", "expected"),
+        [
+            ([], {"A bug", "A task"}),
+            (["--exclude-type", "bug"], {"A task"}),
+        ],
+    )
+    @pytest.mark.parametrize(
+        "command", ["list", "l", "show-all", "ready", "open", "o", "search", "random"]
+    )
+    def test_no_epic(
+        self, tmp_path: Path, command: str, extra: list[str], expected: set[str]
+    ) -> None:
+        """--no-epic excludes epics and combines with --exclude-type."""
+        dogcats_dir = tmp_path / ".dogcats"
+        runner.invoke(app, ["init", "--dogcats-dir", str(dogcats_dir)])
+        titles = {"An epic": "epic", "A bug": "bug", "A task": "task"}
+        for title, issue_type in titles.items():
+            runner.invoke(
+                app,
+                [
+                    "create",
+                    title,
+                    "--type",
+                    issue_type,
+                    "--dogcats-dir",
+                    str(dogcats_dir),
+                ],
+            )
+
+        query = ["A"] if command == "search" else []
+        result = runner.invoke(
+            app,
+            [command, *query, "--no-epic", *extra, "--dogcats-dir", str(dogcats_dir)],
+        )
+        assert result.exit_code == 0, result.output
+        shown = {title for title in titles if title in result.stdout}
+        if command == "random":
+            assert len(shown) == 1
+            assert shown <= expected
+        else:
+            assert shown == expected
+
+    def test_no_epic_is_hidden_on_every_command_with_exclude_type(self) -> None:
+        """Each command with --exclude-type has --no-epic, hidden from --help."""
+        group = typer.main.get_command(app)
+        assert isinstance(group, TyperGroup)
+        checked = 0
+        for name, command in group.commands.items():
+            params = {p.name: p for p in command.params}
+            assert ("exclude_type" in params) == ("no_epic" in params), name
+            if "no_epic" in params:
+                assert getattr(params["no_epic"], "hidden", False), name
+                checked += 1
+        assert checked
 
     def test_list_filter_by_status(self, tmp_path: Path) -> None:
         """Test filtering issues by status."""
