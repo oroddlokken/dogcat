@@ -19,6 +19,7 @@
 - **`dcat stage` calls that run at the same time in one checkout no longer fail or leave out an issue's records.** When git refuses the write, the command prints git's reason (closes dogcat-5bp7).
 - **`-` as the value of `--description`, `--notes`, `--design`, `--acceptance`, `--text` (comment) and `--reason` (close, delete) reads the text from stdin.** Before, dcat stored `-` and the piped text was lost (closes dogcat-2ut3).
 - **Changing an issue's status in the TUI or `dcat web`, or deleting it in the TUI, removes its agent links.** Setting `in_progress` there never links the issue to the agent session that started the program (closes dogcat-3gke).
+- **`dcat init --dogcats-dir` writes its `.gitignore` entries next to the new store.** Before, it changed the `.gitignore` in the current directory, also when the store was in another repo (closes dogcat-4ie5).
 
 ### Development
 

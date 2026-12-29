@@ -56,6 +56,50 @@ class TestCLIInit:
         assert ".dogcats/config.local.toml" in content
         assert ".dogcats/.issues.lock" in content
 
+    @pytest.mark.parametrize("extra", [[], ["--no-git"]])
+    def test_init_of_a_store_elsewhere_uses_its_gitignore(
+        self,
+        tmp_path: Path,
+        monkeypatch: "pytest.MonkeyPatch",
+        extra: list[str],
+    ) -> None:
+        """The .gitignore next to the store has the entries, not the one in cwd."""
+        here = tmp_path / "here"
+        here.mkdir()
+        (here / ".gitignore").write_text("build/\n")
+        monkeypatch.chdir(here)
+        elsewhere = tmp_path / "elsewhere"
+
+        result = runner.invoke(
+            app, ["init", "--dogcats-dir", str(elsewhere / "issues"), *extra]
+        )
+
+        assert result.exit_code == 0, result.output
+        assert (here / ".gitignore").read_text() == "build/\n"
+        lines = (elsewhere / ".gitignore").read_text().splitlines()
+        assert "issues/config.local.toml" in lines
+        assert "issues/.issues.lock" in lines
+        assert ("issues/" in lines) == bool(extra)
+        assert str(elsewhere / ".gitignore") in result.output
+
+    def test_init_with_dir_uses_the_gitignore_next_to_dogcatrc(
+        self,
+        tmp_path: Path,
+        monkeypatch: "pytest.MonkeyPatch",
+    ) -> None:
+        """With --dir, config.local.toml is in the .dogcats next to the .dogcatrc."""
+        here = tmp_path / "here"
+        here.mkdir()
+        monkeypatch.chdir(here)
+
+        result = runner.invoke(
+            app, ["init", "--dir", str(tmp_path / "ext" / ".dogcats")]
+        )
+
+        assert result.exit_code == 0, result.output
+        lines = (here / ".gitignore").read_text().splitlines()
+        assert ".dogcats/config.local.toml" in lines
+
 
 class TestCLIInitPrefix:
     """Test init command with --prefix flag."""

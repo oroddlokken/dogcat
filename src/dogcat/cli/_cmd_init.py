@@ -48,31 +48,33 @@ def _warn_if_shadowing_global_store() -> None:
     )
 
 
-def _ensure_gitignore_entry(entry: str, *, quiet: bool = False) -> None:
-    """Add an entry to .gitignore if not already present.
+def _ensure_gitignore_entry(folder: Path, entry: str, *, quiet: bool = False) -> None:
+    """Add an entry to the .gitignore in ``folder`` if not already present.
 
     Args:
+        folder: The folder of the .gitignore.
         entry: The gitignore pattern to add.
         quiet: If True, suppress output messages.
     """
-    gitignore = Path(".gitignore")
+    gitignore = folder / ".gitignore"
+    shown = ".gitignore" if folder.resolve() == Path.cwd() else str(gitignore)
     if gitignore.exists():
         content = gitignore.read_text()
         lines = content.splitlines()
         if any(ln.strip() == entry for ln in lines):
             if not quiet:
-                typer.echo(f"✓ {entry} already in .gitignore")
+                typer.echo(f"✓ {entry} already in {shown}")
             return
         with gitignore.open("a") as f:
             if content and not content.endswith("\n"):
                 f.write("\n")
             f.write(f"{entry}\n")
         if not quiet:
-            typer.echo(f"✓ Added {entry} to .gitignore")
+            typer.echo(f"✓ Added {entry} to {shown}")
     else:
         gitignore.write_text(f"{entry}\n")
         if not quiet:
-            typer.echo(f"✓ Created .gitignore with {entry}")
+            typer.echo(f"✓ Created {shown} with {entry}")
 
 
 def register(app: typer.Typer) -> None:
@@ -190,21 +192,32 @@ def register(app: typer.Typer) -> None:
         set_namespace(dogcats_dir, namespace)
         typer.echo(f"✓ Set namespace: {namespace}")
 
+        # With --dir, config.local.toml is in the .dogcats next to the .dogcatrc. A
+        # store from --dogcats-dir can be in another repo, which has its own .gitignore.
+        if external_dir is not None:
+            ignore_folder, store_name = Path.cwd(), ".dogcats"
+        else:
+            store = dogcats_path.absolute()
+            ignore_folder, store_name = store.parent, store.name
+
         # Always add config.local.toml to .gitignore (local config)
         _ensure_gitignore_entry(
-            ".dogcats/config.local.toml",
+            ignore_folder,
+            f"{store_name}/config.local.toml",
             quiet=False,
         )
 
         # Always add lockfile to .gitignore (never committed)
         _ensure_gitignore_entry(
-            ".dogcats/.issues.lock",
+            ignore_folder,
+            f"{store_name}/.issues.lock",
             quiet=False,
         )
 
         # The links between agent sessions and issues are for this machine only
         _ensure_gitignore_entry(
-            f".dogcats/{AGENT_LINKS_IGNORE}",
+            ignore_folder,
+            f"{store_name}/{AGENT_LINKS_IGNORE}",
             quiet=False,
         )
 
@@ -214,7 +227,7 @@ def register(app: typer.Typer) -> None:
             save_config(dogcats_dir, config)
             typer.echo("✓ Disabled git checks (git_tracking = false)")
 
-            _ensure_gitignore_entry(".dogcats/", quiet=False)
+            _ensure_gitignore_entry(ignore_folder, f"{store_name}/", quiet=False)
 
         if is_json():
             output = {
