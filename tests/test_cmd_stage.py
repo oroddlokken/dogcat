@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import subprocess
+import sys
 from typing import TYPE_CHECKING, Any
 
 import meteorjson as orjson
@@ -12,6 +13,7 @@ from conftest import _GIT_TEST_ENV
 from typer.testing import CliRunner
 
 from dogcat.cli import app
+from dogcat.locking import advisory_file_lock
 from dogcat.stage import plan_stage
 from dogcat.storage import JSONLStorage
 
@@ -492,6 +494,69 @@ class TestStageErrors:
 
         assert result.exit_code == 1
         assert "not inside a git repository" in result.output
+
+
+class TestStageConcurrency:
+    """Several processes stage in one checkout at the same time."""
+
+    def test_parallel_calls_stage_every_issue(self, repo: Path) -> None:
+        """Each call exits 0 and the index has the new records of every issue."""
+        ids = [_create(repo, f"Issue {n}") for n in range(4)]
+        _commit_all(repo)
+        for round_number in range(3):
+            for full_id in ids:
+                _dcat(repo, "comment", full_id, "add", "-t", f"note {round_number}")
+
+            processes = [
+                subprocess.Popen(
+                    [
+                        sys.executable,
+                        "-c",
+                        "from dogcat.cli import app; app()",
+                        "stage",
+                        full_id,
+                        "--dogcats-dir",
+                        str(repo / ".dogcats"),
+                    ],
+                    cwd=repo,
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.STDOUT,
+                    text=True,
+                    env=_GIT_TEST_ENV,
+                )
+                for full_id in ids
+            ]
+            outputs = [process.communicate(timeout=25)[0] for process in processes]
+
+            assert [p.returncode for p in processes] == [0] * len(ids), outputs
+            assert _git(repo, "show", f":{STORE}") == (repo / STORE).read_text()
+            _git(repo, "commit", "-m", f"round {round_number}")
+
+    def test_git_reason_is_printed(self, repo: Path) -> None:
+        """A write that git refuses exits 1 with git's own message."""
+        x = _create(repo, "Issue X")
+        (repo / ".git" / "index.lock").touch()
+
+        result = _stage(repo, x)
+
+        assert result.exit_code == 1
+        assert "index.lock" in result.output
+        assert "File exists" in result.output
+
+    def test_lock_timeout_is_an_error(
+        self, repo: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """A lock that another process keeps gives an error and stages nothing."""
+        x = _create(repo, "Issue X")
+        before = _git(repo, "show", f":{STORE}")
+        monkeypatch.setenv("DCAT_LOCK_TIMEOUT_SECS", "0.1")
+
+        with advisory_file_lock(repo / ".git" / "dcat-stage.lock"):
+            result = _stage(repo, x)
+
+        assert result.exit_code == 1
+        assert "Timed out" in result.output
+        assert _git(repo, "show", f":{STORE}") == before
 
 
 class TestPlanStage:

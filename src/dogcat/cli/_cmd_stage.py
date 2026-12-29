@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import tempfile
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import meteorjson as orjson
 import typer
@@ -14,6 +15,51 @@ from ._completions import complete_issue_ids
 from ._helpers import get_storage_or_exit, with_ns_shim
 from ._json_state import echo_error, is_json, set_json
 from ._list_options import DogcatsDirOpt, JsonOpt
+
+if TYPE_CHECKING:
+    from dogcat.stage import StagePlan
+
+# In the git directory and not in .dogcats: the lock protects the index, which belongs
+# to the checkout, and several repositories can share one store.
+_STAGE_LOCK_FILENAME = "dcat-stage.lock"
+
+
+def _stage_in_index(
+    ids: list[str], store_path: Path, repo_path: str, git_root: Path
+) -> tuple[StagePlan, str | None]:
+    """Write the records of ``ids`` to the index, one ``dcat stage`` at a time.
+
+    The lock covers the read of the index and the write. Without it, two processes that
+    read the same version each write a blob without the other's records. The store is
+    read under the lock too: a copy older than the index lacks lines that another
+    process has staged, and ``plan_stage`` then treats the file as rewritten.
+
+    Returns:
+        The plan, and the reason when git refused the write.
+
+    Raises:
+        RuntimeError: The lock file cannot be opened, or the wait timed out.
+    """
+    from dogcat.locking import advisory_file_lock
+    from dogcat.stage import plan_stage
+
+    git_dir = git_helpers.git_dir(cwd=git_root)
+    if git_dir is None:
+        msg = f"git could not name the git directory of {git_root}"
+        raise RuntimeError(msg)
+    with advisory_file_lock(git_dir / _STAGE_LOCK_FILENAME):
+        working = store_path.read_bytes() if store_path.exists() else b""
+        base = git_helpers.show_file(f":{repo_path}", cwd=git_root) or b""
+        plan = plan_stage(base, working, ids)
+        if not plan.changed:
+            return plan, None
+        with tempfile.TemporaryDirectory() as tmp:
+            blob_file = Path(tmp) / "issues.jsonl"
+            blob_file.write_bytes(plan.blob)
+            blob = git_helpers.hash_object(blob_file, cwd=git_root)
+        if blob is None:
+            return plan, "git hash-object could not write the blob"
+        return plan, git_helpers.stage_blob(blob, repo_path, cwd=git_root)
 
 
 def register(app: typer.Typer) -> None:
@@ -45,7 +91,7 @@ def register(app: typer.Typer) -> None:
         `git commit -- <path>` commits the working tree version of the path instead of
         the staged one.
         """
-        from dogcat.stage import plan_stage, removed_ids
+        from dogcat.stage import removed_ids
 
         set_json(json_output)
         storage = get_storage_or_exit(dogcats_dir)
@@ -86,21 +132,16 @@ def register(app: typer.Typer) -> None:
             echo_error(f"{store_path} is outside the git working tree at {git_root}")
             raise typer.Exit(1) from e
 
-        base = git_helpers.show_file(f":{repo_path}", cwd=git_root) or b""
-        plan = plan_stage(base, working, resolved)
+        try:
+            plan, refused = _stage_in_index(resolved, store_path, repo_path, git_root)
+        except RuntimeError as e:
+            echo_error(str(e))
+            raise typer.Exit(1) from e
+        if refused is not None:
+            echo_error(f"git could not stage {repo_path}: {refused}")
+            raise typer.Exit(1)
         # The other ID of a moved issue is staged too, so the output names it.
         resolved += [fid for fid in sorted(plan.staged) if fid not in resolved]
-
-        if plan.changed:
-            with tempfile.TemporaryDirectory() as tmp:
-                blob_file = Path(tmp) / "issues.jsonl"
-                blob_file.write_bytes(plan.blob)
-                blob = git_helpers.hash_object(blob_file, cwd=git_root)
-            if blob is None or not git_helpers.stage_blob(
-                blob, repo_path, cwd=git_root
-            ):
-                echo_error(f"git could not stage {repo_path}")
-                raise typer.Exit(1)
 
         if is_json():
             typer.echo(

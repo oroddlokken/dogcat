@@ -124,6 +124,16 @@ def common_dir(cwd: str | Path | None = None) -> Path | None:
     return Path(out)
 
 
+def git_dir(cwd: str | Path | None = None) -> Path | None:
+    """Return the absolute git directory of this checkout, or None outside a repo.
+
+    A linked worktree has its own, which contains its index. :func:`common_dir`
+    returns the directory that all worktrees share.
+    """
+    out = _stdout_line(_run(["rev-parse", "--absolute-git-dir"], cwd=cwd))
+    return Path(out) if out else None
+
+
 def current_branch(cwd: str | Path | None = None) -> str | None:
     """Return the current branch name, or None outside a repo or on a detached HEAD.
 
@@ -328,17 +338,28 @@ def hash_object(path: str | Path, *, cwd: str | Path | None = None) -> str | Non
     return _stdout_line(_run(["hash-object", "-w", "--", str(path)], cwd=cwd))
 
 
-def stage_blob(blob: str, repo_path: str, *, cwd: str | Path | None = None) -> bool:
+def stage_blob(
+    blob: str, repo_path: str, *, cwd: str | Path | None = None
+) -> str | None:
     """Point the index entry for ``repo_path`` at ``blob``, leaving the worktree.
 
     ``repo_path`` is repo-root-relative with forward slashes. The entry is
     written as a regular non-executable file (mode 100644).
+
+    Returns:
+        None on success, otherwise the reason that git printed.
     """
     result = _run(
         ["update-index", "--add", "--cacheinfo", f"100644,{blob},{repo_path}"],
         cwd=cwd,
     )
-    return result is not None and result.returncode == 0
+    if result is None:
+        return "git could not be run, or timed out"
+    if result.returncode == 0:
+        return None
+    err = result.stderr
+    reason = err.strip() if isinstance(err, str) else ""
+    return reason or f"git update-index exited with status {result.returncode}"
 
 
 def commit_file_to_branch(
