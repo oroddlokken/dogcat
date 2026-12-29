@@ -9,7 +9,12 @@ import typer
 
 from ._branch import with_branch
 from ._completions import complete_comment_actions, complete_issue_ids
-from ._helpers import get_default_operator, get_storage, with_ns_shim
+from ._helpers import (
+    get_default_operator,
+    get_storage,
+    read_stdin_options,
+    with_ns_shim,
+)
 from ._json_state import echo_error, is_json, set_json
 from ._list_options import (
     DogcatsDirOpt,
@@ -39,7 +44,10 @@ def register(app: typer.Typer) -> None:
             "--text",
             "-t",
             "-m",
-            help="Comment text (for add). -m is accepted as a git-style alias.",
+            help=(
+                "Comment text (for add; - reads stdin)."
+                " -m is accepted as a git-style alias."
+            ),
         ),
         comment_id: str = typer.Option(
             None,
@@ -74,7 +82,8 @@ def register(app: typer.Typer) -> None:
                 raise typer.Exit(1)
 
             if action == "add":
-                if not text:
+                comment_text = read_stdin_options({"--text": text})["--text"]
+                if not comment_text:
                     echo_error("--text is required for add action")
                     raise typer.Exit(1)
 
@@ -89,7 +98,7 @@ def register(app: typer.Typer) -> None:
                         ),
                         issue_id=current.full_id,
                         author=comment_author,
-                        text=text,
+                        text=comment_text,
                     )
                     return {
                         "comments": [*current.comments, new_comment],

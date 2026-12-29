@@ -34,6 +34,7 @@ from ._helpers import (
     get_default_operator,
     get_storage,
     parse_duration,
+    read_stdin_options,
 )
 from ._json_state import echo_error, is_json, set_json
 from ._list_options import (
@@ -220,7 +221,7 @@ def register(app: typer.Typer) -> None:
             None,
             "--description",
             "-d",
-            help="New description",
+            help="New description (- reads stdin)",
         ),
         body: str | None = typer.Option(
             None,
@@ -240,9 +241,11 @@ def register(app: typer.Typer) -> None:
             "--acceptance",
             "--acceptance-criteria",
             "-a",
-            help="New acceptance criteria",
+            help="New acceptance criteria (- reads stdin)",
         ),
-        notes: str | None = typer.Option(None, "--notes", "-n", help="New notes"),
+        notes: str | None = typer.Option(
+            None, "--notes", "-n", help="New notes (- reads stdin)"
+        ),
         duplicate_of: str | None = typer.Option(
             None,
             "--duplicate-of",
@@ -263,7 +266,9 @@ def register(app: typer.Typer) -> None:
             help="Labels, comma or space separated (replaces existing)",
             autocompletion=complete_labels,
         ),
-        design: str | None = typer.Option(None, "--design", help="New design notes"),
+        design: str | None = typer.Option(
+            None, "--design", help="New design notes (- reads stdin)"
+        ),
         external_ref: str | None = typer.Option(
             None,
             "--external-ref",
@@ -364,6 +369,21 @@ def register(app: typer.Typer) -> None:
                     )
                     echo_error(f"Cannot use {opts} with multiple issue IDs")
                     raise typer.Exit(1)
+
+            # Before the store is opened, so that an error writes nothing.
+            description_name = "--description" if body is None else "--body"
+            texts = read_stdin_options(
+                {
+                    description_name: description,
+                    "--acceptance": acceptance,
+                    "--notes": notes,
+                    "--design": design,
+                }
+            )
+            description = texts[description_name]
+            acceptance = texts["--acceptance"]
+            notes = texts["--notes"]
+            design = texts["--design"]
 
             storage = get_storage(dogcats_dir)
 

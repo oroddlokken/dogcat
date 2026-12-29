@@ -5,6 +5,7 @@ from __future__ import annotations
 import functools
 import getpass
 import inspect
+import sys
 from datetime import datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, NamedTuple, Protocol, get_type_hints
@@ -212,6 +213,41 @@ def require_resolved_id(
         )
         raise typer.Exit(1)
     return resolved
+
+
+def read_stdin_options(options: dict[str, str | None]) -> dict[str, str | None]:
+    """Return ``options`` with the value ``-`` replaced by the text on stdin.
+
+    ``options`` maps each option as the user typed it, such as ``--notes``, to its
+    value. One final newline is removed from the text. Prints an error that names the
+    option and exits 1 when two values are ``-``, or when stdin is a terminal, is
+    empty, or is not UTF-8. Call it before the first write.
+    """
+    from ._json_state import echo_error
+
+    names = [name for name, value in options.items() if value == "-"]
+    if not names:
+        return options
+    if len(names) > 1:
+        echo_error(f"Only one option can read stdin with -, got {', '.join(names)}")
+        raise typer.Exit(1)
+
+    name = names[0]
+    if sys.stdin is None or sys.stdin.isatty():
+        echo_error(f"{name} - reads stdin, but no text is piped to it")
+        raise typer.Exit(1)
+    # Bytes, because a text stream uses the locale's encoding.
+    try:
+        text = sys.stdin.buffer.read().decode("utf-8")
+    except UnicodeDecodeError as e:
+        echo_error(f"{name} - reads stdin, but the text is not valid UTF-8")
+        raise typer.Exit(1) from e
+    if not text.strip():
+        echo_error(f"{name} - reads stdin, but stdin is empty")
+        raise typer.Exit(1)
+    if text.endswith("\n"):
+        text = text[:-1].removesuffix("\r")
+    return {**options, name: text}
 
 
 def apply_to_each(

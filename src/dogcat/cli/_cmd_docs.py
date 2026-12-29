@@ -844,6 +844,15 @@ def register(app: typer.Typer) -> None:
 
     dcat create "Crash on empty input" --type bug --priority 1
 
+  For long text, give - as the value and pipe the text on stdin. It works
+  for the description, notes, design, acceptance, comment text and reason:
+
+    dcat create "Crash on empty input" --type bug -d - <<'EOF'
+    The parser fails when the file has 0 bytes.
+
+    Run `parse empty.txt` to reproduce it.
+    EOF
+
   For quick creation, `dcat c` supports shorthands — single letters
   for type, digits for priority:
 
@@ -1291,6 +1300,9 @@ def register(app: typer.Typer) -> None:
                 " separate parallel\n"
                 "  tool calls instead of chaining with `&&`"
                 " and `echo` separators.\n"
+                "  For long text, pipe it on stdin and give `-` as the"
+                " value:\n"
+                "  `dcat comment <id> add -t - <<'EOF'`.\n"
                 "  Before setting in_review: verify your work"
                 " and cite actual output.\n"
             )

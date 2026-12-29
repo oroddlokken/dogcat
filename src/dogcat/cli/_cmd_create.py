@@ -37,6 +37,7 @@ from ._helpers import (
     _parse_priority_value,
     get_default_operator,
     get_storage,
+    read_stdin_options,
 )
 from ._json_state import echo_error, is_json, set_json
 from ._list_options import (
@@ -175,7 +176,7 @@ def register(app: typer.Typer) -> None:
             None,
             "--description",
             "-d",
-            help="Issue description",
+            help="Issue description (- reads stdin)",
         ),
         body: str | None = typer.Option(
             None,
@@ -226,13 +227,13 @@ def register(app: typer.Typer) -> None:
             "--acceptance",
             "--acceptance-criteria",
             "-a",
-            help="Acceptance criteria",
+            help="Acceptance criteria (- reads stdin)",
         ),
         notes: str | None = typer.Option(
             None,
             "--notes",
             "-n",
-            help="Notes for the issue",
+            help="Notes for the issue (- reads stdin)",
         ),
         depends_on: str | None = typer.Option(
             None,
@@ -254,7 +255,9 @@ def register(app: typer.Typer) -> None:
         ),
         json_output: JsonOpt = False,
         created_by: ByOpt = None,
-        design: str | None = typer.Option(None, "--design", help="Design notes"),
+        design: str | None = typer.Option(
+            None, "--design", help="Design notes (- reads stdin)"
+        ),
         external_ref: str | None = typer.Option(
             None,
             "--external-ref",
@@ -327,6 +330,21 @@ def register(app: typer.Typer) -> None:
             if not title:
                 echo_error("Title is required")
                 raise typer.Exit(1)
+
+            # Before the store is opened, so that an error writes nothing.
+            description_name = "--description" if body is None else "--body"
+            texts = read_stdin_options(
+                {
+                    description_name: description,
+                    "--acceptance": acceptance,
+                    "--notes": notes,
+                    "--design": design,
+                }
+            )
+            description = texts[description_name]
+            acceptance = texts["--acceptance"]
+            notes = texts["--notes"]
+            design = texts["--design"]
 
             storage = get_storage(dogcats_dir)
 

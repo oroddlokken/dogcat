@@ -15,6 +15,7 @@ from ._helpers import (
     apply_to_each_in_batch,
     get_default_operator,
     get_storage_or_exit,
+    read_stdin_options,
     with_ns_shim,
 )
 from ._json_state import is_json, set_json
@@ -64,7 +65,7 @@ def register(app: typer.Typer) -> None:
             None,
             "--reason",
             "-r",
-            help="Reason for closing",
+            help="Reason for closing (- reads stdin)",
         ),
         json_output: JsonOpt = False,
         closed_by: ByOpt = None,
@@ -72,6 +73,7 @@ def register(app: typer.Typer) -> None:
     ) -> None:
         """Close one or more issues."""
         set_json(json_output)
+        reason = read_stdin_options({"--reason": reason})["--reason"]
         storage = get_storage_or_exit(dogcats_dir)
         final_closed_by = closed_by if closed_by is not None else get_default_operator()
         parent_ids: set[str] = set()
@@ -115,7 +117,7 @@ def register(app: typer.Typer) -> None:
             None,
             "--reason",
             "-r",
-            help="Reason for deletion",
+            help="Reason for deletion (- reads stdin)",
         ),
         json_output: JsonOpt = False,
         deleted_by: ByOpt = None,
@@ -128,6 +130,7 @@ def register(app: typer.Typer) -> None:
         be hidden from normal lists but can still be viewed with --all flag.
         """
         set_json(json_output)
+        reason = read_stdin_options({"--reason": reason})["--reason"]
         storage = get_storage_or_exit(dogcats_dir)
         final_deleted_by = (
             deleted_by if deleted_by is not None else get_default_operator()
@@ -166,7 +169,9 @@ def register(app: typer.Typer) -> None:
             help="Issue ID",
             autocompletion=complete_issue_ids,
         ),
-        reason: str = typer.Option(None, "--reason", "-r", help="Reason for deletion"),
+        reason: str = typer.Option(
+            None, "--reason", "-r", help="Reason for deletion (- reads stdin)"
+        ),
         json_output: JsonOpt = False,
         deleted_by: ByOpt = None,
         dogcats_dir: DogcatsDirOpt = ".dogcats",

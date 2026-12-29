@@ -17,6 +17,7 @@
 - **A linked git worktree has the namespace of its repo when dcat uses the global default store.** The namespace was the folder name of the worktree, so `dcat list` in `myrepo/.worktrees/feature-x/` showed no issue of `myrepo`, and `dcat create` there made a `feature-x` issue that no other checkout listed. It is now the name of the main worktree root.
 - **`--type` and `--exclude-type` exit with an error that lists the valid types when the type is unknown.** Before, the result looked like an empty backlog (closes dogcat-195j).
 - **`dcat stage` calls that run at the same time in one checkout no longer fail or leave out an issue's records.** When git refuses the write, the command prints git's reason (closes dogcat-5bp7).
+- **`-` as the value of `--description`, `--notes`, `--design`, `--acceptance`, `--text` (comment) and `--reason` (close, delete) reads the text from stdin.** Before, dcat stored `-` and the piped text was lost (closes dogcat-2ut3).
 
 ### Development
 
