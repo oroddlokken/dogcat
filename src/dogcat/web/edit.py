@@ -13,6 +13,7 @@ from urllib.parse import urlsplit
 
 from flask import request
 
+from dogcat.agent_links import record_status_by_person
 from dogcat.constants import (
     MAX_DESC_LEN,
     MAX_TITLE_LEN,
@@ -140,13 +141,17 @@ def change_issue(repo: Repo, issue_id: str, change: object) -> None:
         by = next(iter(repo.me), None)
         if value == Status.CLOSED.value:
             storage.close(issue_id, reason=reason, closed_by=by)
-            return
-        updates = {"issue_type" if field == "type" else field: value}
-        storage.update(issue_id, UpdateRequest.from_dict({**updates, "updated_by": by}))
+        else:
+            updates = {"issue_type" if field == "type" else field: value}
+            storage.update(
+                issue_id, UpdateRequest.from_dict({**updates, "updated_by": by})
+            )
     except ValueError as exc:
         raise EditError(409, str(exc)) from exc
     except (RuntimeError, OSError) as exc:  # the lock, the write hook or the disk
         raise EditError(503, str(exc)) from exc
+    if field == "status":
+        record_status_by_person(storage, issue_id, value)
 
 
 def _damaged(repo: Repo) -> EditError:

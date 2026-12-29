@@ -124,6 +124,17 @@ def record_status(storage: JSONLStorage, issue_id: str, status: str) -> None:
         _logger.warning("The agent links of %s were not updated: %s", issue_id, exc)
 
 
+def record_status_by_person(storage: JSONLStorage, issue_id: str, status: str) -> None:
+    """Update the links after a person has set the status in the TUI or ``dcat web``.
+
+    An agent's shell can have started the program, and its environment then names that
+    agent. in_progress therefore links nothing here. Any other status removes the
+    issue's links, as in :func:`record_status`.
+    """
+    if status != "in_progress":
+        record_status(storage, issue_id, status)
+
+
 def _record(folder: Path, issue_id: str) -> None:
     session = next(
         ((name, value) for name, key in _SESSION_VARIABLES if (value := _env(key))),

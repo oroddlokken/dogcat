@@ -206,7 +206,8 @@ repos. The harnesses are `claude-code` and `vibe`. Without the setting no comman
   outdated and not shown. Many sessions have none, and the user can turn them off in Claude Code.
 - The issue of an agent is from the links that `agent_links.py` saves. Only an issue in progress counts.
   dcat commands save links only while the server runs with `--agents`, see
-  [agent sessions](sharing-a-database.md#agent-sessions).
+  [agent sessions](sharing-a-database.md#agent-sessions). A status set on a page never links an issue to
+  an agent, and one other than in progress removes the issue's links.
 - `/version` also changes when an agent's name, status, group, subagents, recap or issues do. It starts no command.
 - A harness that cannot be read has the reason on the page.
 

@@ -163,7 +163,7 @@ The session ID is read from the environment of the shell that runs `dcat create`
 
 The links are in `.agent_links`, in the folder of `issues.jsonl`, so repos that share a store share the file too. It is never committed: `dcat init` adds it to `.gitignore`, and in a repo without that line dcat adds it to `.git/info/exclude`. If git still does not ignore the file, or the exclude file cannot be written, dcat prints a warning and records nothing.
 
-A link is removed when a command gives the issue another status, and at the next write after 30 days. `src/dogcat/agent_links.py` reads and writes the file.
+A link is removed when a command, the TUI or `dcat web` gives the issue another status or deletes it, and at the next write after 30 days. Setting `in_progress` in the TUI or in `dcat web` records nothing, because a person does that, even when an agent's shell started the program. `src/dogcat/agent_links.py` reads and writes the file.
 
 ## Environment overrides
 

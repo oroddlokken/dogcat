@@ -1279,6 +1279,10 @@ class IssueDetailPanel(Widget, can_focus=True, can_focus_children=True):
                 updated = self._issue
         except (ValueError, RuntimeError, OSError) as e:
             return _SaveResult(error=f"Save failed: {e}")
+        if "status" in updates:
+            from dogcat.agent_links import record_status_by_person
+
+            record_status_by_person(self._storage, issue_id, updates["status"])
         try:
             self._apply_dep_plan(issue_id, dep_plan)
         except _PartialDepCommitError as e:
