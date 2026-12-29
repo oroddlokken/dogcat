@@ -15,6 +15,7 @@
 
 - **A linked git worktree uses the `.dogcatrc` of the main worktree.** In a worktree without its own `.dogcatrc`, dcat used the main worktree's `.dogcats/`, which next to a `.dogcatrc` contains only `config.local.toml`. `dcat list` then printed no issues, and `dcat create` wrote a new `issues.jsonl` there and not to the shared store, both without a message. The store is now the one that `.dogcatrc` names, with the namespace and `visible_namespaces` of the main worktree's `config.local.toml`. Issues that an older version wrote to `issues.jsonl` in the main worktree's `.dogcats/` stay in that file: dcat does not move them to the shared store.
 - **A linked git worktree has the namespace of its repo when dcat uses the global default store.** The namespace was the folder name of the worktree, so `dcat list` in `myrepo/.worktrees/feature-x/` showed no issue of `myrepo`, and `dcat create` there made a `feature-x` issue that no other checkout listed. It is now the name of the main worktree root.
+- **`--type` and `--exclude-type` exit with an error that lists the valid types when the type is unknown.** Before, the result looked like an empty backlog (closes dogcat-195j).
 
 ### Development
 

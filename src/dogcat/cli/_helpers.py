@@ -605,6 +605,40 @@ def check_comments_exclusive(*, has_comments: bool, without_comments: bool) -> N
         )
 
 
+def _issue_type_names(issue: Issue) -> set[str]:
+    """Return the type names a filter can use for ``issue``.
+
+    A type written by a newer dcat is loaded as ``unknown``, and ``--json`` prints
+    the original name. A filter accepts both.
+    """
+    from dogcat.models import enum_wire_value
+
+    original = enum_wire_value(issue.issue_type, issue.unknown_values, "issue_type")
+    return {issue.issue_type.value, str(original)}
+
+
+def _check_type_filters(
+    types: Iterable[str], issues: list[Issue], storage: JSONLStorage | None
+) -> None:
+    """Raise ValueError for a type that neither this dcat nor the store has.
+
+    ``issues`` is checked too, since it can contain archived issues.
+    """
+    from dogcat.constants import TYPE_VALUES_HELP
+    from dogcat.models import IssueType
+
+    known = {member.value for member in IssueType}
+    unrecognized = [value for value in types if value not in known]
+    if not unrecognized:
+        return
+    candidates = [*issues, *(storage.list() if storage is not None else [])]
+    used = {name for issue in candidates for name in _issue_type_names(issue)}
+    for value in unrecognized:
+        if value not in used:
+            msg = f"Invalid type '{value}'. Valid values: {TYPE_VALUES_HELP}."
+            raise ValueError(msg)
+
+
 def apply_common_filters(
     issues: list[Issue],
     *,
@@ -628,6 +662,10 @@ def apply_common_filters(
 
     This is a shared helper to avoid duplicating filter logic across
     list commands (ready, blocked, in-progress, etc.), search, and export.
+
+    Raises:
+        ValueError: If ``issue_type`` or ``exclude_types`` has an invalid type.
+            Pass ``storage`` so that a type used by any issue in it is accepted.
     """
     from dogcat.config import get_namespace_filter
     from dogcat.constants import parse_labels
@@ -637,11 +675,14 @@ def apply_common_filters(
         has_comments=has_comments, without_comments=without_comments
     )
 
+    excluded = set(exclude_types or ())
+    _check_type_filters(
+        [*([issue_type] if issue_type else []), *sorted(excluded)], issues, storage
+    )
     if issue_type:
-        issues = [i for i in issues if i.issue_type.value == issue_type]
-    if exclude_types:
-        excluded = set(exclude_types)
-        issues = [i for i in issues if i.issue_type.value not in excluded]
+        issues = [i for i in issues if issue_type in _issue_type_names(i)]
+    if excluded:
+        issues = [i for i in issues if excluded.isdisjoint(_issue_type_names(i))]
     if priority is not None:
         issues = [i for i in issues if i.priority == priority]
     if label:

@@ -357,8 +357,6 @@ def _filter_issues_for_list(
         filters["status"] = "closed"
     if priority is not None:
         filters["priority"] = priority
-    if issue_type:
-        filters["type"] = issue_type
     if label:
         filters["label"] = parse_labels(label)
     if owner:
@@ -400,11 +398,13 @@ def _filter_issues_for_list(
 
     issues = apply_common_filters(
         issues,
+        issue_type=issue_type,
         exclude_types=exclude_types,
         agent_only=agent_only,
         manual_only=manual,
         has_comments=has_comments,
         without_comments=without_comments,
+        storage=storage,
     )
 
     issues = _apply_closed_date_filter(

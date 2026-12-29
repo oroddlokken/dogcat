@@ -167,11 +167,9 @@ def register(app: typer.Typer) -> None:
                 archived_ids = {i.full_id for i in archived_issues}
                 issues = [*issues, *archived_issues]
 
-            # Apply status/type filters first
+            # Apply the status filter first
             if status:
                 issues = [i for i in issues if i.status.value == status]
-            if issue_type:
-                issues = [i for i in issues if i.issue_type.value == issue_type]
 
             # Exclude closed/tombstone by default. Every archived issue is closed, so
             # --archived would find nothing if that applied to them.
@@ -186,6 +184,7 @@ def register(app: typer.Typer) -> None:
             # Apply common filters (namespace, priority, label, owner, manual/agent)
             issues = apply_common_filters(
                 issues,
+                issue_type=issue_type,
                 exclude_types=exclude_type,
                 priority=priority,
                 label=label,
