@@ -853,6 +853,13 @@ def register(app: typer.Typer) -> None:
     Run `parse empty.txt` to reproduce it.
     EOF
 
+  Only one option per command can be -. Set a second long text with its
+  own command:
+
+    dcat update <id> --acceptance - <<'EOF'
+    An empty file prints an error and exits 1.
+    EOF
+
   For quick creation, `dcat c` supports shorthands — single letters
   for type, digits for priority:
 
@@ -1303,6 +1310,9 @@ def register(app: typer.Typer) -> None:
                 "  For long text, pipe it on stdin and give `-` as the"
                 " value:\n"
                 "  `dcat comment <id> add -t - <<'EOF'`.\n"
+                "  Only one option per command can be `-`. Set a second"
+                " long text with\n"
+                "  its own command: `dcat update <id> --acceptance - <<'EOF'`.\n"
                 "  Before setting in_review: verify your work"
                 " and cite actual output.\n"
             )

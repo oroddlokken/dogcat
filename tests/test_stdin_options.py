@@ -151,15 +151,28 @@ def test_terminal_as_stdin_writes_nothing(
 
 @pytest.mark.parametrize("command", ["create", "update"])
 def test_two_options_cannot_read_stdin(store: Path, command: str) -> None:
-    """Two values that are ``-`` exit 1, name both options, and write nothing."""
+    """Two values that are ``-`` exit 1, name the next step, and write nothing."""
     before = (store / "issues.jsonl").read_bytes()
     target = "New" if command == "create" else _only(store).full_id
     result = _run(store, command, target, "-d", "-", "--notes", "-", stdin=TEXT)
 
     assert result.exit_code == 1
     assert "--description" in result.stderr
-    assert "--notes" in result.stderr
+    assert "dcat update <id> --notes -" in result.stderr
     assert (store / "issues.jsonl").read_bytes() == before
+
+
+@pytest.mark.parametrize("args", [("prime", "--opinionated"), ("guide",)])
+def test_guides_state_the_limit(
+    store: Path, monkeypatch: pytest.MonkeyPatch, args: tuple[str, ...]
+) -> None:
+    """Both guides say that one option per command can be ``-``, and what to do."""
+    monkeypatch.chdir(store.parent)
+    result = runner.invoke(app, [*args])
+
+    assert result.exit_code == 0, result.output
+    assert "Only one option per command can be" in result.output
+    assert "dcat update <id> --acceptance - <<'EOF'" in result.output
 
 
 def test_stdin_is_not_read_without_a_dash(store: Path) -> None:

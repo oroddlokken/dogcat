@@ -229,7 +229,11 @@ def read_stdin_options(options: dict[str, str | None]) -> dict[str, str | None]:
     if not names:
         return options
     if len(names) > 1:
-        echo_error(f"Only one option can read stdin with -, got {', '.join(names)}")
+        echo_error(
+            f"Only one option can read stdin with -, got {', '.join(names)}. "
+            f"Set each other option with its own command: "
+            f"dcat update <id> {names[1]} -"
+        )
         raise typer.Exit(1)
 
     name = names[0]
