@@ -3,9 +3,9 @@
 Invoke dcat as `uv run dcat …` (or `./dcat.py …`). There is no bare `dcat` on PATH in this
 checkout, so a bare invocation fails. Both forms run the working-tree source, which means this
 repo dogfoods itself: every `dcat` command executes your uncommitted code against `.dogcats/`,
-the project's real issue data. After editing anything under `src/dogcat/` that touches storage,
-models, ids, locking, or the CLI, run the tests instead of a mutating `dcat` command. Read-only
-commands (`list`, `show`, `prime`) stay safe.
+the project's real issue data. When this session edited storage, models, ids, locking or the CLI
+under `src/dogcat/`, run the tests instead of a mutating `dcat` command. Without such an edit, a
+rename or a status change needs no test run. Read-only commands (`list`, `show`, `prime`) stay safe.
 
 ## Store safety
 
@@ -162,6 +162,10 @@ touches `.dogcats/`, and `dcat doctor --post-merge` after.
 Run `just test-changed` during development for fast feedback and `just test-all` before committing.
 Run `just lint` to check, `just fmt` to fix formatting, and `just lint-all` (adds ty and pyright) before
 committing — CI runs the same recipe, so a lint failure there reproduces locally.
+
+Only documents, issues or review logs changed: don't run the test suite or the linters. If documents
+changed, run only the prose test, `uv run pytest -q tests/test_prose_verbs.py`. A small script or
+recipe in a text commit gets its own lint and tests, not the full run.
 
 Run `pnpm install --frozen-lockfile` once in a fresh clone: `just lint` and `just fmt` also check
 JavaScript, and fail without `node_modules`. The browser tests are skipped without a browser; see

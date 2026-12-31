@@ -37,7 +37,7 @@ for code that already passed, see `docs/releasing.md`. Three gaps follow:
 - `just test-all` uses `--timeout 60` plus coverage, so a test taking between 30 and 60 seconds
   passes locally and fails CI. Run the CI line directly to reproduce.
 - `just test` passes `--ignore=tests/test_regression.py`, and CI runs those tests. Use `just test-all`
-  before committing. When a schema change breaks a fixture, regenerate it with
+  before committing code. When a schema change breaks a fixture, regenerate it with
   `just generate-fixture <tag>` rather than editing the fixture by hand.
 - No interpreter is pinned, so the local `.venv` is whatever uv resolved and a green local run
   proves neither CI leg. For a version-sensitive change run `uv run --python 3.11 pytest -n 8 tests`.
