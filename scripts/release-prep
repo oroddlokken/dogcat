@@ -55,7 +55,6 @@ done
 VERSION="${VERSION#v}"
 BRANCH="release/v${VERSION}"
 TAG_PREFIX="v${VERSION}-rc"
-WORKTREE_DIR=".release-worktree"
 
 # Bail out if v${VERSION} has already been released. Without this guard,
 # re-running with a shipped version cuts a stray RC tag against already-
@@ -64,6 +63,19 @@ git fetch --tags --quiet 2>/dev/null || true
 if git rev-parse -q --verify "refs/tags/v${VERSION}" >/dev/null; then
     die "v${VERSION} is already released — pick a new version."
 fi
+
+# The branch work happens in this clone, so an uncommitted edit would be included in the
+# release commit or block the checkout. A detached HEAD is recorded as its sha, which
+# restores the same commit.
+[[ -z "$(git status --porcelain)" ]] || die "Working tree is dirty — commit or stash first."
+ORIGINAL_REF=$(git symbolic-ref --quiet --short HEAD || git rev-parse HEAD)
+
+CI_PID=""
+cleanup() {
+    [[ -z "$CI_PID" ]] || kill "$CI_PID" 2>/dev/null || true
+    git checkout --quiet "$ORIGINAL_REF" 2>/dev/null || true
+}
+trap cleanup EXIT
 
 # ── Phase 1: Checks ──────────────────────────────────────────────────
 # The release is made from this commit, also when main gets a new one during the checks.
@@ -76,7 +88,6 @@ fi
 info "Waiting for CI on main, in the background…"
 "$(dirname "${BASH_SOURCE[0]}")/wait-for-main-ci" "$RELEASE_COMMIT" &
 CI_PID=$!
-trap 'kill "$CI_PID" 2>/dev/null || true' EXIT
 
 if [[ "$SKIP_CHECKS" == false ]]; then
     info "Running lint-all…"
@@ -91,7 +102,7 @@ else
 fi
 
 wait "$CI_PID" || die "CI on main has not passed for ${RELEASE_COMMIT}. Nothing was published."
-trap - EXIT
+CI_PID=""
 ok "CI on main passed"
 
 # ── Phase 1: Release prep ────────────────────────────────────────────
@@ -107,16 +118,11 @@ RC_TAG="${TAG_PREFIX}.${RC}"
 
 info "Preparing ${RC_TAG} on branch ${BRANCH}"
 
-# Clean up any stale worktree
-if [[ -d "$WORKTREE_DIR" ]]; then
-    git worktree remove --force "$WORKTREE_DIR" 2>/dev/null || true
-fi
-
-# Create or reuse release branch in a temporary worktree
+# Create or reuse the release branch
 NEEDS_FORCE_PUSH=false
 REUSING_BRANCH=true
 if git show-ref --verify --quiet "refs/heads/${BRANCH}"; then
-    git worktree add "$WORKTREE_DIR" "${BRANCH}"
+    git checkout --quiet "${BRANCH}"
 elif git ls-remote --exit-code --heads origin "${BRANCH}" >/dev/null 2>&1; then
     # The branch exists on origin but not in this clone — a previous RC cut
     # elsewhere, or a local branch since deleted. Fetch it. Branching off main
@@ -124,9 +130,9 @@ elif git ls-remote --exit-code --heads origin "${BRANCH}" >/dev/null 2>&1; then
     # fast-forward, which is how v0.14.2 stalled.
     info "Fetching existing ${BRANCH} from origin"
     git fetch --quiet origin "${BRANCH}:${BRANCH}"
-    git worktree add "$WORKTREE_DIR" "${BRANCH}"
+    git checkout --quiet "${BRANCH}"
 else
-    git worktree add -b "${BRANCH}" "$WORKTREE_DIR" "$RELEASE_COMMIT"
+    git checkout --quiet -b "${BRANCH}" "$RELEASE_COMMIT"
     REUSING_BRANCH=false
 fi
 
@@ -134,28 +140,25 @@ if [[ "$REUSING_BRANCH" == true ]]; then
     # If main has new commits the release branch doesn't include, hard-reset the branch
     # to main so any fixes committed to main since the previous RC are included. The
     # changelog stamp gets re-created below.
-    NEW_ON_MAIN=$(git -C "$WORKTREE_DIR" rev-list --count "HEAD..${RELEASE_COMMIT}")
+    NEW_ON_MAIN=$(git rev-list --count "HEAD..${RELEASE_COMMIT}")
     if [[ "$NEW_ON_MAIN" -gt 0 ]]; then
         info "Syncing ${BRANCH} to main (${NEW_ON_MAIN} new commit(s) since previous RC)"
-        git -C "$WORKTREE_DIR" reset --hard "$RELEASE_COMMIT"
+        git reset --hard --quiet "$RELEASE_COMMIT"
         NEEDS_FORCE_PUSH=true
     fi
 fi
 
-cleanup() { git worktree remove --force "$WORKTREE_DIR" 2>/dev/null || true; }
-trap cleanup EXIT
-
 # Stamp CHANGELOG: insert version header after [Unreleased]
 DATE=$(date +%Y-%m-%d)
-if ! grep -q "^## ${VERSION}" "${WORKTREE_DIR}/CHANGELOG.md"; then
-    sed -i.bak "s/^## \[Unreleased\]/## [Unreleased]\n\n## ${VERSION} (${DATE})/" "${WORKTREE_DIR}/CHANGELOG.md"
-    rm -f "${WORKTREE_DIR}/CHANGELOG.md.bak"
-    git -C "$WORKTREE_DIR" add CHANGELOG.md
-    git -C "$WORKTREE_DIR" commit -m "Prepare changelog for v${VERSION}"
+if ! grep -q "^## ${VERSION}" CHANGELOG.md; then
+    sed -i.bak "s/^## \[Unreleased\]/## [Unreleased]\n\n## ${VERSION} (${DATE})/" CHANGELOG.md
+    rm -f CHANGELOG.md.bak
+    git add CHANGELOG.md
+    git commit --quiet -m "Prepare changelog for v${VERSION}"
 fi
 
 # Skip tagging if HEAD already has an RC tag (nothing changed)
-EXISTING_TAG=$(git -C "$WORKTREE_DIR" tag --points-at HEAD | grep "^${TAG_PREFIX}\." || true)
+EXISTING_TAG=$(git tag --points-at HEAD | grep "^${TAG_PREFIX}\." || true)
 if [[ -n "$EXISTING_TAG" ]]; then
     warn "HEAD already tagged as ${EXISTING_TAG} — nothing changed, skipping tag."
     RC_TAG="$EXISTING_TAG"
@@ -164,11 +167,11 @@ else
     # `push --tags` publishes the tag even when the branch ref is rejected, which leaves
     # an RC tag on a commit that is not on any branch and starts the RC release workflow
     # for it. A user's `push.followTags` setting does the same, hence --no-follow-tags.
-    git -C "$WORKTREE_DIR" tag -a "${RC_TAG}" -m "Release candidate ${RC_TAG}"
+    git tag -a "${RC_TAG}" -m "Release candidate ${RC_TAG}"
     PUSH_ARGS=(--no-follow-tags -u origin "${BRANCH}")
     [[ "$NEEDS_FORCE_PUSH" == true ]] && PUSH_ARGS=(--force-with-lease "${PUSH_ARGS[@]}")
     if ! git push "${PUSH_ARGS[@]}"; then
-        git -C "$WORKTREE_DIR" tag -d "${RC_TAG}" >/dev/null
+        git tag -d "${RC_TAG}" >/dev/null
         die "Push of ${BRANCH} was rejected. Dropped the local ${RC_TAG} so a rerun cuts it again; nothing was published."
     fi
     git push origin "${RC_TAG}"
@@ -263,8 +266,23 @@ fi
 echo ""
 info "Watch mode — monitoring CI and release actions…"
 
-# Watch all PR checks (CI + RC release — both show up as commit checks)
+# Watch all PR checks (CI + RC release — both show up as commit checks).
+# gh exits non-zero for an empty rollup and for a failed check alike, and a pull request
+# seconds old always reports none. Wait for the first check to register before handing
+# off to --watch.
 info "Waiting for PR checks…"
+CHECKS=0
+for _ in $(seq 1 30); do
+    CHECKS=$(gh pr view "${BRANCH}" --json statusCheckRollup \
+        -q '[.statusCheckRollup[]?] | length' 2>/dev/null || echo 0)
+    [[ -n "$CHECKS" ]] || CHECKS=0
+    [[ "$CHECKS" -gt 0 ]] && break
+    sleep 5
+done
+if [[ "$CHECKS" -eq 0 ]]; then
+    die "No check registered on ${BRANCH} within 150s. Read the PR's checks, or rerun with -W."
+fi
+
 if ! gh pr checks "${BRANCH}" --watch --fail-fast; then
     die "PR checks failed"
 fi

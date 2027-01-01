@@ -12,6 +12,10 @@ and then pushes it with `--force-with-lease`, pushes a `vX.Y.Z-rc.N` tag that tr
 is only on the remote: the script fetches it, because creating it again from `main` would make it
 diverge from the remote branch, and the push would be rejected as non-fast-forward.
 
+The branch work happens in this clone. The tree has to be clean, and the script returns to the
+branch or commit it started on when it ends, also after a failure. In watch mode it waits up to 150
+seconds for the pull request's first check to register, because a new pull request has none yet.
+
 The script pushes the tag only after the branch push succeeds; if the branch push is rejected, it
 deletes the local tag and stops. Both are there because one `push --tags` published `v0.14.2-rc.2`
 on a commit that was not reachable from any branch (dogcat-43d6).

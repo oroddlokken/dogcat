@@ -104,6 +104,42 @@ def _assert_nothing_published(remote: Path) -> None:
     assert _git(remote, "branch", "--list", "release/*") == ""
 
 
+def _make_watch_gh_stub(bin_dir: Path, counter: Path) -> None:
+    """Put a ``gh`` on PATH whose check rollup fills only on the second poll.
+
+    The counter file is kept between invocations, which is how one stub reports
+    an empty rollup once and a registered check after that.
+    """
+    bin_dir.mkdir(parents=True, exist_ok=True)
+    stub = bin_dir / "gh"
+    stub.write_text(
+        "#!/usr/bin/env bash\n"
+        'args="$*"\n'
+        'case "$args" in\n'
+        '    *"--json state,reviewDecision"*) exit 1 ;;\n'
+        '    *"--json statusCheckRollup"*)\n'
+        f"        n=$(cat {counter} 2>/dev/null || echo 0)\n"
+        f'        n=$((n + 1)); echo "$n" > {counter}\n'
+        '        if [[ "$n" -ge 2 ]]; then echo 1; else echo 0; fi ;;\n'
+        '    *"--json state"*) echo MERGED ;;\n'
+        '    "pr checks"*)\n'
+        f"        n=$(cat {counter} 2>/dev/null || echo 0)\n"
+        '        if [[ "$n" -ge 2 ]]; then exit 0; fi\n'
+        '        echo "no checks reported on the branch" >&2; exit 1 ;;\n'
+        '    "pr create"*) echo "https://example.invalid/pr/1" ;;\n'
+        '    "run list -w ci.yml"*) echo "$(git rev-parse main) 1" ;;\n'
+        '    "run list"*) echo 12345 ;;\n'
+        '    "run watch"*) exit 0 ;;\n'
+        "    *) exit 1 ;;\n"
+        "esac\n",
+    )
+    stub.chmod(0o755)
+    # The poll sleeps 5s between tries; the script resolves sleep through PATH.
+    naptime = bin_dir / "sleep"
+    naptime.write_text("#!/usr/bin/env bash\nexit 0\n")
+    naptime.chmod(0o755)
+
+
 def _run_script(
     repo: Path, bin_dir: Path, args: Sequence[str]
 ) -> subprocess.CompletedProcess[str]:
@@ -150,8 +186,8 @@ class TestRemoteOnlyBranch:
     ) -> None:
         """The rerun builds on the remote tip and pushes without a conflict.
 
-        Checking only `refs/heads/<branch>` made this case run `worktree add -b`, which
-        branched off main and produced a sibling of the remote tip that no push could
+        Checking only `refs/heads/<branch>` made this case create the branch again,
+        from main, and produced a sibling of the remote tip that no push could
         fast-forward.
         """
         remote, repo = remote_and_clone
@@ -225,6 +261,96 @@ class TestRejectedBranchPush:
         assert result.returncode != 0, result.stdout
         assert _git(remote, "tag", "-l", "v9.9.8-rc.1") == ""
         assert _git(repo, "tag", "-l", "v9.9.8-rc.1") == ""
+        assert _git(repo, "rev-parse", "--abbrev-ref", "HEAD") == "main"
+
+
+class TestCheckout:
+    """The release branch is checked out in this clone, and undone on exit."""
+
+    def test_success_returns_to_the_original_branch(
+        self, tmp_path: Path, remote_and_clone: tuple[Path, Path]
+    ) -> None:
+        """A run started on another branch does not release that branch's commits."""
+        _, repo = remote_and_clone
+        _git(repo, "checkout", "-b", "feature")
+        _commit(repo, "feature.txt", push=False)
+        bin_dir = tmp_path / "bin"
+        _make_gh_stub(bin_dir)
+
+        result = _run_script(repo, bin_dir, ["-W", "--skip-checks", "9.9.6"])
+
+        assert result.returncode == 0, result.stdout + result.stderr
+        released = _git(repo, "ls-tree", "--name-only", "release/v9.9.6")
+        assert "feature.txt" not in released
+        assert _git(repo, "rev-parse", "--abbrev-ref", "HEAD") == "feature"
+        assert len(_git(repo, "worktree", "list").splitlines()) == 1
+
+    def test_detached_head_returns_to_the_same_commit(
+        self, tmp_path: Path, remote_and_clone: tuple[Path, Path]
+    ) -> None:
+        """There is no branch name to return to."""
+        _, repo = remote_and_clone
+        commit = _git(repo, "rev-parse", "HEAD")
+        _git(repo, "checkout", "--detach")
+        bin_dir = tmp_path / "bin"
+        _make_gh_stub(bin_dir)
+
+        result = _run_script(repo, bin_dir, ["-W", "--skip-checks", "9.9.6"])
+
+        assert result.returncode == 0, result.stdout + result.stderr
+        assert _git(repo, "rev-parse", "HEAD") == commit
+        assert _git(repo, "rev-parse", "--abbrev-ref", "HEAD") == "HEAD"
+
+    def test_dirty_tree_stops_before_any_branch(
+        self, tmp_path: Path, remote_and_clone: tuple[Path, Path]
+    ) -> None:
+        """The edit would otherwise be in the release commit."""
+        remote, repo = remote_and_clone
+        (repo / "CHANGELOG.md").write_text("edited\n")
+        bin_dir = tmp_path / "bin"
+        _make_gh_stub(bin_dir)
+
+        result = _run_script(repo, bin_dir, ["-W", "--skip-checks", "9.9.6"])
+
+        assert result.returncode != 0
+        assert "dirty" in result.stderr
+        assert (repo / "CHANGELOG.md").read_text() == "edited\n"
+        assert _git(repo, "branch", "--list", "release/*") == ""
+        _assert_nothing_published(remote)
+
+
+class TestWatchPhase:
+    """The wait for the pull request's checks, which runs without -W."""
+
+    @pytest.mark.parametrize("registers", [True, False])
+    def test_waits_for_the_first_check_to_register(
+        self,
+        tmp_path: Path,
+        remote_and_clone: tuple[Path, Path],
+        *,
+        registers: bool,
+    ) -> None:
+        """An empty rollup means the check has not registered, not that it failed."""
+        _, repo = remote_and_clone
+        counter = tmp_path / "rollup-calls"
+        bin_dir = tmp_path / "bin"
+        _make_watch_gh_stub(bin_dir, counter)
+        if not registers:
+            stub = bin_dir / "gh"
+            stub.write_text(stub.read_text().replace("-ge 2", "-ge 999"))
+
+        result = _run_script(repo, bin_dir, ["--skip-checks", "9.9.5"])
+
+        calls = counter.read_text().strip()
+        if registers:
+            assert result.returncode == 0, result.stdout + result.stderr
+            assert calls == "2"
+            assert "All checks passed" in result.stdout
+        else:
+            assert result.returncode != 0
+            assert calls == "30"
+            assert "No check registered" in result.stderr
+        assert _git(repo, "rev-parse", "--abbrev-ref", "HEAD") == "main"
 
 
 class TestMainCi:

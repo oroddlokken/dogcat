@@ -24,6 +24,7 @@
 
 ### Development
 
+- **`just release-prep` prepares the release in this clone instead of a git worktree.** It refuses a working tree with uncommitted changes, and returns to the branch or commit it started on, also after a failure. Watch mode waits up to 150 seconds for the pull request's first check, where it failed at once on a new pull request (closes dogcat-286c).
 - **`just release-prep` publishes no RC tag when the push of the release branch is rejected and git's `push.followTags` is set.** That setting sent the tag together with the branch, which started the RC release workflow for a commit in no branch (closes dogcat-55pu).
 
 ## 0.17.1 (2026-12-26)
