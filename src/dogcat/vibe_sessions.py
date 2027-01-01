@@ -19,9 +19,6 @@ if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
 
 VIBE_HOME_VARIABLE = "VIBE_HOME"
-# The variable that Vibe sets in the shell of the commands it runs. It has no
-# session ID, only this marker.
-VIBE_SESSION_VARIABLE = "VIBE_SESSION"
 
 
 class VibeSession(NamedTuple):

@@ -77,6 +77,7 @@ details  # type: ignore[name-defined]  # noqa: B018
 _.blocked_by  # type: ignore[name-defined]  # noqa: B018
 _.named_state  # type: ignore[name-defined]  # noqa: B018
 _.badges  # type: ignore[name-defined]  # noqa: B018
+legend  # type: ignore[name-defined]  # noqa: B018
 
 # http.server and socketserver call these on the error server of dcat web --reload
 do_GET  # type: ignore[name-defined]  # noqa: B018
@@ -84,6 +85,19 @@ log_message  # type: ignore[name-defined]  # noqa: B018
 handle_error  # type: ignore[name-defined]  # noqa: B018
 client_address  # type: ignore[name-defined]  # noqa: B018
 
-# Imported for annotations that are strings
+# Flask calls this for every url_for
+add_version  # type: ignore[name-defined]  # noqa: B018
+
+# pytest calls these hooks in tests/conftest.py
+pytest_addoption  # type: ignore[name-defined]  # noqa: B018
+pytest_collection_modifyitems  # type: ignore[name-defined]  # noqa: B018
+
+# Fields of Costs in tests/test_command_costs.py, which the test compares as a whole
+_.issues_built  # type: ignore[name-defined]  # noqa: B018
+_.fsyncs  # type: ignore[name-defined]  # noqa: B018
+_.git_processes  # type: ignore[name-defined]  # noqa: B018
+
+# For annotations that are strings
+T  # type: ignore[name-defined]  # noqa: B018
 Browser  # type: ignore[name-defined]  # noqa: B018
 ConsoleMessage  # type: ignore[name-defined]  # noqa: B018
