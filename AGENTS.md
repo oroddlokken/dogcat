@@ -229,8 +229,8 @@ documented term (Typer, Textual, meteorjson), and a word of our own only where n
 term for each thing and one verb for each action, repeated exactly.
 
 `tests/test_prose_verbs.py` fails on the banned words in docs, comments, docstrings, printed strings
-and the `[Unreleased]` changelog. Add a literal use to its `ALLOWLIST` with the reason, rather than
-rewording around the test.
+and the `[Unreleased]` changelog. Add a literal use to `[[allow]]` in `tests/prose_guard.toml` with
+the reason, rather than rewording around the test. `tests/prose_guard.py` is a copy: do not edit it.
 
 ## Changelog
 

@@ -1,0 +1,143 @@
+# What prose_guard.py reads in this repo. Its docstring describes the keys.
+exclude = [
+    # Records: what they say was true when they were written.
+    ".dogcats/*",
+    "skill-reviews/*",
+    "tests/fixtures/*",
+    # Generated.
+    "*.lock",
+    "*-lock.*",
+]
+# The help text, the messages and the guides that dcat prints.
+strings = ["src/*"]
+# A released section is history.
+unreleased = ["CHANGELOG.md"]
+rule = 'See "Writing prose" in AGENTS.md. A literal use is added to [[allow]] in tests/prose_guard.toml with its reason.'
+
+[[allow]]
+path = "*"
+line = 'last-writer-wins'
+reason = "merge rule: last-writer-wins is the name of the rule"
+
+[[allow]]
+path = "*"
+line = '''(?i)\bh(old|olds|olding) (the |a |that |the store's )(advisory )?(lock|flock)\b'''
+reason = "concurrency term: a process, thread or caller holds a lock"
+
+[[allow]]
+path = "src/dogcat/_archive.py"
+line = 'lock-holding'
+reason = "concurrency term: a process, thread or caller holds a lock"
+
+[[allow]]
+path = "src/dogcat/_jsonl_io.py"
+line = 'Callers already hold the$'
+reason = "concurrency term: a process, thread or caller holds a lock"
+
+[[allow]]
+path = "src/dogcat/cli/_cmd_docs.py"
+line = 'same lock path, so holding it'
+reason = "concurrency term: a process, thread or caller holds a lock"
+
+[[allow]]
+path = "src/dogcat/locking.py"
+# A hit in a string of several literals has the line that the string starts on.
+line = 'Another process, usually "$'
+reason = "concurrency term: a process, thread or caller holds a lock"
+
+[[allow]]
+path = "src/dogcat/tui/detail_panel.py"
+line = 'worker either holds the adv'
+reason = "concurrency term: a process, thread or caller holds a lock"
+
+[[allow]]
+path = "tests/test_archive.py"
+line = 'asserting the archive holds the$'
+reason = "concurrency term: a process, thread or caller holds a lock"
+
+[[allow]]
+path = "tests/test_tui_concurrency.py"
+line = '^hold for up to the lock'
+reason = "concurrency term: a process, thread or caller holds a lock"
+
+[[allow]]
+path = "tests/test_tui_correctness.py"
+line = 'the lock a save would hold'
+reason = "concurrency term: a process, thread or caller holds a lock"
+
+[[allow]]
+path = "docs/write-hooks.md"
+line = 'processes holding its stderr open'
+reason = "a process holds a file descriptor open"
+
+# The string starts with a backslash and a newline, so a hit in it has the line above
+# its own: these are the lines above two with "last-writer-wins".
+[[allow]]
+path = "src/dogcat/cli/_cmd_docs.py"
+line = '^(higher status rank, or, when|• Issues: the record with the higher status rank is kept)'
+reason = "merge rule: last-writer-wins is the name of the rule"
+
+[[allow]]
+path = "src/dogcat/merge_driver.py"
+line = 'Invariants that hold across'
+reason = "a condition or guarantee that holds is true"
+
+[[allow]]
+path = "src/dogcat/models.py"
+line = 'already hold against that single'
+reason = "a condition or guarantee that holds is true"
+
+[[allow]]
+path = "tests/test_git_rebase.py"
+line = 'only holds if this caller'
+reason = "a condition or guarantee that holds is true"
+
+[[allow]]
+path = "tests/test_storage.py"
+line = '^Byte-equality holds for'
+reason = "a condition or guarantee that holds is true"
+
+[[allow]]
+path = "tests/tui_test_helpers.py"
+line = '``condition\(\)`` holds'
+reason = "a condition or guarantee that holds is true"
+
+[[allow]]
+path = "docs/sharing-a-database.md"
+line = 'a stalled NFS'
+reason = "I/O or a command that does not return is stalled"
+
+[[allow]]
+path = "src/dogcat/_branch.py"
+line = 'a stalled HOME'
+reason = "I/O or a command that does not return is stalled"
+
+[[allow]]
+path = "src/dogcat/git.py"
+line = 'Without a timeout, a stalled$'
+reason = "I/O or a command that does not return is stalled"
+
+[[allow]]
+path = "tests/test_git.py"
+line = 'a stalled NFS HOME'
+reason = "I/O or a command that does not return is stalled"
+
+[[allow]]
+path = "scripts/release-prep"
+line = 'how v0\.14\.2 stalled'
+reason = "a release that stopped before it was finished stalled"
+
+[[allow]]
+path = "justfile"
+line = 'find dead code with vulture'
+reason = "vulture's own term: dead code"
+
+[[allow]]
+path = "src/dogcat/deps.py"
+line = 'rather than dead code'
+reason = "vulture's own term: dead code"
+
+[[allow]]
+path = "vulture_whitelist.py"
+line = 'flagged as dead code'
+reason = "vulture's own term: dead code"
