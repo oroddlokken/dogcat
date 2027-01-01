@@ -72,7 +72,7 @@ document.addEventListener("click", async ({ target }) => {
   const button = target instanceof Element ? target.closest(".read button") : null;
   if (!(button instanceof HTMLElement)) return;
   if (button.matches(".id")) {
-    const id = button.textContent?.trim() ?? "";
+    const id = button.getAttribute("value") ?? "";
     const done = await copy(id);
     button.focus({ preventScroll: true });
     say(done ? `Copied ${id}` : "The ID could not be copied");

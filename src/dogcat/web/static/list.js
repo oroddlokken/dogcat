@@ -87,6 +87,21 @@ for (const click of ["click", "auxclick"]) {
   );
 }
 
+// The link to the repo in an issue opens the view that the issue is beside, as the repo column does.
+for (const click of ["click", "auxclick"]) {
+  document.addEventListener(
+    click,
+    ({ target }) => {
+      const link = target instanceof Element ? target.closest(".read .sub a") : null;
+      const cards = document.querySelector("#cards");
+      if (!link || !cards) return;
+      const view = cards.matches(".graph") ? "data-graph" : "data-board";
+      link.setAttribute("href", link.getAttribute(view) ?? "");
+    },
+    true,
+  );
+}
+
 /** Makes the answer to a click that has none yet void. */
 export function cancelOpen() {
   turn += 1;

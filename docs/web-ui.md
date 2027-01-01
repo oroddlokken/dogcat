@@ -301,6 +301,7 @@ email = "me@work.example"
 - The close reason is in a box like "Blocked by", above the description.
 - Opening an issue keeps the list and its address, so Reload and Back return to it. The address has only the ID, `?open=<ID>`, and `?open=<repo>/<ID>` when several repos have an issue with that ID. The filter's text is in the address too.
 - A change by an agent never takes the keyboard focus, closes a menu, folds what is open or moves the text you read: only the parts that differ are replaced. On the board, a link in an issue opens beside the columns too.
+- Several repos: the repo's name in the ID of the open issue is a link to the repo, and the rest of the ID copies all of it. The link opens the same view as the page, like the repo column: the repo's board from a board, its graph from a graph, and otherwise its list. An issue with another namespace has the repo's name as a link before its ID. With a single repo the whole ID copies it.
 - The issue page also shows related issues, duplicate of, duplicates and "snoozed until <date>".
 - External references to known issues are below the title, after the words "External reference": ID, title and state, on both issues, also when only one names the other. They are beside the words when they fit there, otherwise below them. The whole chain is there, one below the other, with one link for issues that are the same work, and it folds after five. A URL or an unknown ID is under "External reference" in the right column.
 - The same work filed in two repos is one row or card with both ID badges, on Board, Latest, Ready, Closed and in search. That is when one names only the other in its external reference, and title and state are the same; a prefix like "slug: " does not count. The row opens the issue that is named, and counts have the pair once. Display has "Same issue in two repos: One row, Two rows".
@@ -459,6 +460,7 @@ These are not from the design of the pages.
 - The ID in lists: first in the facts, or on a line above the title. One-line titles: without type and age, with a second line in a repo's list, or without the ID.
 - Phone: full-width columns, or column names as tabs; starting on blocked, or always on ready; fewer tabs; only the gesture in place of a link Back.
 - Copying the ID from a list, with a click or a key.
+- The link from an issue to its repo: the repo's name before an ID that starts with it, or "2 open in <repo>" after the ID. Opening the list from every page.
 - Linked issues: the ID below the title, or as a tooltip. Created date in the right column, or only in history. History: text changes line by line, or only the field name.
 - Rows: labels as a setting, on a line of their own, or only when the filter matches them; the title of the blocker, or no blocker; comments in words, or not at all; a filter for manual.
 - Left out on purpose: snooze dates on rows, who deleted an issue and why, and comment IDs.

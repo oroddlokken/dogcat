@@ -361,7 +361,7 @@ html.mac .off-mac, html:not(.mac) .on-mac { display: none; }
 .read h2 { font-size: 16.5px; font-weight: 700; margin: 30px 0 8px; }
 .read h2 small { font-size: 14px; font-weight: 400; color: var(--mut); margin-left: 8px; }
 .read > h1, .sub, .lnk span, .state .lab, .ext { overflow-wrap: anywhere; }
-.read .id { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.86em; line-height: normal; }
+.read :is(.id, .ns) { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.86em; line-height: normal; }
 .read .id:hover { text-decoration: underline; text-underline-offset: 3px; }
 .back, .bar { display: none; }
 .state { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 18px; padding-bottom: 16px; border-bottom: 1px solid var(--hair); }
@@ -715,7 +715,7 @@ dialog::backdrop { background: rgb(0 0 0 / 35%); }
   .read:has(> .title-ed) > h1:hover { background: var(--code); box-shadow: 0 0 0 5px var(--code); }
   :is(.ord button, .read .every, .more, .older, .keygo, .lnk, .ref, .dmgs a, .md a, .sw a, .as-md, .col h2 button, .mid :is(.pick, .done), .fold > summary, :is(.rail, .read) summary):hover { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 4px; }
 }
-:is(.it:not([aria-current]), .lnk, .ref, .dmgs a, .md a, .sw a, .as-md, .back, :is(.mid, .read) button, .read > h1:has(+ .retitle), .board > .read ~ .unread, :is(.mid, .read) summary):active { --mut: var(--ink); color: var(--ink); background: var(--press); }
+:is(.it:not([aria-current]), .lnk, .ref, .sub a, .dmgs a, .md a, .sw a, .as-md, .back, :is(.mid, .read) button, .read > h1:has(+ .retitle), .board > .read ~ .unread, :is(.mid, .read) summary):active { --mut: var(--ink); color: var(--ink); background: var(--press); }
 :is(.top nav a, .topview > summary, .drawer, .rail :is(a, summary, button):not([aria-pressed="true"])):active { color: #fff; background: var(--top-press); }
 
 /* Phone: tabs at the bottom, and the list and the issue are separate pages */

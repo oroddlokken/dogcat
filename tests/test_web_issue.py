@@ -85,8 +85,34 @@ class TestTop:
         assert facts == (
             "ready P1 bug manual till, paint created 4mo ago , updated 2mo ago"
         )
-        assert 'class="id" title="Copy the ID">shop-aaa1</button>' in html
+        assert 'value="shop-aaa1"' in html
         assert "lengthy" not in html
+
+    def test_id(self, shop: _Shop) -> None:
+        """The namespace is a link to the repo, and the rest copies the whole ID."""
+        shop.add("aaa1")
+        line = shop.page("aaa1").split('<p class="sub">')[1].split("</p>")[0]
+        assert re.search(r'<a class="ns" href="/r/shop"[^>]*>shop</a><button', line)
+        assert re.search(r'<button[^>]* value="shop-aaa1"[^>]*>-aaa1</button>', line)
+
+    def test_id_with_another_namespace(self, tmp_path: Path) -> None:
+        """The repo's name is a link before the ID, also when the ID starts with it."""
+        shop = _Shop(tmp_path / ".dogcats")
+        shop.add("aaa1", namespace="shop-web")
+        client = create_app(Stores([("shop", shop.folder)])).test_client()
+        html = client.get("/i/shop?id=shop-web-aaa1").get_data(as_text=True)
+        line = html.split('<p class="sub">')[1].split("</p>")[0]
+        assert re.search(r'<a [^>]*href="/r/shop"[^>]*>shop</a>, <button', line)
+        assert ">shop-web-aaa1</button>" in line
+
+    def test_id_in_a_single_repo(self, shop: _Shop) -> None:
+        """There is no other repo, so the ID has no link."""
+        shop.add("aaa1")
+        client = create_app(Stores([("shop", shop.folder)], single=True)).test_client()
+        html = client.get("/i/shop?id=shop-aaa1").get_data(as_text=True)
+        line = html.split('<p class="sub">')[1].split("</p>")[0]
+        assert "<a" not in line
+        assert ">shop-aaa1</button>" in line
 
     def test_one_date_for_one_day(self, shop: _Shop) -> None:
         """A new issue has only the date when it was created."""

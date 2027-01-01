@@ -219,6 +219,22 @@ def test_copying_the_id(page: Page, several_repos: str) -> None:
     expect(page.locator(".top input[type=search]")).to_have_value("orchard-pres")
 
 
+def test_the_repo_in_the_id_opens_the_same_view(page: Page, several_repos: str) -> None:
+    """From a list, a board and a graph, also for an issue that was clicked there."""
+    link = page.locator(".read .sub a")
+    page.goto(f"{several_repos}/i/orchard?id=orchard-pres")
+    link.click()
+    expect(page).to_have_url(f"{several_repos}/r/orchard")
+    page.goto(several_repos)
+    page.locator('.cards .it[href*="orchard-pres"]').first.click()
+    expect(link).to_have_text("orchard")
+    link.click()
+    expect(page).to_have_url(f"{several_repos}/board?repo=orchard")
+    page.goto(f"{several_repos}/graph?repo=orchard&open=orchard-pres")
+    link.click()
+    expect(page).to_have_url(f"{several_repos}/graph?repo=orchard")
+
+
 def test_comments_fold_and_turn(page: Page, several_repos: str) -> None:
     page.goto(f"{several_repos}/i/orchard?id=orchard-pres")
     first = page.locator(".cm .more").first

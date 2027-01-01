@@ -13,11 +13,15 @@
 </ol></details>
 {% endmacro -%}
 {% set issue = view.issue -%}
+{# The name of the repo, which is also the first part of most IDs. list.js chooses the address when it
+   is clicked, since this HTML can be shown beside a list, a board or a graph. -#}
+{% macro repo_link() %}<a class="{{ 'ns' if issue.namespace == view.repo.name else 'in' }}" href="{{ url_for('repo', name=view.repo.name) }}" data-board="{{ url_for('board', repo=view.repo.name) }}" data-graph="{{ url_for('graph', repo=view.repo.name) }}">{{ view.repo.name }}</a>{% endmacro -%}
+{% macro copy_id(text) %}<button type="button" class="id" value="{{ issue.full_id }}" aria-label="{{ issue.full_id }}" title="Copy the ID">{{ text }}</button>{% endmacro -%}
 {# A write would drop the damaged lines of a file. -#}
 {% set editable = can_edit and view.state != "deleted" and not view.repo.damaged -%}
 {% set closed = view.closed_subtasks | length -%}
 <a class="back" href="{{ url_for('repo', name=view.repo.name) }}">Back</a>
-<p class="sub">{% if not issue.full_id.startswith(view.repo.name ~ "-") %}<a href="{{ url_for('repo', name=view.repo.name) }}">{{ view.repo.name }}</a>, {% endif %}<button type="button" class="id" title="Copy the ID">{{ issue.full_id }}</button></p>
+<p class="sub">{% if single %}{{ copy_id(issue.full_id) }}{% elif issue.namespace == view.repo.name %}{{ repo_link() }}{{ copy_id("-" ~ issue.id) }}{% else %}{{ repo_link() }}, {{ copy_id(issue.full_id) }}{% endif %}</p>
 <div class="bar"><a class="back" href="{{ url_for('repo', name=view.repo.name) }}">Back</a><span aria-hidden="true">{{ issue.title }}</span></div>
 <h1{% if issue.title | length > 90 %} class="lengthy"{% endif %}>{{ issue.title }}</h1>
 {% if editable %}{# A click on the title opens the form, and so does the button, for the keyboard. -#}

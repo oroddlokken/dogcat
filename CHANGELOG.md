@@ -10,6 +10,7 @@
 ### Changed
 
 - **The address of an open issue in `dcat web` is shorter.** It ends in `?open=<ID>`, where it had the name of the repo and `%2F` before the ID. The name is there only when several repos have an issue with the same ID, with a plain slash. A link with an ID that a later repo also has opens the issue of the first repo (closes dogcat-2mto).
+- **The repo's name in the ID of an open issue in `dcat web` is a link to the repo.** It opens the repo's board from a board, its graph from a graph, and otherwise its list. A click on the rest of the ID copies the whole ID. With a single repo the whole ID copies it, as before (closes dogcat-4a4n).
 
 ### Fixed
 
