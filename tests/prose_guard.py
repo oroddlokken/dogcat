@@ -13,6 +13,7 @@ replaces it. What differs per repo is in the config, where every key is optional
     exclude = ["CHANGELOG.md", "*.lock"]
     every_line = ["model/*.toml"]
     strings = ["src/*"]
+    every_string = ["src/web/*"]
     page_text = ["*.html"]
     unreleased = ["CHANGELOG.md"]
     rule = 'See "Writing prose" in AGENTS.md.'
@@ -23,6 +24,7 @@ replaces it. What differs per repo is in the config, where every key is optional
     [[allow]]
     path = "src/db/*"
     line = '<a regular expression>'
+    word = '<a regular expression>'
     reason = "field term: ..."
 
 - exclude: files that are not read. A glob is matched against the path from the
@@ -32,13 +34,17 @@ replaces it. What differs per repo is in the config, where every key is optional
   listed below, docstrings included. A template such as a.yml.j2 is read for its
   Jinja comments and as the type in front of .j2, except Python, which may not parse.
 - strings: Python files whose strings of two words or more are read too.
+- every_string: Python files whose strings are all read, one-word strings too. Most
+  of those are keys, states and identifiers, so name the files that print them.
 - page_text: HTML files whose text is read, and the comments in their <style> and
   <script>.
 - unreleased: changelogs that are read only up to the first heading with a version.
 - rule: the last line of a failure.
 - comments: the line comment marker of more suffixes or file names.
 - allow: one literal use. `line` is a regular expression for the whole line, and
-  `reason` says why the word is literal there.
+  `reason` says why the word is literal there. The entry covers every banned word on
+  the line, or with `word`, which may be left out, only the words that this regular
+  expression matches in full, in any case.
 """
 
 from __future__ import annotations
@@ -62,8 +68,9 @@ from typing import NamedTuple
 BANNED = (
     r"holds?|holding|carr(?:y|ies|ied|ying)|lands|landed|sits?|sitting"
     r"|surfaced|surfacing|lives (?:in|on|under)|living (?:in|on)|serves? as|stands? as"
-    r"|load-bearing|blast radius|seams?|gated|quietly|silently|withh(?:olds?|olding|eld)"
-    r"|fan(?:s|ned)?[ -]out|(?:takes?|took|taking) over|wins|winning|winners?|losers?|beats?"
+    r"|load-bearing|blast radius|seams?|gated|quietly|silently"
+    r"|withh(?:olds?|olding|eld)|fan(?:s|ned)?[ -]out|(?:takes?|took|taking) over"
+    r"|wins|winning|winners?|losers?|beats?"
     r"|dead|stalled|swallow(?:s|ed)?"
 )
 BANNED_RE = re.compile(rf"\b(?:{BANNED})\b", re.IGNORECASE)
@@ -90,6 +97,9 @@ BLOCK_COMMENTS = {
     ".html": MARKUP,
 }
 
+# Divides the strings of a Python file while they are read.
+BREAK = "\0"
+
 Lines = Iterator[tuple[int, str]]
 
 
@@ -99,6 +109,7 @@ class Allowed(NamedTuple):
     path: str
     line: str
     reason: str
+    word: str = ""
 
 
 @dataclass(frozen=True)
@@ -108,9 +119,10 @@ class Config:
     exclude: tuple[str, ...] = ()
     every_line: tuple[str, ...] = ()
     strings: tuple[str, ...] = ()
+    every_string: tuple[str, ...] = ()
     page_text: tuple[str, ...] = ()
     unreleased: tuple[str, ...] = ()
-    comments: dict[str, str] = field(default_factory=dict)
+    comments: dict[str, str] = field(default_factory=dict[str, str])
     allow: tuple[Allowed, ...] = ()
     rule: str = DEFAULT_RULE
 
@@ -128,14 +140,19 @@ def load_config(path: Path) -> Config:
     """Read a config. A misspelled or missing key is an error."""
     data = tomllib.loads(path.read_text(encoding="utf-8"))
     if unknown := sorted(data.keys() - {key.name for key in fields(Config)}):
-        raise ValueError(f"unknown key: {', '.join(unknown)}")
+        message = f"unknown key: {', '.join(unknown)}"
+        raise ValueError(message)
     for entry in data.get("allow", []):
-        if entry.keys() != set(Allowed._fields):
-            raise ValueError(f"[[allow]] needs path, line and reason: {entry}")
+        if entry.keys() - {"word"} != {"path", "line", "reason"}:
+            message = (
+                f"[[allow]] needs path, line and reason, and may have word: {entry}"
+            )
+            raise ValueError(message)
     return Config(
         exclude=tuple(data.get("exclude", ())),
         every_line=tuple(data.get("every_line", ())),
         strings=tuple(data.get("strings", ())),
+        every_string=tuple(data.get("every_string", ())),
         page_text=tuple(data.get("page_text", ())),
         unreleased=tuple(data.get("unreleased", ())),
         comments=dict(data.get("comments", {})),
@@ -190,29 +207,81 @@ def _markdown(text: str) -> Lines:
     yield from flush()
 
 
-def _python(text: str, *, strings: bool) -> Lines:
-    """Yield the comments and docstrings, and with `strings` the other strings."""
-    for token in tokenize.generate_tokens(io.StringIO(text).readline):
+def _decoded(source: str, opening: str) -> str:
+    """Return the text that one source line of a string literal stands for."""
+    prefix = "r" if "r" in opening.lower() else ""
+    quote = opening.lstrip("fFrRtTuU")
+    try:
+        return str(ast.literal_eval(f"{prefix}{quote}{source}{quote}"))
+    except SyntaxError:
+        # A part of an f-string can end in a backslash or a quote.
+        return source
+
+
+def _literal(literal: str) -> list[str]:
+    """Return the text of each source line of one literal, with its quotes removed."""
+    match = re.fullmatch(r"(\w*('''|\"\"\"|'|\"))(.*)\2", literal, re.DOTALL)
+    if not match or "b" in match.group(1).lower():
+        return [BREAK]
+    opening, _, body = match.groups()
+    if "f" in opening.lower():
+        # Before Python 3.12 an f-string is one token, its expressions included.
+        body = re.sub(r"\{[^{}]*\}", lambda found: BREAK + _blank(found), body)
+    return [_decoded(line, opening) for line in io.StringIO(body)]
+
+
+def _strings(tokens: list[tokenize.TokenInfo]) -> Iterator[tuple[list[int], str]]:
+    """Yield each string, with the source line of each of its characters.
+
+    Adjacent literals are one string. An expression in an f-string divides it.
+    """
+    text: list[str] = []
+    numbers: list[int] = []
+    openings: list[str] = []
+    for token in tokens:
+        # Python 3.12 has tokens for the parts of an f-string, and 3.14 of a t-string.
+        kind = tokenize.tok_name[token.type]
+        parts = [BREAK]
+        if kind == "STRING":
+            parts = _literal(token.string)
+        elif kind.endswith("STRING_MIDDLE"):
+            parts = [_decoded(x, openings[-1]) for x in io.StringIO(token.string)]
+        elif kind.endswith("STRING_START"):
+            openings.append(token.string)
+            continue
+        elif kind.endswith("STRING_END"):
+            openings.pop()
+            continue
+        elif kind in {"NL", "COMMENT"}:
+            continue
+        for number, part in enumerate(parts, token.start[0]):
+            text.append(part)
+            numbers += [number] * len(part)
+    start = 0
+    for string in "".join(text).split(BREAK):
+        yield numbers[start : start + len(string)], string
+        start += len(string) + len(BREAK)
+
+
+def _python(text: str, *, strings: bool, every_string: bool) -> Lines:
+    """Yield the comments and docstrings, and the banned words in the other strings."""
+    tokens = list(tokenize.generate_tokens(io.StringIO(text).readline))
+    for token in tokens:
         if token.type == tokenize.COMMENT:
             yield token.start[0], token.string
     lines = text.split("\n")
     documented = (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)
-    tree = ast.parse(text)
-    docstrings = {
-        id(node.body[0].value)
-        for node in ast.walk(tree)
-        if isinstance(node, documented)
-        and node.body
-        and isinstance(node.body[0], ast.Expr)
-    }
-    for node in ast.walk(tree):
-        if not isinstance(node, ast.Constant) or not isinstance(node.value, str):
-            continue
-        if id(node) in docstrings:
-            last = node.end_lineno or node.lineno
-            yield from enumerate(lines[node.lineno - 1 : last], node.lineno)
-        elif strings and re.search(r"\w\s+\w", node.value):
-            yield from enumerate(node.value.split("\n"), node.lineno)
+    for node in ast.walk(ast.parse(text)):
+        if isinstance(node, documented) and ast.get_docstring(node, clean=False):
+            docstring = node.body[0]
+            last = docstring.end_lineno or docstring.lineno
+            yield from enumerate(lines[docstring.lineno - 1 : last], docstring.lineno)
+    if not (strings or every_string):
+        return
+    for numbers, string in _strings(tokens):
+        if every_string or re.search(r"\w\s+\w", string):
+            for match in BANNED_RE.finditer(string):
+                yield numbers[match.start()], match.group()
 
 
 def _line_comments(text: str, marker: str) -> Lines:
@@ -253,6 +322,14 @@ def _matches(path: str, globs: tuple[str, ...]) -> bool:
     return any(fnmatch.fnmatch(path, glob) for glob in globs)
 
 
+def _line_marker(path: str, shebang: str, config: Config) -> str | None:
+    """Return what a line comment starts with in this file, if that is known."""
+    markers = LINE_COMMENTS | config.comments
+    name, suffix = Path(path).name, Path(path).suffix
+    is_shell = not suffix and re.search(r"\b(ba|z)?sh\b", shebang)
+    return markers.get(name) or markers.get(suffix) or ("#" if is_shell else None)
+
+
 def prose_lines(path: str, text: str, config: Config) -> Lines:
     """Yield the (line number, prose) pairs of one file, chosen by its type."""
     if path.endswith(".j2") and not _matches(path, config.every_line):
@@ -260,9 +337,8 @@ def prose_lines(path: str, text: str, config: Config) -> Lines:
         path = path.removesuffix(".j2")
         if path.endswith((".py", ".html")):
             return
-    name, suffix = Path(path).name, Path(path).suffix
+    suffix = Path(path).suffix
     shebang = text.split("\n", 1)[0] if text.startswith("#!") else ""
-    markers = LINE_COMMENTS | config.comments
     if _matches(path, config.every_line):
         yield from enumerate(text.split("\n"), 1)
     elif suffix == ".md":
@@ -274,13 +350,15 @@ def prose_lines(path: str, text: str, config: Config) -> Lines:
         # A zsh completion is named after its command, so _tool.py is zsh.
         yield from _line_comments(text, "#")
     elif suffix == ".py" or (not suffix and re.search(r"python|uv run", shebang)):
-        yield from _python(text, strings=_matches(path, config.strings))
+        yield from _python(
+            text,
+            strings=_matches(path, config.strings),
+            every_string=_matches(path, config.every_string),
+        )
     elif pattern := BLOCK_COMMENTS.get(suffix):
         yield from _block_comments(text, pattern)
-    elif marker := markers.get(name) or markers.get(suffix):
+    elif marker := _line_marker(path, shebang, config):
         yield from _line_comments(text, marker)
-    elif not suffix and re.search(r"\b(ba|z)?sh\b", shebang):
-        yield from _line_comments(text, "#")
 
 
 def find_hits(root: Path, paths: list[str], config: Config) -> list[Hit]:
@@ -304,6 +382,8 @@ def find_hits(root: Path, paths: list[str], config: Config) -> list[Hit]:
 
 
 def _is_allowed(hit: Hit, entry: Allowed) -> bool:
+    if entry.word and not re.fullmatch(entry.word, hit.word, re.IGNORECASE):
+        return False
     return fnmatch.fnmatch(hit.path, entry.path) and bool(
         re.search(entry.line, hit.line)
     )

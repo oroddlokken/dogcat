@@ -71,9 +71,8 @@ dev = [
 
 [tool.ruff]
 line-length = 88
-# compare_pages.py and prose_guard.py are copies that are maintained elsewhere. Do not
-# edit or format them.
-exclude = ["src/dogcat/_version.py", "scripts/compare_pages.py", "tests/prose_guard.py"]
+# compare_pages.py is a copy that is maintained elsewhere. Do not edit or format it.
+exclude = ["src/dogcat/_version.py", "scripts/compare_pages.py"]
 force-exclude = true
 
 [tool.ruff.lint]
@@ -199,7 +198,7 @@ ignore = [
 [tool.pyright]
 venvPath = "."
 venv = ".venv"
-exclude = ["scratch", ".venv", "src/dogcat/_version.py", "tests/prose_guard.py"]
+exclude = ["scratch", ".venv", "src/dogcat/_version.py"]
 typeCheckingMode = "strict"
 stubPath = "./typings"
 extraPaths = ["scripts"]

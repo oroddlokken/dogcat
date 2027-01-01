@@ -41,8 +41,7 @@ reason = "concurrency term: a process, thread or caller holds a lock"
 
 [[allow]]
 path = "src/dogcat/locking.py"
-# A hit in a string of several literals has the line that the string starts on.
-line = 'Another process, usually "$'
+line = '\bdcat, holds it: wait for it to finish'
 reason = "concurrency term: a process, thread or caller holds a lock"
 
 [[allow]]
@@ -69,13 +68,6 @@ reason = "concurrency term: a process, thread or caller holds a lock"
 path = "docs/write-hooks.md"
 line = 'processes holding its stderr open'
 reason = "a process holds a file descriptor open"
-
-# The string starts with a backslash and a newline, so a hit in it has the line above
-# its own: these are the lines above two with "last-writer-wins".
-[[allow]]
-path = "src/dogcat/cli/_cmd_docs.py"
-line = '^(higher status rank, or, when|• Issues: the record with the higher status rank is kept)'
-reason = "merge rule: last-writer-wins is the name of the rule"
 
 [[allow]]
 path = "src/dogcat/merge_driver.py"
